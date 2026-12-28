@@ -1,0 +1,88 @@
+/* A cell's choices, people or channels under the cell they are found from (PickEditor.tsx),
+   and the ones a filter takes (FilterValue.tsx). Colors only by the palette's names (palettes.css). */
+input.m-cell-box.m-cell-find {
+  inline-size: 100%;
+}
+.m-menu.m-under.m-cell-pick {
+  box-sizing: border-box;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  padding: 8px 0;
+}
+.m-cell-choices {
+  max-block-size: 260px;
+  overflow-y: auto;
+}
+.m-menu .m-cell-choices button {
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 36px;
+}
+.m-cell-choices button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* One is lit at a time: where the pointer rests isn't chosen until it moves. */
+.m-menu .m-cell-choices button:not([data-at]) {
+  background: none;
+}
+.m-menu .m-cell-choices button[data-at] {
+  background: var(--m-hover);
+}
+.m-cell-choices .m-pick-end {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.m-cell-lacking + .m-pick-end {
+  margin-inline-start: 0;
+}
+.m-pick-end > kbd {
+  color: var(--m-text-dim);
+  font: 400 13px / 18px var(--m-font);
+}
+.m-menu .m-pick-clear {
+  justify-content: flex-start;
+  margin-block-start: 8px;
+  padding-block: 8px 2px;
+  border-block-start: 1px solid var(--m-line);
+  border-radius: 0;
+  color: var(--m-link);
+}
+/* What a filter takes, each with its box. */
+.m-filter-picks {
+  display: flex;
+  flex-direction: column;
+}
+.m-filter-picks > .m-dms-find {
+  margin-block: 4px 8px;
+  margin-inline: 12px;
+}
+.m-filter-picks label.m-filter-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 36px;
+  padding-inline: 16px;
+  cursor: pointer;
+}
+.m-filter-picks label.m-filter-pick:hover {
+  background: var(--m-hover);
+}
+.m-filter-pick > input {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+}
+.m-filter-pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

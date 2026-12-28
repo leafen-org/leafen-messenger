@@ -1,0 +1,498 @@
+/* What a canvas and a list share: the page each is shown on, its own buttons
+   at its top, sharing it, and picking one. Colors only by the palette's
+   names (palettes.css). */
+.m-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--m-view);
+  color: var(--m-text);
+}
+.m-canvas-alone {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.m-canvas-top {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 16px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.m-canvas-state {
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-canvas-own {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.m-canvas-menu {
+  min-width: 220px;
+}
+.m-canvas-own .m-canvas-menu {
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+}
+.m-canvas-pick {
+  width: min(560px, 92vw);
+}
+/* "캔버스 첨부" 650 wide, 28 inside. */
+.m-canvas-pick.m-attach-pick {
+  width: min(594px, calc(100vw - 96px));
+}
+.m-canvas-pick-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.m-canvas-pick-list > button {
+  width: 100%;
+  text-align: start;
+}
+.m-canvas-pick-foot {
+  display: flex;
+  padding-block-start: 12px;
+}
+/* "리스트에 추가"'s: a new list at its start, cancel and add at its end. */
+.m-canvas-pick-foot > .m-modal-buttons {
+  margin-block-start: 0;
+  margin-inline-start: auto;
+}
+.m-canvas-pick-list > button[aria-selected="true"] {
+  background: var(--m-selected);
+}
+/* "리스트에 추가": a tall window of 520 whose head and foot are ruled off, its search across it
+   under the head and its lists in a fixed 400 between, a shorter screen taking it in whole. */
+.m-modal.m-list-pick {
+  width: min(520px, calc(100% - 40px));
+  padding: 0;
+}
+.m-list-pick > .m-dialog-head {
+  padding: 21px 28px 21px;
+  border-block-end: 1px solid var(--m-line);
+}
+.m-list-pick > .m-dms-find {
+  height: 36px;
+  margin: 10px 16px 16px;
+  padding: 0 12px;
+  gap: 10px;
+}
+.m-list-pick > .m-dms-find input {
+  font-size: 15px;
+}
+.m-list-pick > .m-canvas-pick-list {
+  height: min(400px, calc(100vh - 290px));
+  max-height: none;
+}
+.m-list-pick > .m-canvas-pick-list > button {
+  padding: 8px 28px;
+  border-radius: 0;
+}
+.m-list-pick > .m-canvas-pick-foot {
+  padding: 24px 28px;
+  border-block-start: 1px solid var(--m-line);
+}
+.m-list-pick > .m-canvas-pick-foot button {
+  min-width: 80px;
+  min-height: 36px;
+  padding: 0 12px 1px;
+  border-radius: 8px;
+  font: 700 15px var(--m-font);
+}
+.m-list-pick .m-empty {
+  padding: 0 28px;
+}
+.m-wf-publish > .m-dialog-head {
+  margin-bottom: 12px;
+}
+/* A canvas or a list linked to: under the message, and in the box before it goes. */
+.m-given-card {
+  margin-top: 4px;
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-given-box {
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: min(320px, 100%);
+  max-width: min(594px, 100%);
+  margin-top: 4px;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-view);
+  overflow: hidden;
+}
+/* A canvas's, how it begins under its name: as wide whatever its words are. */
+.m-given-wide {
+  width: min(594px, 100%);
+}
+/* One deleted, in its place: what it was, and where it was named. */
+p.m-given-gone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 0;
+  padding: 12px;
+  font-size: 15px;
+}
+.m-mention.m-given-gone {
+  background: var(--m-band);
+  color: var(--m-text-dim);
+}
+.m-given-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  text-align: start;
+}
+.m-given-card-head > .m-file-mark {
+  inline-size: 36px;
+  block-size: 36px;
+}
+.m-given-card-head > span:last-child {
+  line-height: 18px;
+}
+.m-given-card-head > span:last-child,
+.m-given-wait > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+}
+.m-given-card-head strong,
+.m-given-wait strong {
+  overflow: hidden;
+  color: var(--m-text-bright);
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-given-card-head small,
+.m-given-wait small {
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-given-card-head:hover strong {
+  text-decoration: underline;
+}
+.m-given-begins {
+  box-sizing: border-box;
+  max-height: 253px;
+  padding: 12px;
+  border-top: 1px solid var(--m-line);
+  color: var(--m-text);
+  font-size: 15px;
+  cursor: pointer;
+  overflow: hidden;
+}
+/* Nothing of it the reader can see. */
+.m-given-begins:has(> .m-canvas-begins:empty) {
+  display: none;
+}
+/* A list's three lines and how many more it has, whole. */
+.m-given-begins[data-list] {
+  max-height: none;
+}
+/* As wide as its words up to the card, and there its fields share it (GivenCards.tsx), their words cut. */
+.m-given-list {
+  display: grid;
+  justify-content: start;
+  white-space: nowrap;
+}
+.m-given-list :is(thead, tbody, tr) {
+  display: contents;
+}
+.m-given-list :is(th, td) {
+  box-sizing: border-box;
+  max-width: 240px;
+  padding-block: 6px; padding-inline: 0 12px;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+}
+.m-given-list th {
+  color: var(--m-text-dim);
+  font-weight: 400;
+  font-size: 13px;
+}
+.m-given-list td {
+  border-top: 1px solid var(--m-line);
+}
+.m-given-list tr[data-done] > td:first-child {
+  color: var(--m-text-dim);
+  text-decoration: line-through;
+}
+.m-given-rest {
+  margin: 0;
+  padding-block: 6px 0;
+  border-top: 1px solid var(--m-line);
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-given-wait {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 234px;
+  max-width: 300px;
+  height: 62px;
+  padding-inline: 11px;
+  box-sizing: border-box;
+  border: 1px solid var(--m-line);
+  border-radius: 12px;
+  background: var(--m-raised);
+}
+/* What its people may do with it is a word of its own under its name, its list opening from it. */
+.m-given-wait .m-select > button {
+  width: fit-content;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--m-link);
+  font: 400 13px/18px var(--m-font);
+}
+.m-given-wait .m-select > .m-select-caret {
+  position: static;
+  color: var(--m-link);
+  transform: none;
+}
+.m-given-wait .m-select {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.m-given-wait > .m-attached-remove {
+  z-index: 1;
+}
+.m-given-wait:is(:hover, :focus-within) > .m-attached-remove {
+  display: grid;
+}
+.m-list-templates {
+  width: 560px;
+}
+.m-list-template-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.m-list-template-cards button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  text-align: start;
+}
+.m-list-template-cards button:hover {
+  border-color: var(--m-link);
+}
+.m-list-template-cards small {
+  color: var(--m-text-dim);
+}
+
+/* The workspace menu's "모바일 앱 받기" window (MobileApp.tsx): the code
+   to scan, the one to type under it, and when the phone apps come. */
+.m-mobile-app .m-mobile-code-help {
+  margin: 16px 0 0;
+  text-align: center;
+}
+.m-mobile-app .m-mobile-code {
+  display: block;
+  margin-top: 4px;
+  font-size: 20px;
+  letter-spacing: 1px;
+  text-align: center;
+  white-space: nowrap;
+}
+.m-mobile-app .m-mobile-later {
+  margin: 16px 0 0;
+  font-size: 13px;
+}
+
+/* The head of a canvas or a list open on a page of its own: ☆ · its name · when edited · its
+   buttons · ⓘ · ⋮. */
+.m-given-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  block-size: 50px;
+  padding-block: 10px 9px;
+  padding-inline: 12px 16px;
+  border-block-end: 1px solid var(--m-line);
+  box-sizing: border-box;
+}
+.m-given-name {
+  overflow: hidden;
+  margin: 0;
+  color: var(--m-text-bright);
+  font: 900 18px / 28px var(--m-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The name is read first: with no room for all of this, none of it shows, never its first letters. Its
+   words wrap past a first line that holds nothing, below the one line seen. */
+.m-given-edited {
+  /* All of what is short is taken here first: a name a hair narrower than itself would end in an ellipsis. */
+  flex: 0 100000 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-inline-size: 0;
+  block-size: 28px;
+  padding-inline: 8px 16px;
+  overflow: hidden;
+  color: var(--m-text-dim);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.m-given-edited::before {
+  content: "";
+  block-size: 28px;
+}
+/* Reached by the keyboard, it is read whole. */
+.m-given-edited:focus-visible {
+  flex-shrink: 0;
+}
+.m-given-edited:hover {
+  text-decoration: underline;
+}
+.m-given-head .m-outline.m-small {
+  flex: none;
+  white-space: nowrap;
+  min-block-size: 28px;
+  padding-block: 0 1px;
+  padding-inline: 12px;
+  border-radius: 4px;
+  font: 700 13px / 1 var(--m-font);
+}
+.m-given-head .m-icon-button[aria-pressed="true"] {
+  background: var(--m-hover);
+}
+.m-given-head .m-canvas-menu {
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+}
+
+/* On a phone its name has the room: when it was edited is in its history, using a template in its ⋮. */
+@media (max-width: 767px) {
+  .m-given-edited,
+  .m-given-head .m-template-use {
+    display: none;
+  }
+}
+
+/* Its details beside it. */
+.m-given-details {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(414px, max(330px, 40%));
+  min-height: 0;
+  border-inline-start: 1px solid var(--m-line);
+  background: var(--m-view);
+}
+.m-given-details-kind {
+  padding-block: 16px;
+  padding-inline: 16px;
+  color: var(--m-text-bright);
+  font-weight: 700;
+}
+.m-given-details-about {
+  padding-block: 8px 24px;
+  padding-inline: 16px;
+  border-block-end: 1px solid var(--m-line);
+}
+.m-given-details-about h2 {
+  margin: 0 0 8px;
+  color: var(--m-text-bright);
+  font: 900 22px / 30px var(--m-font);
+}
+.m-given-details-about p {
+  margin: 0;
+  color: var(--m-text-bright);
+  font-weight: 700;
+}
+.m-given-details-places {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+}
+.m-given-details-place {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: 100%;
+  padding-block: 6px;
+  text-align: start;
+}
+.m-given-details-none {
+  margin-block-start: 30%;
+  text-align: center;
+}
+.m-given-details-none strong {
+  color: var(--m-text-bright);
+  font-size: 18px;
+}
+.m-given-details-none p {
+  color: var(--m-text-dim);
+}
+.m-given-details-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  border-block-start: 1px solid var(--m-line);
+}
+.m-given-details-share {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 36px;
+}
+.m-given-details-foot .m-canvas-menu {
+  inset-block-end: 100%;
+  inset-block-start: auto;
+  inset-inline-end: 0;
+  inset-inline-start: auto;
+}
+/* A canvas or a list the reader can't open: why, and asking for access
+   (AskAccess.tsx). */
+.m-ask-access {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: auto;
+  text-align: center;
+}
+.m-ask-access .m-empty {
+  margin: 0;
+}
+
+/* A box's files and its canvases and lists side by side, one row after another. */
+.m-box-cards:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 12px 8px;
+}
+.m-box-cards > :is(.m-attached, .m-given-waiting) {
+  display: contents;
+}

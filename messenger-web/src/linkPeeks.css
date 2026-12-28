@@ -1,0 +1,33 @@
+/* Where a link leads: a tip (tips.css) in a card's looks, to press in. */
+.m-tip.m-link-peek {
+  width: max-content;
+  max-width: min(360px, calc(100vw - 8px));
+  padding-block: 8px 12px;
+  padding-inline: 12px 8px;
+  background: var(--m-raised);
+  color: var(--m-text);
+  pointer-events: auto;
+  text-align: start;
+  word-break: normal;
+}
+.m-link-peek .m-tip-point {
+  background: var(--m-raised);
+}
+.m-link-peek-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 200px;
+}
+.m-link-peek .m-icon-button {
+  color: var(--m-text);
+}
+.m-link-peek .m-link-peek-head > strong {
+  flex: 1;
+  color: var(--m-text-bright);
+}
+.m-link-peek > p {
+  margin-block: 4px 0;
+  margin-inline: 0 4px;
+  overflow-wrap: anywhere;
+}

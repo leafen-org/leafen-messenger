@@ -1,0 +1,73 @@
+/* What was just done, at the window's corner (Notice.tsx): 350 at most, 12 16
+   about its words. It stands at one height, over the bands along the window's
+   foot, whose buttons are at the same end (earlyCard.ts), and over the early
+   access card in that corner while it shows (early.css). */
+.m-toast {
+  position: fixed;
+  inset-inline-end: 20px;
+  bottom: max(80px, var(--over-bands, 0px) + 28px, var(--over-early-card) + 12px);
+  z-index: 20;
+  box-sizing: border-box;
+  max-width: min(350px, 100vw - 40px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  background: var(--m-raised);
+  box-shadow: 0 4px 12px var(--m-shadow);
+  color: var(--m-text-bright);
+  font: 400 15px/22.5px var(--m-font);
+}
+.m-toast > svg {
+  flex: none;
+}
+.m-toast > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Korean goes on to the next line between words, not within one, but for one
+   longer than the line; Japanese and Chinese have no spaces to go on at. */
+.m-toast > span:lang(ko) {
+  word-break: keep-all;
+}
+.m-toast strong:not(.m-notice-place) {
+  display: block;
+}
+.m-toast .m-bold {
+  font-weight: 700;
+}
+.m-toast span :is(button, a) {
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.m-toast > .m-icon-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  opacity: 0;
+}
+.m-toast:hover > .m-icon-button,
+.m-toast > :is(.m-icon-button:focus-visible, .m-notice-stays) {
+  opacity: 1;
+}
+/* A place its words name, after its mark. */
+.m-notice-place svg {
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+.m-notice-place .m-emoji-face {
+  margin-inline-end: 2px;
+}
+/* What is gone for good — a canvas deleted —, a notice: at the window's top corner, in bold, with a
+   bin. */
+.m-toast-gone {
+  inset-block: 70px auto;
+  inset-inline: auto 14px;
+  font-weight: 700;
+}

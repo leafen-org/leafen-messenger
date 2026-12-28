@@ -1,0 +1,25 @@
+/* A page on the web linked to in a box: its site, then its name and how it describes itself on one line. */
+.m-page-wait {
+  width: 262px;
+  min-height: 60px;
+}
+.m-page-wait > p > a {
+  color: var(--m-link);
+  font-weight: 700;
+  text-decoration: none;
+}
+.m-page-wait > p > a:hover {
+  text-decoration: underline;
+}
+.m-page-wait > p > span {
+  margin-inline-start: 6px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--m-line);
+}
+/* With no pointer to rest on a card, its ✕ is there at all times. */
+@media (hover: none) {
+  .m-forward-wait > .m-attached-remove {
+    z-index: 1;
+    display: grid;
+  }
+}

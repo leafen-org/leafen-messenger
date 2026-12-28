@@ -1,0 +1,35 @@
+Leafen Messenger
+Copyright 2026 Leafen contributors
+
+Leafen Messenger is licensed under the GNU Affero General Public License, version
+3 only (AGPL-3.0-only; see LICENSE), as Leafen, which it is built into, is
+(https://github.com/leafen-org/leafen).
+
+What others use to build on it is licensed under the Apache License, Version
+2.0, with that license's text beside it:
+- the connection contracts (contracts/),
+- the benchmark tool (bench/).
+
+A company that wants other terms than the AGPL can get a commercial license
+in a contract directly with Leafen (https://leafen.org/commercial-license).
+
+"Leafen" and the Leafen logo are trademarks. These licenses cover the code,
+not the name and logo; TRADEMARKS.md in Leafen's repository says what you may
+do with them.
+
+The packages and Go modules a build of Leafen takes for it are listed, with
+their licenses and with what is below, in web/notices/THIRD-PARTY-NOTICES.txt
+of Leafen's repository, which goes with every distribution.
+
+Of others' work, this repository holds:
+- the model that finds the person on a camera, for a background blurred or
+  replaced (messenger-web/src/huddle/selfie_segmenter.tflite): the MediaPipe
+  selfie segmenter, under the Apache License 2.0
+  (messenger-web/vendor-licenses/selfie-segmenter.LICENSE);
+- the emoji's names and short names (messenger-web/src/emoji.generated.json),
+  from emoji-datasource (https://github.com/iamcal/emoji-data), under the MIT
+  License, whose text the file holds;
+- the emoji's Korean names and search words
+  (messenger-web/src/emoji.ko.generated.json), from the Unicode CLDR
+  annotations (https://github.com/unicode-org/cldr-json), under the Unicode
+  License v3, whose text the file holds.

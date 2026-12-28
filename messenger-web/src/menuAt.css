@@ -1,0 +1,22 @@
+/* The row a menu is at — the keys', the pointer's while they are on none, or the one whose submenu is open —
+   filled in the chosen color as a list's is (menus.css), and one that takes something away in red: whatever
+   is written on it, named with the page's colors, reads white. */
+.m-menu [role^="menuitem"]:focus-visible,
+.m-menu:not(:has([role^="menuitem"]:focus-visible)) [role^="menuitem"]:not(:disabled, [aria-disabled="true"]):hover,
+.m-menu .m-submenu-holder > [aria-expanded="true"] {
+  --m-text: var(--m-on-accent);
+  --m-text-bright: var(--m-on-accent);
+  --m-text-dim: var(--m-on-accent);
+  --m-text-faint: var(--m-on-accent);
+  --m-help-text: var(--m-on-accent);
+  --m-icon: var(--m-on-accent);
+  --m-link: var(--m-on-accent);
+  --m-action-link: var(--m-on-accent);
+  --m-danger: var(--m-on-accent);
+  --m-danger-words: var(--m-on-accent);
+  background: var(--menu-row, var(--m-theme-picked));
+  color: var(--m-on-accent);
+}
+.m-menu [role^="menuitem"]:is(.m-danger, .m-danger-item) {
+  --menu-row: var(--m-danger-ground);
+}

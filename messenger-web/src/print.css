@@ -1,0 +1,65 @@
+/* Printed, a conversation is what is said in it, from its name on, over as many sheets as it takes — all of it there is
+   on the screen to scroll through, and the thread open beside it after it, from a sheet of its own. Nothing of the
+   window's frame is on paper, nor what is pressed or written in; a canvas and a page in the conversation's place stand
+   there the same way. A file open large over the conversation is on paper in its place. The paper is light (palette.ts). */
+@media print {
+  :is(.m-top, .m-rail, .m-sidebar, .m-list-pane, .m-push-band, .m-server-band, .m-resizer, .m-menu, .m-modal-back),
+  .m-panel::after,
+  :root:has(.m-viewer) .m-client,
+  .m-first-page:not(:has(.light > *, img)),
+  .m-panel > .m-thread:not(:has(.m-message)),
+  :is(.m-view, .m-thread) :is(.m-tabs, .m-composer, .m-older, .m-new-below, .m-talk-status, .m-canvas-top),
+  :is(.m-header, .m-thread-head) :is(button:not(.m-title), .m-thread-head-tools) {
+    display: none !important;
+  }
+
+  /* Nothing scrolls on paper: what holds the conversation grows to its length. */
+  html,
+  body,
+  #root,
+  .m-client,
+  .m-client > .m-panel,
+  .m-panel > :is(.m-view, .m-thread),
+  .m-view [data-view-page],
+  .m-list,
+  .m-messages,
+  .m-thread-body {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding-inline: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  /* One a thread or a pane covers in a narrow window is on paper too, not a blank sheet in its place. */
+  .m-panel > .m-view {
+    visibility: visible !important;
+  }
+
+  /* The pictures and marks beside the words keep the ground their letters are read on. */
+  .m-panel {
+    print-color-adjust: exact;
+  }
+  .m-panel > .m-view + .m-thread {
+    break-before: page;
+  }
+  .m-message {
+    break-inside: avoid;
+    background: none !important;
+  }
+  .m-view [data-view-head] {
+    margin-inline: 0 !important;
+  }
+  .m-day {
+    position: static !important;
+  }
+  .m-day svg {
+    display: none;
+  }
+}

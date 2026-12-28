@@ -1,0 +1,215 @@
+/* A link to a thing of the server's services: its card as the reader may
+   see it — a lock and the way to ask where they can't open it. It is narrower
+   than a web page's card, which has its words beside its picture. */
+.m-link-card.m-service-card {
+  box-sizing: border-box;
+  max-width: 480px;
+}
+.m-service-card-shut {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--m-text);
+  text-decoration: none;
+}
+.m-service-card-shut:hover {
+  text-decoration: underline;
+}
+.m-service-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* Its picture is the top of the thing, as wide as the card: a whole page of a
+   document would stand taller than the talk around it. */
+.m-service-card-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: 12px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: top;
+}
+/* All of it opens the thing: its name's link lies over the whole card, what is
+   done with it over that. */
+.m-service-card:hover {
+  background: var(--m-hover);
+}
+.m-service-card :is(.m-link-card-title, .m-service-card-shut)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+.m-service-card:has(:is(.m-link-card-title, .m-service-card-shut):focus-visible) {
+  outline: 2px solid var(--m-link);
+  outline-offset: 1px;
+}
+.m-service-card :is(.m-link-card-title, .m-service-card-shut):focus-visible {
+  outline: none;
+}
+/* Under the pointer its second line says what a press does. */
+.m-service-card-opens {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--m-link);
+  font-size: 13px;
+}
+.m-service-card:is(:hover, :focus-within) .m-service-card-opens {
+  display: inline-flex;
+}
+.m-service-card:is(:hover, :focus-within) .m-service-card-kind {
+  display: none;
+}
+.m-service-card-tools {
+  z-index: 1;
+}
+.m-service-card:is(:hover, :focus-within) > .m-service-card-tools,
+.m-service-card-tools:has([aria-expanded="true"]) {
+  display: flex;
+}
+/* A menu open lies over the next card's own, and over a huddle's window (menus.css). */
+.m-service-card-tools:has([aria-expanded="true"]) {
+  z-index: 30;
+}
+.m-service-card > .m-link-card-remove {
+  top: -7px;
+  inset-inline-end: -11px;
+  z-index: 2;
+}
+.m-service-card:focus-within > .m-link-card-remove {
+  display: grid;
+}
+/* With no pointer to rest on it, a card has its ⋮ — what else stands beside it
+   is in it — and its ✕ at all times. */
+@media (hover: none) {
+  .m-service-card > .m-service-card-tools {
+    display: flex;
+    border-color: transparent;
+    background: none;
+  }
+  .m-service-card-tools > :not(:last-child) {
+    display: none;
+  }
+  .m-service-card > .m-link-card-remove {
+    display: grid;
+    inset-inline-end: -7px;
+  }
+  .m-service-card-head {
+    padding-inline-end: 32px;
+  }
+}
+
+/* The mark of what a card is of: a page's own emoji or picture, a drive's file
+   or folder as the drive's lists mark it. */
+.m-service-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 8px;
+  color: var(--m-text-dim);
+  font-size: 22px;
+  line-height: 1;
+}
+.m-service-mark > img {
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.m-service-mark[data-letters] {
+  color: var(--m-on-accent);
+  font: 700 20px var(--m-font);
+}
+.m-service-mark[data-letters="many"] {
+  font-size: 11px;
+}
+.m-service-mark[data-kind="folder"] {
+  color: var(--m-drive-folder);
+}
+.m-service-mark[data-kind="file"] {
+  color: var(--m-drive-file);
+}
+.m-service-mark[data-kind="shortcut"] {
+  background: var(--m-drive-shortcut);
+}
+.m-service-mark[data-kind="word"] {
+  background: var(--m-drive-word);
+}
+.m-service-mark:is([data-kind="excel"], [data-kind="csv"], [data-kind="tsv"]) {
+  background: var(--m-drive-excel);
+}
+.m-service-mark[data-kind="powerpoint"] {
+  background: var(--m-drive-powerpoint);
+}
+.m-service-mark[data-kind="hangul"] {
+  background: var(--m-drive-hangul);
+}
+.m-service-mark[data-kind="pdf"] {
+  background: var(--m-drive-pdf);
+}
+.m-service-mark[data-kind="image"] {
+  background: var(--m-drive-image);
+}
+.m-service-mark[data-kind="video"] {
+  background: var(--m-drive-video);
+}
+.m-service-mark[data-kind="audio"] {
+  background: var(--m-drive-audio);
+}
+.m-service-mark[data-kind="archive"] {
+  background: var(--m-drive-archive);
+}
+.m-service-mark[data-kind="text"] {
+  background: var(--m-drive-text);
+}
+
+/* The thing itself, on its service's own page, in a window over the
+   conversation. A page of the pages' has no sidebar within 1000. */
+.m-modal.m-service-preview {
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  inline-size: min(1000px, calc(100vw - 48px));
+  block-size: calc(100vh - 80px);
+  padding: 0;
+  overflow: hidden;
+}
+.m-service-preview-head {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  padding-block: 10px;
+  padding-inline: 16px 12px;
+  border-block-end: 1px solid var(--m-row-line);
+}
+.m-service-preview-head > .m-attached-words {
+  flex: 1;
+  min-inline-size: 0;
+}
+.m-service-preview-head > .m-attached-words > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-service-preview-head > a {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  color: var(--m-link);
+  font-size: 13px;
+}
+.m-service-preview > iframe {
+  flex: 1;
+  inline-size: 100%;
+  min-block-size: 0;
+  border: 0;
+  background: var(--m-view);
+}

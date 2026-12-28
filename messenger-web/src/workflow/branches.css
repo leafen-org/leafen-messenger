@@ -1,0 +1,126 @@
+/* A branch's ways on: each in the page's column (StepCard.tsx), and its color picked in its window
+   (Branches.tsx). */
+.m-wf-branch {
+  margin-block: 12px 0; margin-inline: 24px 0;
+  padding: 12px 16px 16px;
+  border: 1px solid var(--branch, var(--m-line));
+  border-radius: 12px;
+  background: var(--m-view);
+}
+/* A branch's name and what must hold for it, pressed to change them; its tools as it is pointed at. */
+.m-wf-branch-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.m-wf-branch-head > button {
+  min-inline-size: 0;
+  text-align: start;
+}
+.m-wf-branch-head:is(:hover, :focus-within) > .m-wf-tools {
+  opacity: 1;
+}
+.m-wf-branch h4 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 4px;
+  color: var(--m-text-bright);
+  font: 700 13px/20px var(--m-font);
+}
+.m-wf-branch[data-color="blue"], .m-wf-colors [data-color="blue"] { --branch: var(--m-choice-blue); }
+.m-wf-branch[data-color="green"], .m-wf-colors [data-color="green"] { --branch: var(--m-choice-green); }
+.m-wf-branch[data-color="yellow"], .m-wf-colors [data-color="yellow"] { --branch: var(--m-choice-yellow); }
+.m-wf-branch[data-color="orange"], .m-wf-colors [data-color="orange"] { --branch: var(--m-choice-orange); }
+.m-wf-branch[data-color="red"], .m-wf-colors [data-color="red"] { --branch: var(--m-choice-red); }
+.m-wf-branch[data-color="purple"], .m-wf-colors [data-color="purple"] { --branch: var(--m-choice-purple); }
+/* Its letter, on its color. */
+.m-wf-branch-letter {
+  padding-inline: 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--branch) 60%, transparent);
+}
+
+.m-wf-branch-if {
+  margin: 0 0 8px;
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-wf-branch[data-color="none"],
+.m-wf-colors [data-color="none"] {
+  --branch: var(--m-line);
+}
+.m-wf-colors [data-color="none"] {
+  background: linear-gradient(to top right, transparent 46%, var(--m-danger) 46% 54%, transparent 54%);
+}
+.m-wf-item > .m-wf-add-branch {
+  margin-block: 12px 0;
+  margin-inline: 24px 0;
+  inline-size: auto;
+  padding-inline: 16px;
+}
+/* What is moved among those beside it goes with the pointer, a line where it would be put. */
+.m-wf-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.m-wf-grip > span {
+  font-size: 16px;
+  line-height: 1;
+}
+.m-wf-canvas [data-moves] {
+  position: relative;
+}
+.m-wf-canvas [data-moving] {
+  z-index: 1;
+  opacity: 0.9;
+  filter: drop-shadow(0 6px 12px var(--m-shadow));
+  cursor: grabbing;
+}
+.m-wf-canvas [data-moving]::after {
+  content: none;
+}
+.m-wf-canvas [data-drop]::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset-inline: 0;
+  block-size: 3px;
+  border-radius: 2px;
+  background: var(--m-link);
+}
+.m-wf-canvas [data-drop="before"]::before {
+  inset-block-start: -8px;
+}
+.m-wf-canvas [data-drop="after"]::before {
+  inset-block-end: -8px;
+}
+/* A value among a card's words. */
+.m-wf-canvas .m-var {
+  display: inline-block;
+  user-select: none;
+}
+.m-wf-canvas small .m-var {
+  padding-inline: 4px;
+  font-size: inherit;
+}
+/* No pointer to be on them: a card's tools are there. */
+@media (hover: none) {
+  .m-wf-canvas .m-wf-tools {
+    opacity: 1;
+  }
+}
+/* Too narrow for both: its tools stand under what it says. */
+.m-wf-card:has(> .m-wf-tools),
+.m-wf-branch-head {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.m-wf-card > .m-wf-open,
+.m-wf-branch-head > button {
+  flex: 1 1 210px;
+}
+.m-wf-canvas .m-wf-tools {
+  margin-inline-start: auto;
+}

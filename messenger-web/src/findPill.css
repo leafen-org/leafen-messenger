@@ -1,0 +1,42 @@
+/* The pill that offers a search of the channel (FindPill.tsx): as a day's name looks, in its place. */
+.m-find-pill {
+  position: absolute;
+  top: 6px;
+  left: 50%; /* physical: centred on its own box in either direction */
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  max-width: calc(100% - 24px);
+  border-radius: 24px;
+  background: var(--m-view);
+  color: var(--m-text-bright);
+  box-shadow: 0 0 0 1px var(--m-line);
+}
+.m-find-pill > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding-block: 0;
+  padding-inline: 14px 4px;
+  color: inherit;
+  font: 700 13px var(--m-font);
+}
+.m-find-pill > button > span:first-of-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-find-pill > button:last-child {
+  padding-inline: 6px 12px;
+}
+.m-find-pill-keys {
+  flex: none;
+  display: inline-flex;
+  gap: 4px;
+  color: var(--m-text-dim);
+}
+.m-find-pill-keys kbd {
+  font: 400 13px var(--m-font);
+}

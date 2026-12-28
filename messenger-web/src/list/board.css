@@ -1,0 +1,209 @@
+/* A list's board, an item's window and the list's other windows (split
+   from list.css, which keeps the frame and the table). Colors only by the
+   palette's names (palettes.css). */
+/* A board. */
+.m-board {
+  flex: 1;
+  min-block-size: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 12px;
+  padding-inline: 36px;
+  overflow-x: auto;
+  border-block-start: 1px solid var(--m-line);
+}
+/* As high as its cards, on the color of the choice they stand under. */
+.m-board-column {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 340px;
+  max-block-size: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  background: var(--m-hover);
+}
+.m-board-column[data-color="red"] {
+  background: color-mix(in srgb, var(--m-choice-red) 40%, var(--m-view));
+}
+.m-board-column[data-color="orange"] {
+  background: color-mix(in srgb, var(--m-choice-orange) 40%, var(--m-view));
+}
+.m-board-column[data-color="yellow"] {
+  background: color-mix(in srgb, var(--m-choice-yellow) 40%, var(--m-view));
+}
+.m-board-column[data-color="green"] {
+  background: color-mix(in srgb, var(--m-choice-green) 40%, var(--m-view));
+}
+.m-board-column[data-color="cyan"] {
+  background: color-mix(in srgb, var(--m-choice-cyan) 40%, var(--m-view));
+}
+.m-board-column[data-color="blue"] {
+  background: color-mix(in srgb, var(--m-choice-blue) 40%, var(--m-view));
+}
+.m-board-column[data-color="indigo"] {
+  background: color-mix(in srgb, var(--m-choice-indigo) 40%, var(--m-view));
+}
+.m-board-column[data-color="purple"] {
+  background: color-mix(in srgb, var(--m-choice-purple) 40%, var(--m-view));
+}
+.m-board-column[data-color="pink"] {
+  background: color-mix(in srgb, var(--m-choice-pink) 40%, var(--m-view));
+}
+.m-board-column[data-color="brown"] {
+  background: color-mix(in srgb, var(--m-choice-brown) 40%, var(--m-view));
+}
+.m-board-column[data-over] {
+  box-shadow: inset 0 0 0 2px var(--m-link);
+}
+.m-board-column header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.m-board-column small {
+  color: var(--m-text-dim);
+}
+.m-board-cards {
+  flex: 0 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+.m-board-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  background: var(--m-view);
+  cursor: pointer;
+}
+.m-board-card[data-open],
+.m-board-card:hover {
+  border-color: var(--m-link);
+}
+.m-board-name {
+  display: flex;
+  align-items: flex-start;
+}
+.m-board-card strong {
+  min-inline-size: 0;
+  color: var(--m-text-bright);
+  white-space: normal;
+}
+.m-board-card .m-cell-number {
+  margin-inline-start: 0;
+}
+.m-board-talk {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-board-talk:hover {
+  color: var(--m-link);
+}
+.m-board-add,
+.m-board-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: var(--m-text-dim);
+}
+/* A group more, after the last. */
+.m-board-group,
+.m-board-group-name {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 340px;
+  min-block-size: 42px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  background: var(--m-hover-faint);
+  font: 700 15px / 22px var(--m-font);
+}
+.m-board-group:hover {
+  background: var(--m-hover);
+  color: var(--m-text-bright);
+}
+.m-board-group-name {
+  border: 1px solid var(--m-link);
+  outline: 0;
+  color: var(--m-text-bright);
+}
+@media (max-width: 767px) {
+  .m-board {
+    padding-inline: 16px;
+  }
+  .m-board-column,
+  .m-board-group,
+  .m-board-group-name {
+    inline-size: min(340px, calc(100vw - 48px));
+  }
+}
+
+/* What stands at a list's end, kept as it is under a pane opened from it. */
+.m-own-side {
+  display: contents;
+}
+.m-own-side[hidden] {
+  display: none;
+}
+/* On a phone it covers the list, which has no room beside it. */
+@media (max-width: 767px) {
+  .m-list-page:has(> .m-own-side) {
+    position: relative;
+  }
+  .m-list-page > .m-own-side > aside {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    box-sizing: border-box;
+    inline-size: auto;
+    width: auto;
+    border: 0;
+    background: var(--m-view);
+  }
+}
+/* Its windows. */
+.m-view-layouts button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+}
+.m-view-layouts {
+  display: flex;
+  gap: 8px;
+}
+.m-view-layouts button {
+  flex: 1;
+  justify-content: center;
+  border: 1px solid var(--m-line);
+}
+.m-view-layouts button[aria-checked="true"] {
+  border-color: var(--m-link);
+  box-shadow: inset 0 0 0 1px var(--m-link);
+}
+.m-list-new {
+  flex: 1;
+  max-width: 480px;
+  margin: 2px 12px 2px 12px;
+  padding: 4px 8px;
+  border: 1px solid var(--m-link);
+  border-radius: 4px;
+  background: var(--m-view);
+  color: var(--m-text-bright);
+  font: 400 15px / 20px var(--m-font);
+}

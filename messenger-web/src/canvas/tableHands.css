@@ -1,0 +1,82 @@
+/* What a canvas's table is worked with, over its edges: at a row's start and a column's top a small bar that opens its
+   menu, and at the table's end and its foot a dot that adds one more. Placed by where the cell is (TableHands.tsx). */
+.m-canvas-page > .m-canvas-hands {
+  position: absolute;
+  top: 0;
+  left: 0; /* physical: what is on it is placed by where a cell is on the screen */
+  width: 0;
+  margin: 0;
+}
+/* Each around its place by its margins: moved by a transform, it would hold what is fixed to the screen, its menu. */
+.m-table-hand,
+.m-table-more {
+  position: absolute;
+}
+.m-table-hand {
+  margin: -6px -12px;
+}
+.m-table-hand[data-side="row"] {
+  margin: -12px -6px;
+}
+.m-table-hand > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 24px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid var(--m-line);
+  border-radius: 6px;
+  background: var(--m-view);
+  color: var(--m-icon);
+  cursor: pointer;
+}
+.m-table-hand[data-side="row"] > button {
+  width: 12px;
+  height: 24px;
+}
+.m-table-hand[data-side="row"] > button > svg {
+  flex: none;
+  rotate: 90deg;
+}
+.m-table-hand > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  border-color: var(--m-link);
+  background: var(--m-link);
+  color: var(--m-on-accent);
+}
+/* 8 across; under the pointer it is larger and says what it does. */
+.m-table-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--m-link) 4px, transparent 4.5px);
+  color: transparent;
+  cursor: pointer;
+}
+.m-table-more:is(:hover, :focus-visible) {
+  background: radial-gradient(circle, var(--m-link) 8px, transparent 8.5px);
+  color: var(--m-on-accent);
+}
+/* A finger's place to press is larger than what shows. */
+@media (pointer: coarse) {
+  .m-table-hand > button,
+  .m-table-more {
+    position: relative;
+  }
+  .m-table-more {
+    position: absolute;
+  }
+  .m-table-hand > button::before,
+  .m-table-more::before {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
+}

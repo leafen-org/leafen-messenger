@@ -1,0 +1,29 @@
+/* The scroll bars (scrollBars.ts): the thumb alone, over what scrolls, under the word a thing pointed at says. The
+   browser's own are put away where there is a mouse to point with; under a finger, or where the reader's own few colors
+   are drawn for every color, there are the browser's alone. What scrolls with no bar at all says --scroll-bar: none. */
+@property --scroll-bar {
+  syntax: "*";
+  inherits: false;
+}
+.m-scroll-thumb {
+  display: none;
+  position: fixed;
+  z-index: 190;
+  border-radius: 999px;
+  pointer-events: none;
+}
+[data-on-bar],
+[data-on-bar] * {
+  cursor: default !important;
+}
+@media (pointer: fine) and (forced-colors: none) {
+  .m-scroll-thumb:not([hidden]) {
+    display: block;
+  }
+  * {
+    scrollbar-width: none;
+  }
+  ::-webkit-scrollbar {
+    display: none;
+  }
+}

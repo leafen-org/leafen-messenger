@@ -1,0 +1,79 @@
+/* How far the files put in a box are up (UploadPill.tsx): a pill over the conversation, filled from its
+   start as far as they are; and more of them than a message takes, said over Send (MostFiles.tsx). */
+.m-upload-pill {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 6;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  min-inline-size: min(300px, calc(100% - 32px));
+  max-inline-size: min(480px, calc(100% - 32px));
+  min-block-size: 28px;
+  margin-inline: auto;
+  padding: 2px 14px;
+  border-radius: 24px;
+  background: var(--m-link);
+  color: var(--m-on-accent);
+  box-shadow: 0 1px 3px var(--m-shadow);
+  font: 700 13px/20px var(--m-font);
+  pointer-events: none;
+}
+.m-upload-pill[data-works] {
+  background-image: repeating-linear-gradient(-45deg, var(--m-modal-ring) 0 8px, transparent 8px 16px);
+}
+.m-upload-part {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--m-backdrop);
+  opacity: 0.6;
+}
+.m-upload-words {
+  position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-upload-count {
+  position: relative;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* The pills that lead to new messages, and to a search of the conversation, stand under it meanwhile. */
+.m-list:has(> .m-upload-pill) > :is(.m-new-below, .m-find-pill) {
+  margin-block-start: 34px;
+}
+.m-upload-here {
+  position: relative;
+  block-size: 28px;
+  margin: 4px 12px;
+}
+.m-upload-here > .m-upload-pill {
+  position: relative;
+}
+.m-most-files > span {
+  display: block;
+}
+.m-most-files > span > svg {
+  vertical-align: -2px;
+  color: var(--m-warning);
+}
+/* One going up, at its card's corner. */
+.m-attached-busy > span {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid var(--m-line);
+  border-block-start-color: var(--m-link);
+  border-radius: 50%;
+  animation: m-code-turn 0.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-attached-busy > span {
+    animation-duration: 6s;
+  }
+}

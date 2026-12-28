@@ -1,0 +1,124 @@
+/* The window a step is added from (StepDialog.tsx): what there is to look through at its start,
+   the steps of it beside. */
+.m-wf-catalog {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  flex: 1;
+  gap: 20px;
+  min-height: 0;
+}
+.m-wf-catalog nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.m-wf-catalog nav button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 6px;
+  color: var(--m-text);
+  text-align: start;
+}
+.m-wf-catalog nav button:hover {
+  background: var(--m-hover);
+}
+.m-wf-catalog nav [aria-current="true"] {
+  background: var(--m-link-soft);
+  color: var(--m-text-bright);
+  font-weight: 700;
+}
+.m-wf-catalog nav input,
+.m-wf-starts input {
+  flex: none;
+  height: 36px;
+  margin: 2px 2px 8px;
+  padding: 0 10px;
+  border: 1px solid var(--m-composer-border);
+  border-radius: 8px;
+  background: var(--m-view);
+  color: var(--m-text-bright);
+}
+.m-wf-kinds {
+  min-height: 0;
+  overflow-y: auto;
+}
+.m-wf-starts {
+  display: flex;
+  flex-direction: column;
+}
+/* The field that finds a step, the keys that come to it at its end while it is empty. */
+.m-wf-step-find {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.m-wf-catalog nav .m-wf-step-find > input {
+  flex: 1;
+  min-inline-size: 0;
+}
+.m-wf-step-find[data-keys]::after {
+  content: attr(data-keys);
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-end: 12px;
+  color: var(--m-text-dim);
+  font: 400 12px/18px var(--m-font);
+  pointer-events: none;
+}
+.m-wf-step-find[data-keys] > input {
+  padding-inline-end: 48px;
+}
+.m-wf-step-find:focus-within::after {
+  content: none;
+}
+/* What a step found is of, at its row's end. */
+.m-wf-kinds button > em {
+  flex: none;
+  color: var(--m-text-dim);
+  font-size: 13px;
+  font-style: normal;
+}
+.m-wf-kinds h3 {
+  margin: 12px 0 4px;
+  color: var(--m-text-dim);
+  font: 700 13px/20px var(--m-font);
+}
+.m-wf-kinds button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border-radius: 8px;
+  color: var(--m-icon);
+  text-align: start;
+}
+.m-wf-kinds button:hover {
+  background: var(--m-hover-faint);
+}
+.m-wf-kinds button > span:nth-child(2) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.m-wf-kinds strong {
+  color: var(--m-text-bright);
+}
+@media (max-width: 720px) {
+  .m-wf-catalog {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .m-wf-step-find {
+    inline-size: 160px;
+  }
+  .m-wf-catalog nav {
+    flex-direction: row;
+    overflow-x: auto;
+  }
+}

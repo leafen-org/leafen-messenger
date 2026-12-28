@@ -1,0 +1,29 @@
+/* What starts a published workflow by itself: its sign, the workflow, and it is done. */
+.m-wf-started {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  margin: 12px 0;
+  padding: 32px 16px 20px;
+  border-radius: 8px;
+  background: var(--m-link-soft);
+  color: var(--m-text);
+  text-align: center;
+}
+.m-wf-started > span {
+  display: flex;
+  align-items: center;
+}
+.m-wf-started i {
+  display: grid;
+  place-items: center;
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: 50%;
+  background: var(--m-view);
+  color: var(--m-link);
+}
+.m-wf-started b {
+  inline-size: 40px;
+  border-block-start: 2px dashed color-mix(in srgb, var(--m-link) 50%, transparent);
+}

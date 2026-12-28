@@ -1,0 +1,24 @@
+/* What asks at a window's foot whether to lose what was changed in it, over the window dimmed. */
+.m-wf-discard-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--m-view) 70%, transparent);
+}
+.m-wf-discard {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: 4;
+  padding: 20px 28px 24px;
+  border-block-start: 1px solid var(--m-row-line);
+  border-radius: 0 0 8px 8px;
+  background: var(--m-view);
+}
+.m-wf-discard > p {
+  margin: 0;
+}
+.m-wf-discard > .m-modal-buttons {
+  margin-block-start: 20px;
+}

@@ -1,0 +1,37 @@
+/* The message the keys are in, or the messenger's own line: its tools, a ring 4 inside its edges while they
+   are on it itself, and the time beside one under another's name. */
+:is(.m-message, .m-line-row)[data-keys] .m-tools {
+  display: flex;
+}
+/* One message shows them at a time. Left by the pointer for another's, they are out of sight, the keys still on them; and
+   what the pointer only rests on shows none while the keys are in another. */
+[data-left]:not(:hover) > .m-tools,
+:is(.m-messages, .m-thread-body):has(:is(.m-message, .m-line-row)[data-keys]:not([data-left])) :is(.m-message, .m-line-row):hover:not([data-keys]) > .m-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+:is(.m-messages, .m-thread-body) :is(.m-message, .m-line-row):focus-visible {
+  outline: none;
+}
+:is(.m-messages, .m-thread-body) :is(.m-message, .m-line-row):focus-visible:not([data-quiet])::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border-radius: 8px;
+  box-shadow: var(--focus-ring);
+  pointer-events: none;
+}
+.m-message.m-follow[data-keys] .m-follow-time {
+  visibility: visible;
+}
+/* The window that tells of the keys (KeysTip.tsx). */
+.m-keys-tip > ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.m-keys-tip-keys {
+  display: inline-flex;
+  gap: 2px;
+}

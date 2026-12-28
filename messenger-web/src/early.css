@@ -1,0 +1,81 @@
+/* Early access (shared-web/earlyAccess): its card in the page's colors. */
+:root {
+  --leafen-early-access-surface: var(--m-raised);
+  --leafen-early-access-ink: var(--m-text);
+  --leafen-early-access-line: var(--m-line);
+  --leafen-early-access-muted: var(--m-text-dim);
+  /* Under every menu, picker and window opened on the screen, a huddle's own among them. */
+  --leafen-early-access-layer: 7;
+  /* Over the box written in, at the window's bottom, at its column's end (earlyCard.ts). */
+  /* No higher than under the head of what is open: many pills, or a low window, have part of it under the
+     pills (workflow.css), its ✕ in sight over them. */
+  --card-from: min(var(--over-composer, 0px), max(var(--over-boxes, 0px), 100dvh - var(--leafen-early-access-room, 0px) - 96px));
+  --leafen-early-access-offset: var(--card-from);
+  --leafen-early-access-end: var(--beside-composer, 0px);
+  /* From the window's foot to the card's top: under the foot while no card shows. */
+  --over-early-card: calc(var(--leafen-early-access-room, -100vh) + var(--leafen-early-access-offset, 0px));
+}
+
+/* A window opened from a part of the screen that stands over others (a
+   canvas's own buttons, its comments) is no higher than that part: while any
+   is open the card goes under them all. */
+:root:has(.m-modal-back) {
+  --leafen-early-access-layer: 0;
+}
+
+/* What scrolls under the card leaves its room below its last line, so the last
+   message, its tools and the line saying someone joined scroll clear of it: the
+   conversation's list, and a thread's where the card stands on the pane beside
+   (earlyCard.ts). It goes to its foot (useListPlace.ts, threadEnd.ts), which
+   holds the room. */
+.m-messages-foot {
+  flex: none;
+  padding-block-end: var(--leafen-early-access-room, 0px);
+}
+/* A list's items too, under its round "+", which the card stands over. */
+:root:not([data-card-on-pane]) .m-list-table {
+  padding-block-end: max(24px, var(--over-early-card) - var(--over-bands, 0px));
+}
+@media (min-width: 768px) {
+  :root[data-card-on-pane] :not(.m-thread-body) > .m-messages-foot,
+  :root:not([data-card-on-pane]) .m-thread .m-messages-foot {
+    padding-block-end: 0;
+  }
+  :is(.m-threads-list, .m-outbox-body, .m-directory-body, .m-huddles-list, .m-all-files, .m-todo-rows, .m-activity-list, .m-admin-part, .m-wf-page, .m-wf-builder, .m-search-flow)::after {
+    display: block;
+    grid-column: 1;
+    block-size: var(--leafen-early-access-room, 0px);
+    content: "";
+  }
+}
+
+/* On a phone's width the card stands across the screen, above the tabs or
+   the box written in, and under a thread, which covers it. The lists of the
+   tabs end where it starts, so no line of theirs is under it, scrolled or not,
+   and nothing is lost when it is closed. */
+@media (max-width: 767px) {
+  /* The tabs along the bottom (phone.css): 48 high, 4 above and under, their line. */
+  :root {
+    --phone-tabs-tall: calc(57px + env(safe-area-inset-bottom, 0px));
+    --leafen-early-access-end: 0px;
+  }
+  .m-client[data-inside],
+  :root[data-keys-up] .m-client {
+    --phone-tabs-tall: 0px;
+  }
+  .m-thread .m-messages-foot {
+    padding-block-end: 0;
+  }
+  /* From the card's top to the tabs: none while no card shows. */
+  :is(.m-sidebar-list, .m-dms-list, .m-activity-list, .m-unreads-list, .m-threads-list, .m-huddles-list, .m-directory-body, .m-todo-list, .m-search-flow),
+  :is(.m-all-files, .m-files-tab-list, .m-admin, .m-wf-page) {
+    --under-early-card: max(0px, var(--over-early-card) - var(--phone-tabs-tall));
+  }
+  :is(.m-sidebar-list, .m-dms-list, .m-activity-list, .m-unreads-list, .m-threads-list, .m-huddles-list, .m-directory-body, .m-todo-list, .m-search-flow) {
+    margin-block-end: var(--under-early-card);
+  }
+  /* The Files tab's list too, its bulk management's bar at its foot, and the pages of the administration and the tools. */
+  :is(.m-all-files, .m-dms.m-files-tab-list, .m-admin, .m-wf-page) {
+    block-size: calc(100% - var(--under-early-card));
+  }
+}

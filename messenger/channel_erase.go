@@ -1,0 +1,48 @@
+package messenger
+
+import (
+	"context"
+
+	"leafen.org/leafen/leafen-messenger/messenger/realtime"
+	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
+	"leafen.org/leafen/leafen-messenger/messenger/store"
+)
+
+// eraseChannel deletes a channel for everyone at once; its messages go with
+// the next clean-up, but for what a legal hold keeps.
+func (w *web) eraseChannel(ctx context.Context, me caller, channel store.Channel) error {
+	if channel.General {
+		return slackapi.Refuse("cant_delete_general")
+	}
+	readers, err := me.data.Readers(ctx, channel.PK)
+	if err != nil {
+		return err
+	}
+	// Who were in it, for the apps to hear of it: gone with it once erased.
+	members, err := me.data.MemberIDs(ctx, channel.PK)
+	if err != nil {
+		return err
+	}
+	if err := w.unshareAll(ctx, me, channel); err != nil {
+		return err
+	}
+	if err := me.data.Write(ctx, func(writer *store.Writer) error {
+		// The record is of where the channel is, which goes with it.
+		if err := w.audit(writer, me, "channel_deleted", channelEntity(channel), nil); err != nil {
+			return err
+		}
+		return writer.Erase(channel.PK, w.now())
+	}); err != nil {
+		return err
+	}
+	places := channel.Workspaces
+	if len(places) == 0 {
+		places = []string{me.workspace.ID}
+	}
+	event := realtime.Event{"type": "channel_deleted", "channel": channel.ID, "user": me.user.ID, placesKey: places}
+	if channel.Kind != "public" {
+		event["type"], event[membersKey] = "group_deleted", members
+	}
+	w.live.Send(readers, event)
+	return nil
+}

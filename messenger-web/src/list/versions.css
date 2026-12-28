@@ -1,0 +1,42 @@
+/* A list turned to one of its versions (ListVersions.tsx): its title, its items as they stood,
+   what the version changed on yellow, whose it is under them; the versions beside it stand
+   as a canvas's do (canvas/canvasSide.css). */
+.m-list-past-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.m-list-past-title {
+  flex: none;
+  overflow: hidden;
+  margin: 0;
+  padding-block: 16px 8px;
+  padding-inline: 36px;
+  color: var(--m-text-bright);
+  font: 900 22px / 30px var(--m-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-list-past-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  margin-block-end: 16px;
+}
+.m-list-past-head {
+  display: flex;
+  align-items: center;
+  block-size: 100%;
+  padding-inline: 10px;
+  color: var(--m-text-dim);
+  font: 700 13px var(--m-font);
+}
+.m-list-past-table .m-cell[data-under] {
+  padding-inline-start: 28px;
+}
+.m-list-past-table :is(.m-cell, .m-list-head)[data-changed] {
+  background: var(--m-choice-yellow);
+}

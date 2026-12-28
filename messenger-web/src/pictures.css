@@ -1,0 +1,194 @@
+/* The pictures and videos of a message. How large they may be follows the room its words have
+   (--picture-wide, .m-files being the container): 417 where there is room, less in a thread and
+   in a window. A row of several is as high as a video that wide; one alone is as high as its shape
+   has it — wider than high 235, a square 314, an upright one 354 —, and as wide as the words go.
+   None is held lower than the least frame (108) is: it would only be smaller inside it. */
+.m-files-media {
+  --picture-wide: clamp(120px, 74cqi - 43px, 417px);
+  --picture-row: max(108px, var(--picture-wide) * 0.5636);
+  --picture-low: var(--picture-row);
+  --picture-square: max(108px, var(--picture-wide) * 0.7531);
+  --picture-tall: max(108px, var(--picture-wide) * 0.849);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* A picture whole in its frame, a small one no larger than it is. */
+.m-file-picture {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 108px;
+  max-width: min(var(--picture-wide), 100%);
+  min-height: 108px;
+  border-radius: 8px;
+  background: var(--m-raised);
+  box-shadow: inset 0 0 0 1px var(--m-line);
+}
+.m-picture-in {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.m-picture-in > img {
+  display: block;
+  max-width: 100%;
+  max-height: var(--picture-tall);
+  cursor: zoom-in;
+}
+/* Why one didn't come (FilePicture.tsx), in its frame. */
+.m-picture-in > .m-picture-not-read {
+  max-width: 100%;
+  margin: 0;
+  background: none;
+}
+/* One whose size is known (pictureSizes.ts) has its room before it comes; one alone is whole pixels high, and as wide as that makes it. */
+.m-file-picture[data-shape] {
+  --most-high: var(--picture-row);
+  --most-wide: var(--picture-wide);
+  --fits: min(var(--h) * 1px, var(--most-high), var(--most-wide) * var(--h) / var(--w));
+  --high: var(--fits);
+}
+.m-file-picture[data-shape] > .m-picture-in > img {
+  inline-size: calc(var(--high) * var(--w) / var(--h));
+  block-size: var(--high);
+}
+.m-files-alone > .m-file-picture[data-shape] {
+  --most-high: var(--picture-low);
+  --most-wide: 100cqi;
+  --high: max(1px, round(down, var(--fits), 1px));
+  max-width: 100%;
+}
+.m-files-alone > .m-file-picture[data-shape="square"] {
+  --most-high: var(--picture-square);
+}
+.m-files-alone > .m-file-picture[data-shape="tall"] {
+  --most-high: var(--picture-tall);
+}
+/* Several in rows of one height. */
+.m-files-media:not(.m-files-alone) .m-file-picture {
+  height: var(--picture-row);
+}
+.m-files-media:not(.m-files-alone) .m-picture-in > img {
+  max-height: var(--picture-row);
+}
+.m-files-media:not(.m-files-alone) .m-video-clip video {
+  inline-size: auto;
+  max-inline-size: 100%;
+  block-size: var(--picture-row);
+  object-fit: cover;
+}
+/* Two with one upright among them are taller. */
+.m-files-media.m-files-upright .m-file-picture {
+  --most-high: var(--picture-tall);
+  --most-wide: 100cqi;
+  max-width: 100%;
+  height: var(--picture-tall);
+}
+.m-files-media.m-files-upright .m-picture-in > img {
+  max-height: var(--picture-tall);
+}
+/* Three or more in one row of frames of one shape, each filled by its picture. */
+.m-files-media.m-files-frames {
+  display: grid;
+  grid-template-columns: repeat(var(--frames), minmax(0, 1fr));
+}
+.m-files-media.m-files-frames .m-file-picture {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+}
+.m-files-media.m-files-frames .m-picture-in > img {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+.m-files-frames > .m-file-picture:nth-child(n + 5) {
+  display: none;
+}
+/* How many more there are, over the last frame: pressed, its picture opens. */
+.m-pictures-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--m-on-accent) 50%, transparent);
+  color: var(--m-tip);
+  font-size: 22px;
+  font-weight: 900;
+  pointer-events: none;
+}
+.m-pictures-more[data-of-two] {
+  display: none;
+}
+@container (min-width: 441px) {
+  .m-files-media.m-files-frames > .m-file-picture:has(> .m-pictures-more:not([data-of-two])) > :not(.m-picture-in, .m-pictures-more) {
+    display: none;
+  }
+}
+/* A conversation beside an open pane keeps its one row, and narrower than that the first two of it; a
+   thread has them all, two abreast. */
+@container (max-width: 440px) {
+  .m-files-media.m-files-frames {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+  .m-files-media.m-files-frames .m-file-picture {
+    height: 132px;
+    aspect-ratio: auto;
+  }
+  .m-files-frames > .m-file-picture:nth-child(n + 5) {
+    display: grid;
+  }
+  .m-pictures-more {
+    display: none;
+  }
+  .m-view .m-files-frames > .m-file-picture:nth-child(n + 3),
+  .m-view .m-files-frames > .m-file-picture:has(> .m-pictures-more[data-of-two]) > :not(.m-picture-in, .m-pictures-more) {
+    display: none;
+  }
+  .m-view .m-pictures-more[data-of-two] {
+    display: grid;
+  }
+}
+/* On a phone all of them. */
+@media (max-width: 767px) {
+  .m-view .m-files-frames > .m-file-picture:nth-child(n + 3) {
+    display: grid;
+  }
+  .m-view .m-files-frames .m-pictures-more[data-of-two] {
+    display: none;
+  }
+}
+/* A picture's two, over its corner while it is under the pointer. */
+.m-picture-tools {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  display: none;
+  gap: 2px;
+}
+.m-file-picture:is(:hover, :focus-within) > .m-picture-tools,
+.m-picture-tools:has([aria-expanded="true"]) {
+  display: flex;
+}
+.m-picture-tools .m-menu-holder > .m-icon-button,
+.m-picture-tools > .m-icon-button {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--m-over-line);
+  border-radius: 4px;
+  background: var(--m-over-picture);
+  color: var(--m-on-tip);
+}

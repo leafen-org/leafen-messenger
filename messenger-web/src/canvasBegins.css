@@ -1,0 +1,53 @@
+/* How a canvas begins, on the cards of it (CanvasBegins.tsx): its lines a line
+   apart, its pictures no wider than they are there. */
+.m-canvas-begins {
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+.m-canvas-begins :where(p, ul, ol, blockquote, table) {
+  margin: 0;
+}
+.m-canvas-begins > :not(:first-child) {
+  margin-block-start: 22px;
+}
+.m-canvas-begins > :is(img, table) {
+  display: block;
+}
+.m-canvas-begins img {
+  max-width: min(480px, 100%);
+  height: auto;
+  border-radius: 8px;
+}
+.m-canvas-begins :is(ul, ol) {
+  padding-inline-start: 26px;
+}
+/* A checklist's boxes are its marks. */
+.m-canvas-begins ul[data-boxes] {
+  padding-inline-start: 0;
+  list-style: none;
+}
+.m-canvas-begins li > :is(ul, ol)[data-boxes] {
+  padding-inline-start: 26px;
+}
+.m-canvas-begins :is(th, td) {
+  padding: 4px 12px;
+  border: 1px solid var(--m-line);
+  text-align: start;
+  vertical-align: top;
+}
+.m-canvas-begins table {
+  border-collapse: collapse;
+}
+.m-begins-callout {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--m-link-soft);
+}
+.m-begins-columns {
+  display: flex;
+  gap: 16px;
+}
+.m-begins-columns > div {
+  flex: 1;
+  min-width: 0;
+}

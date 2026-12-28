@@ -1,0 +1,93 @@
+/* What something is, said in a dark bubble (tip.tsx). */
+.m-tip {
+  position: fixed;
+  z-index: 200;
+  box-sizing: border-box;
+  max-width: 200px;
+  max-height: calc(100vh - 8px);
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--m-tooltip);
+  box-shadow: 0 0 0 1px var(--m-modal-ring), 0 4px 12px var(--m-shadow);
+  color: var(--m-tip-dim);
+  font: 400 13px/16.25px var(--m-font);
+  text-align: center;
+  /* Broken between words, in Korean too; a word longer than the bubble anywhere. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.m-tip strong {
+  color: var(--m-on-tip);
+  font-weight: 700;
+}
+.m-tip-more {
+  display: block;
+}
+/* An emoji's name stands whole on a line. */
+.m-tip-name {
+  display: inline-block;
+}
+/* The keys that do the same, a cap each. */
+.m-tip-keys {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+.m-tip-keys kbd {
+  box-sizing: border-box;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--m-tip-key);
+  color: var(--m-on-tip);
+  font: 400 13px/20px var(--m-font);
+}
+/* Its point: a turned square at the middle of what it is of, its outer edges the bubble's. */
+.m-tip-point {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--m-tooltip);
+  rotate: 45deg;
+}
+.m-tip[data-side="over"] .m-tip-point {
+  inset-block-end: -4.5px;
+  margin-inline-start: -4.5px;
+  box-shadow: 1px 1px 0 0 var(--m-modal-ring);
+}
+.m-tip[data-side="under"] .m-tip-point {
+  inset-block-start: -4.5px;
+  margin-inline-start: -4.5px;
+  box-shadow: -1px -1px 0 0 var(--m-modal-ring);
+}
+.m-tip[data-side="beside"] .m-tip-point {
+  inset-inline-start: -4.5px;
+  margin-block-start: -4.5px;
+}
+/* Who reacted: the emoji large, then their names. */
+.m-tip-face {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 4px;
+  border-radius: 4px;
+  background: var(--m-tip-face);
+  font-size: 48px;
+  line-height: 1;
+  overflow: hidden;
+}
+.m-tip-face .m-own-emoji {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+/* A reaction is held by a finger to say who reacted, not to have its words picked. */
+.m-reaction {
+  -webkit-touch-callout: none;
+  user-select: none;
+}

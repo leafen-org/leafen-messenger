@@ -1,0 +1,399 @@
+/* A message's formatting — in a message and in the box it is written in alike. Colours only through
+   the palette's names (palettes.css). */
+.m-rt-section,
+.m-rt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A message reads its own way, as its first letter does, whichever way the screen does: an Arabic one
+   in an English screen, an English one in an Arabic screen, its full stop at its own end. Its lines
+   stand where the screen's do, at the screen's start. */
+.m-rt,
+.m-editor {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+/* A list and a quote are as wide as their words there, their marks and bar right beside them; code
+   starts at its own start. */
+.m-rt-lists,
+.m-rt-quote {
+  width: fit-content;
+  text-align: start;
+}
+.m-rt-pre {
+  text-align: start;
+}
+/* "(edited)" follows a message's last line of words. */
+.m-text > .m-rt:has(+ .m-edited),
+.m-text > .m-rt:has(+ .m-edited) > .m-rt-section:last-child {
+  display: inline;
+}
+.m-rt-h,
+.m-editor h1,
+.m-editor h2,
+.m-editor h3 {
+  margin: 0 0 4px;
+  color: inherit;
+  font: 900 15px/22.5px var(--m-font);
+}
+.m-rt-h1,
+.m-editor h1 {
+  font-size: 18px;
+}
+.m-rt-h3,
+.m-editor h3 {
+  font-weight: 700;
+}
+.m-editor ul,
+.m-editor ol {
+  margin: 0;
+  padding-inline-start: 28px;
+}
+/* A list's words stand 28 in, a level 28 further than the one over it (--indent), 23 in a quote; each
+   mark is in the middle of a place of 22 before them: a number, longer ones out the other way, or a dot
+   of 7, by level full, open, square. The browser's own marks aren't seen, and stay what is read aloud (these
+   say nothing, / "") and what the list has where it is copied to. */
+.m-rt-list {
+  margin: 0;
+  padding-inline-start: calc(28px + var(--indent, 0) * 28px - var(--in-quote, 0px));
+}
+ul.m-rt-level-1 {
+  list-style-type: circle;
+}
+ul.m-rt-level-2 {
+  list-style-type: square;
+}
+ol.m-rt-level-1 {
+  list-style-type: lower-alpha;
+}
+ol.m-rt-level-2 {
+  list-style-type: lower-roman;
+}
+.m-rt-list > li::marker {
+  color: transparent;
+  font-size: 0;
+}
+.m-rt-quote {
+  --in-quote: 5px;
+}
+.m-rt-list > li {
+  position: relative;
+}
+.m-rt-list > li::before {
+  content: counter(list-item) ".";
+  content: counter(list-item) "." / "";
+  position: absolute;
+  inset-inline-end: calc(100% + 6px);
+  min-width: 22px;
+  text-align: center;
+  white-space: nowrap;
+}
+ol.m-rt-level-1 > li::before {
+  content: counter(list-item, lower-alpha) ".";
+  content: counter(list-item, lower-alpha) "." / "";
+}
+ol.m-rt-level-2 > li::before {
+  content: counter(list-item, lower-roman) ".";
+  content: counter(list-item, lower-roman) "." / "";
+}
+ul.m-rt-list > li::before {
+  content: "";
+  box-sizing: border-box;
+  top: calc(0.5lh - 3.5px);
+  inset-inline-end: calc(100% + 13.5px);
+  min-width: 0;
+  width: 7px;
+  height: 7px;
+  border: 1px solid;
+  border-radius: 50%;
+  background: currentColor;
+}
+ul.m-rt-level-1 > li::before {
+  background: none;
+}
+ul.m-rt-level-2 > li::before {
+  border-radius: 0;
+}
+.m-rt-quote,
+.m-editor blockquote {
+  position: relative;
+  margin: 4px 0;
+  padding-inline-start: 16px;
+}
+.m-rt-lists,
+.m-rt-quote {
+  margin-left: var(--screen-left); /* physical: at the screen's start, not the words' */
+  margin-right: var(--screen-right); /* physical: as above */
+}
+.m-rt-quote::before,
+.m-editor blockquote::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 8px;
+  background: var(--m-quote-bar);
+}
+.m-rt-pre,
+.m-editor pre {
+  position: relative;
+  margin: 4px 0;
+  padding-block: 8px; padding-inline: 13px 32px;
+  border: 1px solid var(--m-code-line);
+  border-radius: 4px;
+  background: var(--m-code-bg);
+  font: 12px/18px Monaco, Menlo, Consolas, "Courier New", monospace;
+  white-space: pre-wrap;
+}
+.m-rt-pre {
+  padding-inline-start: 8px;
+}
+.m-rt-code,
+.m-editor code {
+  padding: 2px 3px 1px;
+  border: 1px solid var(--m-code-line);
+  border-radius: 3px;
+  background: var(--m-code-bg);
+  color: var(--m-code);
+  font: 12px/18px Monaco, Menlo, Consolas, "Courier New", monospace;
+}
+.m-editor pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.m-rt-divider,
+.m-editor hr {
+  height: 0;
+  margin: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--m-divider);
+}
+.m-rt a,
+.m-editor a {
+  color: var(--m-link);
+}
+/* An address written in the box (boxAddresses.ts). */
+.m-editor::highlight(m-address) {
+  color: var(--m-link);
+}
+.m-underline-links .m-editor::highlight(m-address) {
+  text-decoration: underline;
+}
+
+/* The box's tools: Aa hides the formatting row; the paragraph menu. */
+.m-composer-tools.m-tools-hidden {
+  display: none;
+}
+.m-para-button {
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+}
+.m-menu.m-para-menu {
+  position: absolute;
+  bottom: 34px;
+  top: auto;
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  min-width: 220px;
+}
+.m-para-mark {
+  display: inline-flex;
+  width: 26px;
+  font-size: 12px;
+}
+.m-newline-hint {
+  position: absolute;
+  inset-inline-end: 4px;
+  bottom: -18px;
+  color: var(--m-text-dim);
+  font-size: 11px;
+}
+/* Those typing, under the box at its left. */
+.m-typing-line {
+  position: absolute;
+  inset-inline-start: 4px;
+  bottom: -18px;
+  color: var(--m-text-dim);
+  font-size: 11px;
+}
+/* In the same place while the live line is down: what comes back within a moment isn't said. */
+.m-cut-line {
+  position: absolute;
+  inset-inline-start: 4px;
+  bottom: -20px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--m-text-dim);
+  font-size: 12px;
+}
+.m-cut-moment {
+  animation: m-cut-said 0s 700ms both;
+}
+@keyframes m-cut-said {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+/* The box stands 24 above the message pane's foot (message.css), the typing line in that room; a
+   box that is a window's field (a Block Kit input, a workflow form's question, a canvas's sharing)
+   keeps the room it had under it. */
+.m-kit-input .m-composer,
+.m-wf-field .m-composer,
+.m-canvas-share > .m-composer {
+  margin-block-end: 20px;
+}
+
+/* The box's lines by kind (the composer's line model). */
+.m-editor > div[data-kind="quote"] {
+  position: relative;
+  padding-inline-start: 16px;
+}
+.m-editor > div[data-quoted] {
+  --quoted: 16px;
+}
+.m-editor > div[data-kind="quote"]::before,
+.m-editor > div[data-quoted]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: var(--m-quote-bar);
+}
+.m-editor > div[data-kind="quote"]:not(div:is([data-kind="quote"], [data-quoted]) + div)::before {
+  border-radius: 8px 8px 0 0;
+}
+.m-editor > div[data-kind="pre"] {
+  padding: 0 13px;
+  border-inline-start: 1px solid var(--m-code-line);
+  border-inline-end: 1px solid var(--m-code-line);
+  background: var(--m-code-bg);
+  font: 12px/18px Monaco, Menlo, Consolas, "Courier New", monospace;
+}
+.m-editor > div[data-kind="pre"]:not(div[data-kind="pre"] + div) {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--m-code-line);
+  border-radius: 4px 4px 0 0;
+}
+.m-editor > div[data-kind="pre"]:not(:has(+ div[data-kind="pre"])) {
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--m-code-line);
+  border-radius: 0 0 4px 4px;
+}
+.m-editor > div[data-kind="pre"]:not(div[data-kind="pre"] + div):not(:has(+ div[data-kind="pre"])) {
+  border-radius: 4px;
+}
+/* A list's lines, each level 28px further in (--indent), with its level's marks: • ◦ ▪ and 1. a.
+   i., a level's numbers starting over under each line of the level above. */
+.m-editor > div[data-kind="bullet"],
+.m-editor > div[data-kind="ordered"] {
+  position: relative;
+  padding-inline-start: calc(28px + var(--indent, 0) * 28px + var(--quoted, 0px));
+}
+.m-editor > div[data-kind="bullet"]::before {
+  content: "•";
+  position: absolute;
+  inset-inline-start: calc(12px + var(--indent, 0) * 28px + var(--quoted, 0px));
+}
+.m-editor > div[data-kind="bullet"]:is([data-indent="1"], [data-indent="4"], [data-indent="7"])::before {
+  content: "◦";
+}
+.m-editor > div[data-kind="bullet"]:is([data-indent="2"], [data-indent="5"], [data-indent="8"])::before {
+  content: "▪";
+  /* Of its own face: an iPhone's own choice for it is an emoji. */
+  font-family: Arial, sans-serif;
+}
+.m-editor > div:not([data-kind="ordered"]) + div[data-kind="ordered"],
+.m-editor > div[data-kind="ordered"]:first-child {
+  counter-reset: m-ol-0 m-ol-1;
+}
+.m-editor > div[data-kind="ordered"]:not([data-indent]) {
+  counter-increment: m-ol-0;
+  counter-reset: m-ol-1;
+}
+.m-editor > div[data-kind="ordered"][data-indent="1"] {
+  counter-increment: m-ol-1;
+  counter-reset: m-ol-2;
+}
+.m-editor > div[data-kind="ordered"][data-indent="2"] {
+  counter-increment: m-ol-2;
+  counter-reset: m-ol-3;
+}
+.m-editor > div[data-kind="ordered"]:is([data-indent="3"], [data-indent="4"], [data-indent="5"], [data-indent="6"], [data-indent="7"], [data-indent="8"]) {
+  counter-increment: m-ol-3;
+}
+.m-editor > div[data-kind="ordered"]::before {
+  content: counter(m-ol-0) ".";
+  position: absolute;
+  inset-inline-start: calc(8px + var(--indent, 0) * 28px + var(--quoted, 0px));
+}
+.m-editor > div[data-kind="ordered"][data-indent="1"]::before {
+  content: counter(m-ol-1, lower-alpha) ".";
+}
+.m-editor > div[data-kind="ordered"][data-indent="2"]::before {
+  content: counter(m-ol-2, lower-roman) ".";
+}
+.m-editor > div[data-kind="ordered"]:is([data-indent="3"], [data-indent="4"], [data-indent="5"], [data-indent="6"], [data-indent="7"], [data-indent="8"])::before {
+  content: counter(m-ol-3) ".";
+}
+.m-editor > div[data-kind="h1"],
+.m-editor > div[data-kind="h2"],
+.m-editor > div[data-kind="h3"] {
+  font-weight: 900;
+}
+.m-editor > div[data-kind="h1"] {
+  font-size: 18px;
+  line-height: 26px;
+}
+.m-editor > div[data-kind="h3"] {
+  font-weight: 700;
+}
+.m-editor > div[data-kind="divider"] {
+  height: 0;
+  margin: 8px 0;
+  border-bottom: 1px solid var(--m-divider);
+}
+
+/* The formatting row is dim while the box hasn't the focus, but with something of its own open. */
+.m-composer:not(:focus-within) .m-composer-tools:not(:has(.m-menu)) {
+  opacity: 0.4;
+}
+
+/* A code block's copy button, at its top right: there while the pointer is on its message, or the keys
+   on it; a finger, which points at nothing, has it always; one shown in a window, about to be taken
+   away or forwarded, has none. */
+.m-copy-code {
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--m-icon);
+}
+.m-copy-code:hover {
+  background: var(--m-hover);
+}
+@media (hover: hover) {
+  .m-copy-code:not(:focus-visible, :is(.m-message, .m-line-row):is(:hover, :focus-visible) *, :is(.m-search-card, .m-rt-pre):hover *) {
+    opacity: 0;
+  }
+}
+:is(.m-unsend-card, .m-forward) .m-copy-code {
+  display: none;
+}

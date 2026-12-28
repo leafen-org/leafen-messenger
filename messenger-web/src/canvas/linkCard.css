@@ -1,0 +1,72 @@
+/* The card of a link in a canvas (LinkCard.tsx): under it, on the page, so it scrolls with it. */
+.m-canvas-page > .m-canvas-link-card {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(400px, 100% - 16px);
+  min-height: 45px;
+  margin: 0;
+  padding-block: 7px;
+  padding-inline: 16px 8px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  background: var(--m-raised);
+  box-shadow: 0 4px 12px var(--m-shadow);
+  color: var(--m-text);
+  font: 14px / 20px var(--m-font);
+}
+.m-canvas-link-card > :is(a, span) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  margin-inline-end: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-canvas-link-card > a {
+  color: var(--m-link);
+}
+::highlight(m-link-held) {
+  background-color: var(--m-mention-bg);
+}
+
+/* Its words and its address, asked under it. */
+.m-canvas-link-ask {
+  position: fixed;
+  z-index: 41;
+  box-sizing: border-box;
+  width: 322px;
+  max-width: calc(100vw - 16px);
+  padding: 16px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+  background: var(--m-raised);
+  box-shadow: 0 4px 12px var(--m-shadow);
+  color: var(--m-text-bright);
+  font: 15px / 22px var(--m-font);
+}
+.m-canvas-link-ask > .m-field-label {
+  display: block;
+  margin-block: 0 12px;
+}
+.m-canvas-link-ask .m-name-field {
+  height: 36px;
+  margin-block-start: 4px;
+  font-weight: 400;
+}
+.m-canvas-link-ask > .m-modal-buttons {
+  align-items: center;
+  margin-block-start: 16px;
+}
+.m-canvas-link-ask .m-link-button {
+  margin-inline-end: auto;
+}
+@media print {
+  .m-canvas-page > .m-canvas-link-card {
+    display: none;
+  }
+}

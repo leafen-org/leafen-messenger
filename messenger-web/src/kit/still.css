@@ -1,0 +1,9 @@
+/* What only shows an app's message (a card of it, a window about it): nothing in it to press, gray where its buttons say so. */
+.m-kit-still {
+  display: contents;
+}
+.m-kit-gray :is(.m-block-button, .m-kit-select) {
+  border-color: transparent;
+  background: var(--m-hover-faint);
+  color: var(--m-text-dim);
+}

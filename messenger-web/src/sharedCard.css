@@ -1,0 +1,55 @@
+/* A message in a card: one forwarded, one linked to. */
+.m-shared-card {
+  box-sizing: border-box;
+  max-width: 716px;
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid var(--m-row-line);
+  border-radius: 12px;
+  background: var(--m-view);
+}
+.m-shared-head {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.m-shared-name {
+  color: var(--m-text-bright);
+  font-weight: 900;
+}
+.m-shared-when {
+  margin-inline-start: 6px;
+  color: var(--m-text-dim);
+  font-size: 12px;
+}
+.m-shared-where {
+  color: var(--m-text-dim);
+  font-size: 13px;
+}
+.m-shared-where > a {
+  color: inherit;
+}
+/* In the window it is forwarded from, one taller than the screen scrolls by itself: the window's buttons stay. */
+.m-modal.m-forward {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 72px);
+}
+.m-forward > * {
+  flex: none;
+}
+.m-forward > .m-forward-card {
+  flex: 0 1 auto;
+  min-height: 90px;
+  overflow-y: auto;
+}
+.m-shared-more {
+  display: inline-flex;
+  margin-block-start: 4px;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+.m-shared-more[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}

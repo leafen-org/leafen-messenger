@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 
+import { EditRow } from "./DetailsRow";
 import { act } from "./act";
 import { useCopied } from "./copy";
 import { broadcast } from "./liveBus";
@@ -12,6 +13,7 @@ import { Over } from "./Confirm";
 import { useFrontline } from "./guest";
 import type { ChannelRules } from "./channelRules";
 import * as I from "./icons";
+import { useIsIn } from "./peopleIn";
 import { PeoplePicker, type Choice } from "./PeoplePicker";
 import { PostingFlows } from "./PostingFlows";
 import type { Word, Words } from "./words";
@@ -36,18 +38,15 @@ export function PostingRow(props: { t: Words; language: string; channel: string;
   const everyone = prefs.enable_at_channel?.enabled !== false;
   return (
     <>
-      <div className="m-card-row">
-        <div>
-          <strong>{t("postRules")}</strong>
-          <ul className="m-card-list">
-            <li>{t(({ everyone: "postSaysEveryone", members: "postSaysMembers", admins: "postSaysAdmins", some: "postSaysSome" } as const)[kind])}</li>
-            {kind !== "everyone" && bots.length > 0 && <li>{t("postSaysToo", { names: new Intl.ListFormat(props.language, { type: "conjunction" }).format(bots.map((one) => one.name)) })}</li>}
-            <li>{t(prefs.can_thread ? "postSaysNoThreads" : "postSaysThreads")}</li>
-            <li>{t(everyone ? "postSaysAt" : "postSaysNoAt")}</li>
-          </ul>
-        </div>
-        {props.manages && <button type="button" className="m-link-button" onClick={() => setEditing(true)}>{t("edit")}</button>}
-      </div>
+      <EditRow t={t} label={t("editOf", { what: t("postRules") })} onEdit={props.manages && (() => setEditing(true))}>
+        <strong>{t("postRules")}</strong>
+        <ul className="m-card-list">
+          <li>{t(({ everyone: "postSaysEveryone", members: "postSaysMembers", admins: "postSaysAdmins", some: "postSaysSome" } as const)[kind])}</li>
+          {kind !== "everyone" && bots.length > 0 && <li>{t("postSaysToo", { names: new Intl.ListFormat(props.language, { type: "conjunction" }).format(bots.map((one) => one.name)) })}</li>}
+          <li>{t(prefs.can_thread ? "postSaysNoThreads" : "postSaysThreads")}</li>
+          <li>{t(everyone ? "postSaysAt" : "postSaysNoAt")}</li>
+        </ul>
+      </EditRow>
       {editing && <PostWindow {...props} kind={kind} everyone={everyone} onClose={() => setEditing(false)} />}
     </>
   );
@@ -63,25 +62,22 @@ export function HuddleRow(props: { t: Words; channel: string; rules: ChannelRule
   const huddles = props.rules.prefs.can_huddle?.enabled !== false;
   return (
     <>
-      <div className="m-card-row">
-        <div>
-          <strong>{t("huddle")}</strong>
-          <p>{t(huddles ? "huddleAllowed" : "huddleNotAllowed")}</p>
-          {huddles && (
-            <div className="m-card-buttons">
-              {!frontline && (
-                <button type="button" className="m-plain m-small" onClick={() => broadcast({ type: "open_huddle", channel: props.channel })}>
-                  <I.Headphones size={14} /> {t("huddleStartPlain")}
-                </button>
-              )}
-              <button type="button" className="m-plain m-small" onClick={() => void copied.copy("huddle", `${linkOrigin()}/messenger/huddle/${props.channel}`)}>
-                <I.LinkIcon size={14} /> {t(copied.said === "huddle" ? "copied" : "huddleCopyLink")}
+      <EditRow t={t} label={t("editOf", { what: t("huddle") })} onEdit={props.manages && (() => setEditing(true))}>
+        <strong>{t("huddle")}</strong>
+        <p>{t(huddles ? "huddleAllowed" : "huddleNotAllowed")}</p>
+        {huddles && (
+          <div className="m-card-buttons">
+            {!frontline && (
+              <button type="button" className="m-plain m-small" onClick={() => broadcast({ type: "open_huddle", channel: props.channel })}>
+                <I.Headphones size={14} /> {t("huddleStartPlain")}
               </button>
-            </div>
-          )}
-        </div>
-        {props.manages && <button type="button" className="m-link-button" onClick={() => setEditing(true)}>{t("edit")}</button>}
-      </div>
+            )}
+            <button type="button" className="m-plain m-small" onClick={() => void copied.copy("huddle", `${linkOrigin()}/messenger/huddle/${props.channel}`)}>
+              <I.LinkIcon size={14} /> {t(copied.said === "huddle" ? "copied" : "huddleCopyLink")}
+            </button>
+          </div>
+        )}
+      </EditRow>
       {editing && <HuddleRule {...props} on={huddles} onClose={() => setEditing(false)} />}
     </>
   );
@@ -110,12 +106,13 @@ export function Window(props: { t: Words; title: string; ready?: boolean; onClos
   );
 }
 
-/** The posting window alone, as the admin pages' channel list opens it from a channel's ⋯. */
-export function PostingWindow(props: { t: Words; channel: string; rules: ChannelRules; people: Choice[]; onClose: () => void }) {
+/** The posting window alone, as the admin pages' channel list opens it from a channel's ⋯, of the people of the workspaces
+ * the channel is in (teams; none for anyone). */
+export function PostingWindow(props: { t: Words; channel: string; rules: ChannelRules; people: Choice[]; teams?: string[]; onClose: () => void }) {
   return <PostWindow {...props} kind={kindOf(props.rules, props.people)} everyone={props.rules.prefs.enable_at_channel?.enabled !== false} />;
 }
 
-function PostWindow(props: { t: Words; channel: string; rules: ChannelRules; people: Choice[]; kind: Kind; everyone: boolean; onClose: () => void }) {
+function PostWindow(props: { t: Words; channel: string; rules: ChannelRules; people: Choice[]; teams?: string[]; kind: Kind; everyone: boolean; onClose: () => void }) {
   const { t } = props;
   const [kind, setKind] = useState(props.kind);
   const { bots } = props.rules, all = props.rules.prefs.who_can_post?.user ?? [];
@@ -124,6 +121,7 @@ function PostWindow(props: { t: Words; channel: string; rules: ChannelRules; peo
   const named = namedIn(props.rules, props.people), letIn = [...all.filter((id) => bots.some((one) => one.id === id)), ...answers];
   const rest = all.filter((id) => !named.includes(id) && !letIn.includes(id));
   const [people, setPeople] = useState(named);
+  const isIn = useIsIn(props.teams);
   const [flows, setFlows] = useState(letIn);
   const [threads, setThreads] = useState(!props.rules.prefs.can_thread);
   const [everyone, setEveryone] = useState(props.everyone);
@@ -146,7 +144,7 @@ function PostWindow(props: { t: Words; channel: string; rules: ChannelRules; peo
         <legend>{t("postWho")}</legend>
         {KINDS.map(([id, word]) => <label key={id}><input type="radio" name="who" checked={kind === id} onChange={() => setKind(id)} /><span>{t(word)}</span></label>)}
       </fieldset>
-      {kind === "some" && <PeoplePicker t={t} label={t("postSome")} placeholder={t("wfPickPeople")} choices={props.people} picked={people} onPick={setPeople} />}
+      {kind === "some" && <PeoplePicker t={t} label={t("postSome")} placeholder={t("wfPickPeople")} choices={props.people.filter((one) => isIn(one.id) || people.includes(one.id))} picked={people} onPick={setPeople} />}
       {kind !== "everyone" && <PostingFlows t={t} bots={bots} picked={flows} onPick={setFlows} />}
       <hr />
       <div className="m-kit-options">

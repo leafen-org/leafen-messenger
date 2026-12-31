@@ -1,0 +1,205 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-channels",
+  "methods": [
+    { "goName": "adminConversationsSearch", "tsName": "search", "name": "admin.conversations.search", "answer": "AdminChannelsAnswer" },
+    { "goName": "adminConversationsLookup", "tsName": "lookup", "name": "admin.conversations.lookup", "answer": "AdminChannelIDsAnswer" },
+    { "goName": "adminConversationsCreate", "tsName": "create", "name": "admin.conversations.create", "answer": "AdminChannelMadeAnswer" },
+    { "goName": "adminConversationsRename", "tsName": "rename", "name": "admin.conversations.rename" },
+    { "goName": "adminConversationsArchive", "tsName": "archive", "name": "admin.conversations.archive" },
+    { "goName": "adminConversationsUnarchive", "tsName": "unarchive", "name": "admin.conversations.unarchive" },
+    { "goName": "adminConversationsDelete", "tsName": "delete", "name": "admin.conversations.delete" },
+    { "goName": "adminConversationsBulkArchive", "tsName": "bulkArchive", "name": "admin.conversations.bulkArchive", "answer": "AdminChannelsBulkAnswer" },
+    { "goName": "adminConversationsBulkDelete", "tsName": "bulkDelete", "name": "admin.conversations.bulkDelete", "answer": "AdminChannelsBulkAnswer" },
+    { "goName": "adminConversationsBulkMove", "tsName": "bulkMove", "name": "admin.conversations.bulkMove", "answer": "AdminChannelsMovedAnswer" },
+    { "goName": "adminConversationsBulkSetProperties", "tsName": "bulkSetProperties", "name": "admin.conversations.bulkSetProperties" },
+    { "goName": "adminConversationsBulkSetExcludeFromSlackAi", "tsName": "bulkSetExcludeFromAssistant", "name": "admin.conversations.bulkSetExcludeFromSlackAi" },
+    { "goName": "adminConversationsInvite", "tsName": "invite", "name": "admin.conversations.invite" },
+    { "goName": "adminConversationsKick", "tsName": "kick", "name": "admin.conversations.kick", "answer": "AdminKickedAnswer" },
+    { "goName": "adminConversationsGetTeams", "tsName": "getTeams", "name": "admin.conversations.getTeams", "answer": "AdminChannelTeamsAnswer" },
+    { "goName": "adminConversationsSetTeams", "tsName": "setTeams", "name": "admin.conversations.setTeams" },
+    { "goName": "adminConversationsSetConversationPrefs", "tsName": "setConversationPrefs", "name": "admin.conversations.setConversationPrefs" },
+    { "goName": "adminConversationsGetCustomRetention", "tsName": "getCustomRetention", "name": "admin.conversations.getCustomRetention", "answer": "AdminChannelRetentionAnswer" },
+    { "goName": "adminConversationsSetCustomRetention", "tsName": "setCustomRetention", "name": "admin.conversations.setCustomRetention" },
+    { "goName": "adminConversationsRemoveCustomRetention", "tsName": "removeCustomRetention", "name": "admin.conversations.removeCustomRetention" },
+    { "goName": "adminConversationsConvertToPrivate", "tsName": "convertToPrivate", "name": "admin.conversations.convertToPrivate" },
+    { "goName": "adminConversationsConvertToPublic", "tsName": "convertToPublic", "name": "admin.conversations.convertToPublic" },
+    { "goName": "adminConversationsDisconnectShared", "tsName": "disconnectShared", "name": "admin.conversations.disconnectShared" },
+    { "goName": "adminConversationsRestrictAccessAddGroup", "tsName": "addAccessGroup", "name": "admin.conversations.restrictAccess.addGroup" },
+    { "goName": "adminConversationsRestrictAccessListGroups", "tsName": "listAccessGroups", "name": "admin.conversations.restrictAccess.listGroups", "answer": "AdminAccessGroupsAnswer" },
+    { "goName": "adminConversationsRestrictAccessRemoveGroup", "tsName": "removeAccessGroup", "name": "admin.conversations.restrictAccess.removeGroup" },
+    { "goName": "adminRolesAddAssignments", "tsName": "addAssignments", "name": "admin.roles.addAssignments", "answer": "RolesRejectedAnswer" },
+    { "goName": "adminRolesRemoveAssignments", "tsName": "removeAssignments", "name": "admin.roles.removeAssignments", "answer": "RolesRejectedAnswer" },
+    { "goName": "adminRolesListAssignments", "tsName": "listAssignments", "name": "admin.roles.listAssignments", "answer": "RoleAssignmentsAnswer" }
+  ],
+  "records": [
+    {
+      "goName": "adminChannelWire",
+      "tsName": "AdminChannel",
+      "about": "A channel as those who look after the workspace's channels read it, whether\nthey are in it or not. Its fields in the order their names sort, as the\nanswer writes them.",
+      "fields": [
+        { "goName": "CanChangePrivacy", "jsonName": "can_change_privacy", "goType": "bool", "tsType": "boolean", "about": "Whether the reader makes it the other kind, private or public." },
+        { "goName": "CanvasCount", "jsonName": "canvas_count", "goType": "int", "tsType": "number", "about": "The canvases among its tabs." },
+        { "goName": "ChannelManagerCount", "jsonName": "channel_manager_count", "goType": "int", "tsType": "number" },
+        { "goName": "Created", "jsonName": "created", "goType": "int64", "tsType": "number" },
+        { "goName": "CreatorID", "jsonName": "creator_id", "goType": "string", "tsType": "string" },
+        { "goName": "ExternalServerNames", "jsonName": "external_server_names", "goType": "[]string", "tsType": "string[]", "about": "The servers those of external_user_count are of." },
+        { "goName": "ExternalUserCount", "jsonName": "external_user_count", "goType": "int", "tsType": "number", "about": "Those in it from other servers." },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "InternalTeamIDs", "jsonName": "internal_team_ids", "goType": "[]string", "tsType": "string[]", "about": "Every workspace it is placed in." },
+        { "goName": "IsArchived", "jsonName": "is_archived", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsDisconnectInProgress", "jsonName": "is_disconnect_in_progress", "goType": "bool", "tsType": "boolean", "about": "Never here, nor is_frozen, is_global_shared and is_pending_ext_shared: the Web API says each." },
+        { "goName": "IsExtShared", "jsonName": "is_ext_shared", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsFrozen", "jsonName": "is_frozen", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsGeneral", "jsonName": "is_general", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsGlobalShared", "jsonName": "is_global_shared", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsMember", "jsonName": "is_member", "goType": "bool", "tsType": "boolean", "about": "Whether the reader is in it." },
+        { "goName": "IsOrgShared", "jsonName": "is_org_shared", "goType": "bool", "tsType": "boolean", "about": "In more workspaces than one." },
+        { "goName": "IsOrgWide", "jsonName": "is_org_wide", "goType": "bool", "tsType": "boolean", "about": "In every workspace of the organization, those made later too." },
+        { "goName": "IsPendingExtShared", "jsonName": "is_pending_ext_shared", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsPrivate", "jsonName": "is_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "LastActivityTS", "jsonName": "last_activity_ts", "goType": "int64", "tsType": "number", "about": "When something was last said there, in seconds; 0 where nothing was." },
+        { "goName": "ListCount", "jsonName": "list_count", "goType": "int", "tsType": "number", "about": "The lists among its tabs." },
+        { "goName": "MemberCount", "jsonName": "member_count", "goType": "int", "tsType": "number" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "NobodyMoreByHost", "jsonName": "nobody_more_by_host", "goType": "bool", "tsType": "boolean", "about": "Whether the server that keeps it lets no one more in." },
+        { "goName": "Purpose", "jsonName": "purpose", "goType": "string", "tsType": "string" },
+        { "goName": "Topic", "jsonName": "topic", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminChannelsAnswer",
+      "tsName": "AdminChannelsAnswer",
+      "about": "Channels searched for, a page at a time.",
+      "fields": [
+        { "goName": "Conversations", "jsonName": "conversations", "goType": "[]adminChannelWire", "tsType": "AdminChannel[]" },
+        { "goName": "NextCursor", "jsonName": "next_cursor", "goType": "string", "tsType": "string" },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number", "about": "All there are, the other pages' too." }
+      ]
+    },
+    {
+      "goName": "adminChannelIDsAnswer",
+      "tsName": "AdminChannelIDsAnswer",
+      "about": "The channels nothing was said in since a time.",
+      "fields": [
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "adminChannelMadeAnswer",
+      "tsName": "AdminChannelMadeAnswer",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminChannelFailureWire",
+      "tsName": "AdminChannelFailure",
+      "about": "A channel something asked of many was not done to, and why.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "Errors", "jsonName": "errors", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminChannelsBulkAnswer",
+      "tsName": "AdminChannelsBulkAnswer",
+      "about": "What was asked of many channels at once: done to all but those not_added\nnames.",
+      "fields": [
+        { "goName": "BulkActionID", "jsonName": "bulk_action_id", "goType": "string", "tsType": "string" },
+        { "goName": "NotAdded", "jsonName": "not_added", "goType": "[]adminChannelFailureWire", "tsType": "AdminChannelFailure[]" }
+      ]
+    },
+    {
+      "goName": "adminChannelsMovedAnswer",
+      "tsName": "AdminChannelsMovedAnswer",
+      "about": "Channels moved to a workspace at once.",
+      "fields": [
+        { "goName": "BulkActionID", "jsonName": "bulk_action_id", "goType": "string", "tsType": "string" },
+        { "goName": "NotMovedIDs", "jsonName": "not_moved_ids", "goType": "[]string", "tsType": "string[]", "optional": true, "about": "Those that stayed where they were, where any did." }
+      ]
+    },
+    {
+      "goName": "adminKickFailureWire",
+      "tsName": "AdminKickFailure",
+      "about": "Someone who was not taken out of a channel, and why.",
+      "fields": [
+        { "goName": "Error", "jsonName": "error", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminKickedAnswer",
+      "tsName": "AdminKickedAnswer",
+      "about": "Who was taken out of a channel and who was not; so a refusal says too.",
+      "fields": [
+        { "goName": "FailedUserIDs", "jsonName": "failed_user_ids", "goType": "[]adminKickFailureWire", "tsType": "AdminKickFailure[]" },
+        { "goName": "RemovedUserIDs", "jsonName": "removed_user_ids", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminChannelTeamsAnswer",
+      "tsName": "AdminChannelTeamsAnswer",
+      "about": "The workspaces a channel is in.",
+      "fields": [
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "TeamIDs", "jsonName": "team_ids", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminChannelRetentionAnswer",
+      "tsName": "AdminChannelRetentionAnswer",
+      "about": "For how long a channel keeps its messages.",
+      "fields": [
+        { "goName": "DurationDays", "jsonName": "duration_days", "goType": "int", "tsType": "number", "about": "In days, 0 for good." },
+        { "goName": "IsPolicyEnabled", "jsonName": "is_policy_enabled", "goType": "bool", "tsType": "boolean", "about": "Whether by a rule of its own; else as its workspace's says." }
+      ]
+    },
+    {
+      "goName": "adminAccessGroupsAnswer",
+      "tsName": "AdminAccessGroupsAnswer",
+      "about": "The groups a private channel is kept to.",
+      "fields": [
+        { "goName": "GroupIDs", "jsonName": "group_ids", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "roleRejectionWire",
+      "tsName": "RoleRejection",
+      "about": "Someone a role was not given to or taken from, and why.",
+      "fields": [
+        { "goName": "Error", "jsonName": "error", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "rolesRejectedAnswer",
+      "tsName": "RolesRejectedAnswer",
+      "about": "A role given or taken says nothing; refused, whom it was refused for.",
+      "fields": [
+        { "goName": "RejectedUsers", "jsonName": "rejected_users", "goType": "[]roleRejectionWire", "tsType": "RoleRejection[]", "optional": true, "keepsEmpty": true }
+      ]
+    },
+    {
+      "goName": "roleAssignmentWire",
+      "tsName": "RoleAssignment",
+      "about": "Someone holding a role in a channel.",
+      "fields": [
+        { "goName": "DateCreate", "jsonName": "date_create", "goType": "int64", "tsType": "number" },
+        { "goName": "EntityID", "jsonName": "entity_id", "goType": "string", "tsType": "string", "about": "The channel." },
+        { "goName": "RoleID", "jsonName": "role_id", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "roleAssignmentsAnswer",
+      "tsName": "RoleAssignmentsAnswer",
+      "about": "Who holds a role where, a page at a time.",
+      "fields": [
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "RoleAssignments", "jsonName": "role_assignments", "goType": "[]roleAssignmentWire", "tsType": "RoleAssignment[]" }
+      ]
+    }
+  ]
+}

@@ -102,14 +102,23 @@ func (w *web) appsList(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if err != nil {
 		return nil, err
 	}
+	top, err := w.topAgents(ctx, me, objects, installations)
+	if err != nil {
+		return nil, err
+	}
+	previews, err := linkPreviews(ctx, me)
+	if err != nil {
+		return nil, err
+	}
 	if isGuest(person.Role) {
 		seen, err := keptFor(ctx, me, slices.Collect(maps.Values(people)))
 		if err != nil {
 			return nil, err
 		}
 		objects, steps = guestApps(objects, seen, commands, shortcuts), nil
+		top = top.among(objects)
 	}
-	return slackapi.Answer(appsListAnswer{Apps: objects, Commands: offered, Shortcuts: entries, Steps: filled(steps)}), nil
+	return slackapi.Answer(appsListAnswer{Apps: objects, Commands: offered, Shortcuts: entries, Steps: filled(steps), TopAgents: top, LinkPreviews: previews}), nil
 }
 
 // appsInfo is an app as whoever looks after it sees it, its secrets with it.

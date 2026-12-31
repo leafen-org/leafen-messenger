@@ -34,6 +34,9 @@ func (turn *turn) canvasFrom(ctx context.Context, step workflowdoc.Step, channel
 	}
 	id, _ := made["canvas_id"].(string)
 	turn.out(step, "canvas_id", id)
+	if err := turn.wrote(ctx, id); err != nil {
+		return err
+	}
 	if err := turn.shareGiven(ctx, canvasesAccessSetMethod, "canvas_id", id, turn.inIDs(step, "owner_id"), "", "write"); err != nil {
 		return err
 	}

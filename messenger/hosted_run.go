@@ -172,7 +172,7 @@ func (w *web) runHostedStep(one heardBy, doing store.FunctionRun, event realtime
 // stopped: it may have done part of what it does, so it isn't run again.
 func (w *web) endHostedLeft() {
 	data := w.service.Data()
-	if data == nil {
+	if data == nil || !w.unheld() {
 		return
 	}
 	ctx := w.loops.ctx()

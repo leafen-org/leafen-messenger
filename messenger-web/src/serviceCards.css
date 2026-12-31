@@ -129,6 +129,22 @@
 .m-service-mark[data-letters="many"] {
   font-size: 11px;
 }
+.m-service-mark[data-small] {
+  inline-size: var(--mark-size);
+  block-size: var(--mark-size);
+  border-radius: 3px;
+  font-size: calc(var(--mark-size) * 0.8);
+}
+.m-service-mark[data-small][data-letters] {
+  font-size: calc(var(--mark-size) * 0.6);
+}
+.m-service-mark[data-small][data-letters="many"] {
+  font-size: calc(var(--mark-size) * 0.35);
+}
+.m-service-mark[data-small] > :is(img, svg) {
+  inline-size: 100%;
+  block-size: 100%;
+}
 .m-service-mark[data-kind="folder"] {
   color: var(--m-drive-folder);
 }
@@ -205,6 +221,11 @@
   gap: 6px;
   color: var(--m-link);
   font-size: 13px;
+}
+.m-service-preview-away {
+  margin: 0;
+  padding: 48px 24px;
+  text-align: center;
 }
 .m-service-preview > iframe {
   flex: 1;

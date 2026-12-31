@@ -64,7 +64,7 @@ type settings struct {
 	// conversation ("public", "private", "dms"): for good, keeping what they
 	// said before they were changed or deleted or not, or for so many days. A
 	// kind with none follows the rules' keep_messages (retention_sweep.go).
-	Retention map[string]keeping `json:"retention"`
+	Retention map[string]keepingWire `json:"retention"`
 	// FilesKeepDeleted keeps deleted files for the files' period; CanvasDays is
 	// for how many days canvases and lists are kept since they last changed, 0
 	// for good, and CanvasKeepDeleted keeps deleted ones for that period.
@@ -132,10 +132,11 @@ type settings struct {
 	// ConnectChannel is the channel both are told in, "" for each
 	// administrator's direct messages (connect_request_cards.go).
 	ConnectChannel string `json:"slack_connect_requests_channel"`
-	// AppManagers is who looks after the workspace's apps with its owners: ""
-	// its administrators, "chosen" the people and user groups of
-	// AppManagersChosen in their place (app_approvers.go). Members ask them for
-	// an app where AppRequests, saying why where AppReasons; they are told in
+	// AppManagers is who looks after the workspace's apps with its owners:
+	// "owners" nobody, as a workspace made now begins (teamsCreate); "" its
+	// administrators, as those did that were made before and say nothing of it;
+	// "chosen" the people and user groups of AppManagersChosen
+	// (app_approvers.go). Members ask them for an app where AppRequests, saying why where AppReasons; they are told in
 	// AppsChannel, "" for each one's direct messages (app_request_cards.go).
 	AppManagers       string   `json:"app_managers"`
 	AppManagersChosen []string `json:"app_managers_chosen"`
@@ -197,6 +198,24 @@ type settings struct {
 	// GuestPrivate lets its guests of many channels make private channels, as
 	// the account types begin; its owners turn it off (guests.go).
 	GuestPrivate bool `json:"guests_create_private_channels"`
+	// Agents in the top bar (top_agents.go): AgentsAuto has the first
+	// installed there by themselves; AgentsPinned are the apps whose agents
+	// everyone has there; AgentsOwn lets each choose more of their own, and
+	// put away those there by themselves.
+	AgentsAuto   bool     `json:"top_agents_auto_add"`
+	AgentsPinned []string `json:"top_agents_pinned"`
+	AgentsOwn    bool     `json:"top_agents_members_pin"`
+	// LinkPreviews is how much apps' links show of what they lead to, where
+	// nothing else is said of the app (rich_link_preview_type); EmbeddedApps
+	// lets an app show a page of its own in them (entity_previews.go).
+	LinkPreviews string `json:"rich_link_previews"`
+	EmbeddedApps bool   `json:"embedded_app_previews"`
+	// DownloadsOff keeps files from being downloaded and seen on computers, but
+	// at the addresses and ranges of DownloadsFrom, and DownloadsOffPhones from
+	// being downloaded on phones (files_staying.go, store.KeepingFiles).
+	DownloadsOff       bool     `json:"file_downloads_off"`
+	DownloadsFrom      []string `json:"file_downloads_ips"`
+	DownloadsOffPhones bool     `json:"file_downloads_off_mobile"`
 }
 
 const settingsKey = "settings"
@@ -212,15 +231,9 @@ func firstSettings() settings {
 		OutsideRuns: true, TheirsRun: true,
 		ConnectDMsChosen: []string{}, AppRequests: true, AppManagersChosen: []string{},
 		ProfileNames: map[string]profileNamedWire{},
+		AgentsAuto:   true, AgentsPinned: []string{}, AgentsOwn: true,
+		LinkPreviews: "all_details", DownloadsFrom: []string{},
 	}
-}
-
-// keeping is how long a kind of conversation keeps its messages: Days, 0
-// for good; Edits keeps, while they are kept for good, what they said before
-// they were changed or deleted.
-type keeping struct {
-	Days  int  `json:"days"`
-	Edits bool `json:"edits"`
 }
 
 // retentionKind is a conversation's kind as retention names it.
@@ -272,9 +285,9 @@ func (set settings) shownToMembers() teamPrefsWire {
 }
 
 func (w *web) registerSettings(api *slackapi.API) {
-	api.Handle("admin.settings.get", reading(w.settingsGet))
-	api.Handle("admin.settings.set", changing(w.settingsSet))
-	api.Handle("admin.settings.setDomain", changing(w.domainSet))
+	api.Handle(adminSettingsGetMethod, reading(w.settingsGet))
+	api.Handle(adminSettingsSetMethod, changing(w.settingsSet))
+	api.Handle(adminSettingsSetDomainMethod, changing(w.domainSet))
 }
 
 func (w *web) settingsGet(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -295,7 +308,7 @@ func (w *web) settingsSaid(ctx context.Context, me caller, set settings) slackap
 	if set.Locale == "" {
 		set.Locale = w.service.workspaceLocale(ctx, me.data, me.workspace)
 	}
-	return slackapi.Result{"settings": set}
+	return slackapi.Answer(workspaceSettingsAnswer{Settings: workspaceSettingsWire(set)})
 }
 
 // settle refuses values a setting may not have, of those changed: one kept
@@ -309,7 +322,7 @@ func (set *settings) settle(was settings) error {
 	if !one(set.Emails, was.Emails, "none", "members", "everyone") || !one(set.ProfileFields, was.ProfileFields, "admins", "owners") ||
 		!one(set.Publish, was.Publish, "all", "admins", "chosen") || !one(set.WorkflowEdits, was.WorkflowEdits, "managers", "nobody") ||
 		!one(set.WorkflowDeletes, was.WorkflowDeletes, "managers", "nobody") || !one(set.RetentionOverride, was.RetentionOverride, "none", "member", "admin") ||
-		!one(set.ConnectDMsWho, was.ConnectDMsWho, "", "admins", "admins_and", "owners") || !one(set.AppManagers, was.AppManagers, "", "chosen") ||
+		!one(set.ConnectDMsWho, was.ConnectDMsWho, "", "admins", "admins_and", "owners") || !one(set.AppManagers, was.AppManagers, "", "owners", "chosen") ||
 		len(set.AppManagersChosen) > 100 && len(set.AppManagersChosen) > len(was.AppManagersChosen) ||
 		len(set.ConnectDMsChosen) > 100 && len(set.ConnectDMsChosen) > len(was.ConnectDMsChosen) || !one(set.ConnectProfile, was.ConnectProfile, "", "standard") ||
 		!one(set.ConnectGroupPrivate, was.ConnectGroupPrivate, "", "on", "off") ||
@@ -322,8 +335,16 @@ func (set *settings) settle(was settings) error {
 		set.Theme != was.Theme && !themeName(set.Theme) || !slices.Equal(set.ProfileHidden, was.ProfileHidden) && !profileHideable(set.ProfileHidden) {
 		return slackapi.Refuse("invalid_arguments")
 	}
-	if err := set.settleProfileNames(was); err != nil {
+	if err := errors.Join(set.settleProfileNames(was), set.settleAgents(was)); err != nil {
 		return err
+	}
+	if ranges, err := tokenRanges(strings.Join(set.DownloadsFrom, ",")); err != nil {
+		return err
+	} else {
+		set.DownloadsFrom = ranges
+	}
+	if set.LinkPreviews != "all_details" && set.LinkPreviews != "limited_details" {
+		return slackapi.Refuse("invalid_arguments")
 	}
 	if set.ProfileHidden == nil {
 		set.ProfileHidden = []string{}
@@ -398,15 +419,15 @@ func (w *web) settingsSet(ctx context.Context, call *slackapi.Call) (slackapi.Re
 			return nil, slackapi.Refuse("restricted_action")
 		}
 	}
-	// So is how long what is said is kept, and who keeps a conversation's
-	// own (owners.go).
+	// So is how long what is said is kept, who keeps a conversation's own, and
+	// whether files are downloaded (owners.go).
 	if !maps.Equal(set.Retention, was.Retention) || set.RetentionOverride != was.RetentionOverride || set.FilesKeepDeleted != was.FilesKeepDeleted ||
-		set.CanvasDays != was.CanvasDays || set.CanvasKeepDeleted != was.CanvasKeepDeleted {
+		set.CanvasDays != was.CanvasDays || set.CanvasKeepDeleted != was.CanvasKeepDeleted || set.filesKept(was) {
 		if err := w.ownerOnly(ctx, me); err != nil {
 			return nil, err
 		}
 	}
-	if err := w.mayChangeApps(ctx, me, was, set); err != nil {
+	if err := errors.Join(w.mayChangeApps(ctx, me, was, set), mayPin(ctx, me, was, set)); err != nil {
 		return nil, err
 	}
 	for _, one := range []struct{ chosen, before string }{{set.InviteChannel, was.InviteChannel}, {set.ConnectChannel, was.ConnectChannel}, {set.AppsChannel, was.AppsChannel}} {
@@ -470,10 +491,14 @@ func (w *web) settingsSet(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		// Some are lists (who hides profile fields, the starter channels):
 		// compared by what they hold, never as values.
 		if !reflect.DeepEqual(value, wasShown[name]) {
-			w.sendToWorkspace(ctx, me, teamPrefChanged(name, value))
+			w.tellTeamPref(ctx, me, name, value)
 		}
 	}
-	if appSettingsDiffer(was, set) {
+	// Each screen is somewhere: it reads anew what holds for it there.
+	if set.filesKept(was) {
+		w.tellTeamPref(ctx, me, filesOff, nil)
+	}
+	if appSettingsDiffer(was, set) || topAgentsDiffer(was, set) || set.LinkPreviews != was.LinkPreviews {
 		w.sendToWorkspace(ctx, me, appsChangedTold())
 	}
 	if set.Dnd != was.Dnd || set.DndStart != was.DndStart || set.DndEnd != was.DndEnd {

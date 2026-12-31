@@ -1,0 +1,324 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-security",
+  "methods": [
+    { "goName": "adminLogsList", "tsName": "logs", "name": "admin.logs.list", "answer": "AuditLogsAnswer" },
+    { "goName": "adminLogsDownloadsGet", "tsName": "downloads", "name": "admin.logs.downloads.get", "answer": "DownloadsKeptAnswer" },
+    { "goName": "adminLogsDownloadsSet", "tsName": "setDownloads", "name": "admin.logs.downloads.set", "answer": "DownloadsKeptAnswer" },
+    { "goName": "adminAuditAnomalyAllowGetItem", "tsName": "trusted", "name": "admin.audit.anomaly.allow.getItem", "answer": "TrustedNetworksAnswer" },
+    { "goName": "adminAuditAnomalyAllowUpdateItem", "tsName": "setTrusted", "name": "admin.audit.anomaly.allow.updateItem" },
+    { "goName": "adminBarriersList", "tsName": "barriers", "name": "admin.barriers.list", "answer": "BarriersAnswer" },
+    { "goName": "adminBarriersCreate", "tsName": "createBarrier", "name": "admin.barriers.create", "answer": "BarrierAnswer" },
+    { "goName": "adminBarriersUpdate", "tsName": "updateBarrier", "name": "admin.barriers.update", "answer": "BarrierAnswer" },
+    { "goName": "adminBarriersDelete", "tsName": "deleteBarrier", "name": "admin.barriers.delete" },
+    { "goName": "adminDlpRulesList", "tsName": "dlpRules", "name": "admin.dlp.rules.list", "answer": "DlpRulesAnswer" },
+    { "goName": "adminDlpRulesSet", "tsName": "setDlpRule", "name": "admin.dlp.rules.set", "answer": "DlpRuleKeptAnswer" },
+    { "goName": "adminDlpRulesRemove", "tsName": "removeDlpRule", "name": "admin.dlp.rules.remove" },
+    { "goName": "adminDlpAlertsList", "tsName": "dlpAlerts", "name": "admin.dlp.alerts.list", "answer": "DlpAlertsAnswer" },
+    { "goName": "adminDlpAlertsResolve", "tsName": "resolveDlpAlert", "name": "admin.dlp.alerts.resolve" },
+    { "goName": "adminLegalHoldsList", "tsName": "holds", "name": "admin.legalHolds.list", "answer": "LegalHoldsAnswer" },
+    { "goName": "adminLegalHoldsCreate", "tsName": "createHold", "name": "admin.legalHolds.create", "answer": "LegalHoldKeptAnswer" },
+    { "goName": "adminLegalHoldsUpdate", "tsName": "updateHold", "name": "admin.legalHolds.update", "answer": "LegalHoldKeptAnswer" },
+    { "goName": "adminLegalHoldsRelease", "tsName": "releaseHold", "name": "admin.legalHolds.release" },
+    { "goName": "adminDiscoveryCreate", "tsName": "createDiscovery", "name": "admin.discovery.create", "answer": "DiscoveryAnswer" },
+    { "goName": "adminDiscoveryList", "tsName": "discoveries", "name": "admin.discovery.list", "answer": "DiscoveriesAnswer" },
+    { "goName": "adminExportLink", "tsName": "exportLink", "name": "admin.export.link", "answer": "ExportLinkAnswer" },
+    { "goName": "adminExportStart", "tsName": "startExport", "name": "admin.export.start", "answer": "WorkspaceExportAnswer" },
+    { "goName": "adminExportList", "tsName": "exports", "name": "admin.export.list", "answer": "WorkspaceExportsAnswer" },
+    { "goName": "adminExportScheduleGet", "tsName": "exportSchedule", "name": "admin.export.schedule.get", "answer": "ExportScheduleAnswer" },
+    { "goName": "adminExportScheduleSet", "tsName": "setExportSchedule", "name": "admin.export.schedule.set" }
+  ],
+  "records": [
+    {
+      "goName": "auditLogWire",
+      "tsName": "AuditLog",
+      "about": "A record of the audit log: who did what, and when. Its fields in the\norder their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Action", "jsonName": "action", "goType": "string", "tsType": "string" },
+        { "goName": "Actor", "jsonName": "actor", "goType": "json.RawMessage", "tsType": "{ user?: { id?: string; name?: string } }" },
+        { "goName": "App", "jsonName": "app", "goType": "json.RawMessage", "tsType": "{ id: string; name: string; scopes?: string[] }", "optional": true, "about": "The app it was done through: by a person's token of some scopes, or by its bot's." },
+        { "goName": "At", "jsonName": "date_create", "goType": "int64", "tsType": "number" },
+        { "goName": "Details", "jsonName": "details", "goType": "json.RawMessage", "tsType": "Record<string, unknown>" },
+        { "goName": "Entity", "jsonName": "entity", "goType": "json.RawMessage", "tsType": "Record<string, { name?: string; id?: string }>" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "auditLogsAnswer",
+      "tsName": "AuditLogsAnswer",
+      "about": "The audit log, a page at a time.",
+      "fields": [
+        { "goName": "Entries", "jsonName": "entries", "goType": "[]auditLogWire", "tsType": "AuditLog[]" },
+        { "goName": "HasMore", "jsonName": "has_more", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Partial", "jsonName": "partial", "goType": "bool", "tsType": "boolean", "about": "Whether these are one of several workspaces' alone." },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "downloadsKeptAnswer",
+      "tsName": "DownloadsKeptAnswer",
+      "about": "Whether the audit log keeps who downloads files, and since when.",
+      "fields": [
+        { "goName": "CanSet", "jsonName": "can_set", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "Whether the caller may set it; as it is read." },
+        { "goName": "Enabled", "jsonName": "enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Since", "jsonName": "since", "goType": "int64", "tsType": "number", "optional": true }
+      ]
+    },
+    {
+      "goName": "trustedNetworksAnswer",
+      "tsName": "TrustedNetworksAnswer",
+      "about": "The addresses and networks no anomaly is told of.",
+      "fields": [
+        { "goName": "ASNs", "jsonName": "trusted_asns", "goType": "[]int64", "tsType": "number[]" },
+        { "goName": "CIDR", "jsonName": "trusted_cidr", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "barrierGroupWire",
+      "tsName": "BarrierGroup",
+      "about": "A user group a barrier is of; its name and handle while there is one.",
+      "fields": [
+        { "goName": "Handle", "jsonName": "handle", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "*string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "barrierWire",
+      "tsName": "Barrier",
+      "about": "A group kept from others: neither writes to the other. Its fields in the\norder their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Others", "jsonName": "barriered_from_usergroups", "goType": "[]barrierGroupWire", "tsType": "BarrierGroup[]" },
+        { "goName": "UpdatedAt", "jsonName": "date_update", "goType": "int64", "tsType": "number" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Primary", "jsonName": "primary_usergroup", "goType": "barrierGroupWire", "tsType": "BarrierGroup" },
+        { "goName": "Subjects", "jsonName": "restricted_subjects", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "barriersAnswer",
+      "tsName": "BarriersAnswer",
+      "fields": [
+        { "goName": "Barriers", "jsonName": "barriers", "goType": "[]barrierWire", "tsType": "Barrier[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "barrierAnswer",
+      "tsName": "BarrierAnswer",
+      "fields": [
+        { "goName": "Barrier", "jsonName": "barrier", "goType": "barrierWire", "tsType": "Barrier" }
+      ]
+    },
+    {
+      "goName": "dlpConditionsWire",
+      "tsName": "DlpConditions",
+      "about": "What a data rule looks for, and where.",
+      "fields": [
+        { "goName": "Kinds", "jsonName": "kinds", "goType": "[]string", "tsType": "string[]", "optional": true, "about": "Known shapes (dlpKinds)." },
+        { "goName": "Words", "jsonName": "words", "goType": "[]string", "tsType": "string[]", "optional": true, "about": "Whole words." },
+        { "goName": "Patterns", "jsonName": "patterns", "goType": "[]string", "tsType": "string[]", "optional": true, "about": "Regular expressions." },
+        { "goName": "Direct", "jsonName": "direct", "goType": "bool", "tsType": "boolean", "optional": true, "about": "Whether direct messages are looked through too." }
+      ]
+    },
+    {
+      "goName": "dlpRuleWire",
+      "tsName": "DlpRule",
+      "about": "A data rule. Its fields in the order their names sort, as the answer\nwrites them.",
+      "fields": [
+        { "goName": "Action", "jsonName": "action", "goType": "string", "tsType": "\"alert\" | \"warn\" | \"tombstone\"" },
+        { "goName": "Alerts", "jsonName": "alerts", "goType": "int", "tsType": "number" },
+        { "goName": "Conditions", "jsonName": "conditions", "goType": "json.RawMessage", "tsType": "DlpConditions" },
+        { "goName": "UpdatedAt", "jsonName": "date_updated", "goType": "int64", "tsType": "number" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsEnabled", "jsonName": "is_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Notice", "jsonName": "notice", "goType": "string", "tsType": "string", "about": "What a warning says, \"\" the messenger's own words." }
+      ]
+    },
+    {
+      "goName": "dlpRulesAnswer",
+      "tsName": "DlpRulesAnswer",
+      "fields": [
+        { "goName": "Rules", "jsonName": "rules", "goType": "[]dlpRuleWire", "tsType": "DlpRule[]" }
+      ]
+    },
+    {
+      "goName": "dlpRuleKeptAnswer",
+      "tsName": "DlpRuleKeptAnswer",
+      "fields": [
+        { "goName": "RuleID", "jsonName": "rule_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "dlpAlertedFileWire",
+      "tsName": "DlpAlertedFile",
+      "about": "The file or the canvas a data rule found something in.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Kind", "jsonName": "kind", "goType": "string", "tsType": "\"file\" | \"canvas\"" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" },
+        { "goName": "URLPrivateDownload", "jsonName": "url_private_download", "goType": "string", "tsType": "string", "optional": true, "about": "Where a hidden file opens for administrators." }
+      ]
+    },
+    {
+      "goName": "dlpAlertWire",
+      "tsName": "DlpAlert",
+      "about": "What a data rule found. Its fields in the order their names sort, as the\nanswer writes them.",
+      "fields": [
+        { "goName": "Action", "jsonName": "action", "goType": "string", "tsType": "string" },
+        { "goName": "Channel", "jsonName": "channel", "goType": "string", "tsType": "string", "optional": true, "about": "Where it was said; with its kind and name, while there is one." },
+        { "goName": "ChannelKind", "jsonName": "channel_kind", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ChannelName", "jsonName": "channel_name", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "CreatedAt", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "ResolvedAt", "jsonName": "date_resolved", "goType": "int64", "tsType": "number", "about": "0 while it waits." },
+        { "goName": "File", "jsonName": "file", "goType": "*dlpAlertedFileWire", "tsType": "DlpAlertedFile", "optional": true },
+        { "goName": "Found", "jsonName": "found", "goType": "string", "tsType": "string", "about": "All but its end covered." },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "ResolvedBy", "jsonName": "resolved_by", "goType": "string", "tsType": "string" },
+        { "goName": "Rule", "jsonName": "rule", "goType": "string", "tsType": "string" },
+        { "goName": "RuleID", "jsonName": "rule_id", "goType": "string", "tsType": "string" },
+        { "goName": "Text", "jsonName": "text", "goType": "string", "tsType": "string" },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" },
+        { "goName": "User", "jsonName": "user", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "dlpAlertsAnswer",
+      "tsName": "DlpAlertsAnswer",
+      "about": "What the data rules found, a page at a time.",
+      "fields": [
+        { "goName": "Alerts", "jsonName": "alerts", "goType": "[]dlpAlertWire", "tsType": "DlpAlert[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "legalHoldChannelWire",
+      "tsName": "LegalHoldChannel",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsPrivate", "jsonName": "is_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "legalHoldWire",
+      "tsName": "LegalHold",
+      "about": "What is kept for a case whatever is deleted. Its fields in the order\ntheir names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]legalHoldChannelWire", "tsType": "LegalHoldChannel[]" },
+        { "goName": "CreatedBy", "jsonName": "created_by", "goType": "string", "tsType": "string" },
+        { "goName": "CreatedAt", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "ReleasedAt", "jsonName": "date_released", "goType": "int64", "tsType": "number", "about": "0 while it holds." },
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "EndDate", "jsonName": "end_date", "goType": "int64", "tsType": "number", "about": "0 for none." },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "StartDate", "jsonName": "start_date", "goType": "int64", "tsType": "number" },
+        { "goName": "Users", "jsonName": "users", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "legalHoldsAnswer",
+      "tsName": "LegalHoldsAnswer",
+      "fields": [
+        { "goName": "Holds", "jsonName": "holds", "goType": "[]legalHoldWire", "tsType": "LegalHold[]" }
+      ]
+    },
+    {
+      "goName": "legalHoldKeptAnswer",
+      "tsName": "LegalHoldKeptAnswer",
+      "fields": [
+        { "goName": "HoldID", "jsonName": "hold_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "discoveryChannelWire",
+      "tsName": "DiscoveryChannel",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "discoveryWire",
+      "tsName": "DiscoveryExport",
+      "about": "What was gathered of some people and channels. Its fields in the order\ntheir names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]discoveryChannelWire", "tsType": "DiscoveryChannel[]" },
+        { "goName": "CreatedAt", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "DownloadURL", "jsonName": "download_url", "goType": "string", "tsType": "string" },
+        { "goName": "From", "jsonName": "from", "goType": "int64", "tsType": "number" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "RequestedBy", "jsonName": "requested_by", "goType": "string", "tsType": "string" },
+        { "goName": "To", "jsonName": "to", "goType": "int64", "tsType": "number" },
+        { "goName": "Users", "jsonName": "users", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "discoveryAnswer",
+      "tsName": "DiscoveryAnswer",
+      "fields": [
+        { "goName": "Export", "jsonName": "export", "goType": "discoveryWire", "tsType": "DiscoveryExport" }
+      ]
+    },
+    {
+      "goName": "discoveriesAnswer",
+      "tsName": "DiscoveriesAnswer",
+      "fields": [
+        { "goName": "Exports", "jsonName": "exports", "goType": "[]discoveryWire", "tsType": "DiscoveryExport[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "exportLinkAnswer",
+      "tsName": "ExportLinkAnswer",
+      "fields": [
+        { "goName": "DownloadURL", "jsonName": "download_url", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "workspaceExportWire",
+      "tsName": "WorkspaceExport",
+      "about": "An export of the workspace. Its fields in the order their names sort, as\nthe answer writes them.",
+      "fields": [
+        { "goName": "CreatedAt", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "FinishedAt", "jsonName": "date_finished", "goType": "int64", "tsType": "number" },
+        { "goName": "DownloadURL", "jsonName": "download_url", "goType": "string", "tsType": "string", "about": "\"\" while there is no file." },
+        { "goName": "From", "jsonName": "from", "goType": "int64", "tsType": "number" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Messages", "jsonName": "messages", "goType": "int", "tsType": "number" },
+        { "goName": "Scheduled", "jsonName": "scheduled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Size", "jsonName": "size", "goType": "int64", "tsType": "number" },
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "\"running\" | \"ready\" | \"failed\" | \"expired\"" },
+        { "goName": "To", "jsonName": "to", "goType": "int64", "tsType": "number" },
+        { "goName": "User", "jsonName": "user", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "workspaceExportAnswer",
+      "tsName": "WorkspaceExportAnswer",
+      "fields": [
+        { "goName": "Export", "jsonName": "export", "goType": "workspaceExportWire", "tsType": "WorkspaceExport" }
+      ]
+    },
+    {
+      "goName": "workspaceExportsAnswer",
+      "tsName": "WorkspaceExportsAnswer",
+      "fields": [
+        { "goName": "Exports", "jsonName": "exports", "goType": "[]workspaceExportWire", "tsType": "WorkspaceExport[]" }
+      ]
+    },
+    {
+      "goName": "exportScheduleAnswer",
+      "tsName": "ExportScheduleAnswer",
+      "about": "How often the workspace is exported by itself, and who had it so.",
+      "fields": [
+        { "goName": "Frequency", "jsonName": "frequency", "goType": "string", "tsType": "\"none\" | \"weekly\" | \"monthly\"" },
+        { "goName": "User", "jsonName": "user", "goType": "string", "tsType": "string" }
+      ]
+    }
+  ]
+}

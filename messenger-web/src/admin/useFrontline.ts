@@ -18,7 +18,7 @@ export function useFrontline(): [Frontline, (next: Frontline) => void, Frontline
     setWhy("");
     void callMethod("admin.frontline.get").then((answer) => {
       if (!answer.ok) return setWhy(answer.error || "network");
-      setFrontline({ on: Boolean(answer.enabled), may: Boolean(answer.can_set) });
+      setFrontline({ on: answer.enabled, may: answer.can_set });
     });
   }, []);
   useEffect(again, [again]);

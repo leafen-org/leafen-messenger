@@ -29,6 +29,8 @@ type carrier struct {
 	// the export tells of them being put in; groups are the user groups here.
 	bots, apps map[string]string
 	groups     map[string]bool
+	// flows are the bots, by number, said to be a workflow's already.
+	flows map[int64]bool
 	// called are the handles of those the message at hand calls on that
 	// aren't here (calls).
 	called map[string]string

@@ -1,7 +1,7 @@
 // Asked of whoever put a link to a thing of the server's services in a
 // conversation, seen by them alone, where someone there can't open it: "It
-// looks like <title> isn't viewable by everyone here…", then "Choose an
-// option:" — what everyone here may do with it, given at once as chosen — or
+// looks like <title> isn't viewable by everyone here…", who that is and who of
+// them it brings in as guests, then "Choose an option:" — what everyone here may do with it, given at once as chosen — or
 // "Skip this", each answered in a line of its own. Access is given within the
 // asker's own rights, by the holding service's rules (links.share); whom it
 // couldn't be given says why. It is given to the people of the conversation,
@@ -15,6 +15,7 @@ import { OnlyYou } from "./MessageMarker";
 import { SelectField } from "./SelectField";
 import { readAgain } from "./serviceLinks";
 import { namedPlaces } from "./particles";
+import { listed, namesTogether } from "./namesSaid";
 import type { Word, Words } from "./words";
 import { serviceIconUrl } from "@leafen/shared-web/serviceIcons";
 
@@ -30,12 +31,19 @@ const reasonWords: Record<string, Word> = {
   deleted: "linkRefusedDeleted",
 };
 
+// How many of the people it asks of it names.
+const NAMED = 8;
+
 /** The questions of the links the reader put in a conversation, by the
  * message each asks of (its ts), to show right after it: in the
  * conversation's list or in its thread, wherever that message stands. */
 export function useLinkAsks({ t, channel, names, clock }: { t: Words; channel: string; names: Record<string, string>; clock: Intl.DateTimeFormat }): Map<string, ReactNode[]> {
   const asks = useLinkAsksIn(channel);
   const name = (id: string) => names[id] || id;
+  const named = (ids: string[]) => {
+    const names = ids.slice(0, NAMED).map(name);
+    return ids.length > NAMED ? t("linkNamesMore", { names: listed(names), count: ids.length - NAMED }) : namesTogether(names);
+  };
   const thing = (ask: LinkAsk) => t(thingWords[ask.kind] ?? "linkThingFile");
   const give = async (ask: LinkAsk, role: string) => {
     changeLinkAsk(ask, { state: "giving" });
@@ -73,6 +81,10 @@ export function useLinkAsks({ t, channel, names, clock }: { t: Words; channel: s
             <>
               <div className="m-text">
                 {namedPlaces({ title: <strong>{ask.title}</strong> }, (at) => t("linkNotViewable", { thing: thing(ask), ...at }))}
+              </div>
+              <div className="m-text m-link-ask-who">
+                <div>{t("linkCantOpen", { names: named(ask.cant) })}</div>
+                {ask.guests.length > 0 && <div>{t("linkComeAsGuests", { names: named(ask.guests) })}</div>}
               </div>
               <div className="m-link-ask-choices">
                 <span>{t("linkChooseOption")}</span>

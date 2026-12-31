@@ -6,6 +6,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { act } from "./act";
+import type { AgentChannelChangedEvent, CodeChannelShown, CodeCommand, ContextBarItem } from "./agentsWire.generated";
 import { callMethod } from "./api";
 import { useSession } from "./AgentSession";
 import { ArchiveAsk } from "./ArchiveAsk";
@@ -17,19 +18,10 @@ import type { Words } from "./words";
 import { linkTarget } from "./mrkdwn";
 import "./codeChannel.css";
 
-export type CodeCommand = { command: string; description: string; usage_hint?: string; app_id: string; app_name: string };
-type BarItem = { key: string; label: string; icon?: string; url?: string; item_type?: string };
-export type CodeChannelInfo = {
-  pr_status: string; context_bar_items: BarItem[]; commands: CodeCommand[];
-  // Its agent, and the message it was made from, where the reader may read it.
-  agent_user_id?: string;
-  origin_link?: { channel_id: string; ts: string };
-};
-
-let known: Record<string, CodeChannelInfo> = {};
+let known: Record<string, CodeChannelShown> = {};
 const heard = new Set<() => void>();
 const hear = (tell: () => void) => (heard.add(tell), () => void heard.delete(tell));
-const keep = (channel: string, info: CodeChannelInfo) => {
+const keep = (channel: string, info: CodeChannelShown) => {
   known = { ...known, [channel]: info };
   for (const tell of heard) tell();
 };
@@ -42,7 +34,7 @@ function ask(channel: string) {
   void callMethod("agents.conversations.info", { channel_id: channel }).then((answer) => {
     asking.delete(channel);
     // quiet: what it shows is drawn once read, and as the live line tells of changes.
-    if (answer.ok) keep(channel, answer.agent_channel as CodeChannelInfo);
+    if (answer.ok) keep(channel, answer.agent_channel);
   });
 }
 
@@ -52,13 +44,13 @@ export function codeCommands(channel?: string): CodeCommand[] {
 }
 
 /** What a code channel shows, read and kept as it changes. */
-export function useCodeChannel(channel?: string): CodeChannelInfo | null {
+export function useCodeChannel(channel?: string): CodeChannelShown | null {
   useEffect(() => {
     if (channel) ask(channel);
   }, [channel]);
   useLive((event) => {
     if (event.type !== "agent_channel_changed" || !channel || event.channel_id !== channel) return;
-    keep(channel, { ...known[channel], ...(event as unknown as CodeChannelInfo) });
+    keep(channel, { ...known[channel], ...(event as unknown as AgentChannelChangedEvent) });
   });
   return useSyncExternalStore(hear, () => (channel ? (known[channel] ?? null) : null));
 }
@@ -68,7 +60,7 @@ const ICONS: Record<string, typeof I.Code> = {
   lock: ({ size }) => <I.Lock size={size} />,
 };
 
-function BarEnd({ t, channel, items }: { t: Words; channel: string; items: BarItem[] }) {
+function BarEnd({ t, channel, items }: { t: Words; channel: string; items: ContextBarItem[] }) {
   if (items.length === 0) return <span className="m-context-item">{t("codeNoBranch")}</span>;
   return (
     <div className="m-context-bar" role="toolbar" aria-label={t("contextBar")}>
@@ -86,7 +78,7 @@ function BarEnd({ t, channel, items }: { t: Words; channel: string; items: BarIt
 }
 
 /** Above the box: the agent's work at the start, its bar at the end. inside: whether the reader is in it. */
-export function CodeChannelBar({ t, channel, info, inside }: { t: Words; channel: string; info: CodeChannelInfo | null; inside: boolean }) {
+export function CodeChannelBar({ t, channel, info, inside }: { t: Words; channel: string; info: CodeChannelShown | null; inside: boolean }) {
   const state = useCodeState(channel);
   const session = useSession(channel);
   const mark = state && markOf(state);

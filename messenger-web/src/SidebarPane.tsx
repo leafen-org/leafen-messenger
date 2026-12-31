@@ -3,7 +3,9 @@
 // own, channels, direct messages — each row with what waits there, each section
 // arranged and folded as the reader set it; all of it one tree for the keys
 // (SidebarTree.tsx).
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
+import { ScreenBoundary } from "./ScreenBoundary";
 import { useIncomingInvites } from "./ConnectWindows";
 import { useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -27,9 +29,9 @@ import { SidebarGear } from "./SidebarGear";
 import { BulkBar } from "./BulkManage";
 import { broadcast, useLive } from "./liveBus";
 import { inOrder } from "./MenuParts";
-import { useNamed } from "./hidePeople";
+import { HiddenFace, useNamed } from "./hidePeople";
 import { nameOrder } from "./nameOrder";
-import { useNameRules } from "./quick";
+import { toldApart } from "./peopleNames";
 import { MarkOf } from "./channelMark";
 import * as I from "./icons";
 import { Under } from "./Under";
@@ -43,7 +45,7 @@ import { SidebarResizer } from "./Resizer";
 import { SetupCard } from "./SetupCard";
 import { IconButton } from "./ui";
 import { PeopleContext } from "./usePeople";
-import { useChannelMaking, useFrontline, useGuest } from "./guest";
+import { useMakesChannels, useFrontline, useGuest } from "./guest";
 import { leaveConversation } from "./channelDrawn";
 import { channelPicks, waitsIn } from "./sidebar";
 import { PlaceBanner, WorkspaceMenu } from "./WorkspaceMenu";
@@ -52,19 +54,24 @@ import { useHidesMuted } from "./useNotifyPrefs";
 import { useActiveIds } from "./usePresence";
 import { noted } from "./namesSaid";
 import { useNarrow } from "./phone";
+import { HOME, useRules } from "./workspaceRules";
 
 // What a section's window lists first: groups, then channels, then apps and people.
 const PICKED_AFTER = { group: 0, channel: 1, person: 2 } as const;
 
 export function Sidebar(props: FrameProps) {
+  return <ScreenBoundary t={props.t}><Places {...props} /></ScreenBoundary>;
+}
+
+function Places(props: FrameProps) {
   const { users } = useContext(PeopleContext);
   // A guest joins no channel — theirs are what they browse — and invites
   // nobody, and makes a private one at most; a frontline member makes, browses and joins none
   // and adds no app (guest.ts).
   const guest = useGuest();
   const frontline = useFrontline();
-  const making = useChannelMaking();
-  const rules = useNameRules();
+  const making = useMakesChannels()();
+  const rules = useRules(HOME);
   const { t, workspace, talks: people, current } = props;
   // Those the reader took off their list stay out of it, wherever they were in it.
   const channels = useMemo(() => (props.channels.some((one) => one.hidden) ? props.channels.filter((one) => !one.hidden) : props.channels), [props.channels]);
@@ -124,7 +131,7 @@ export function Sidebar(props: FrameProps) {
       movable={movable} onOpen={onOpen} onMenu={onMenu} {...pick(group.id)} />
   );
   const personRow = (person: Person) => (
-    <PersonRow key={person.id} t={t} language={props.language} person={person} muted={isMuted(person.conversation)}
+    <PersonRow key={person.id} t={t} language={props.language} person={person} apart={toldApart(person.id)} muted={isMuted(person.conversation)}
       open={!props.pageRow && current?.kind === "dm" && current.person.id === person.id && stands}
       photos={dmPhotos} movable={movable} onOpen={onOpen} onMenu={onMenu} {...pick(person.conversation ?? person.id)} />
   );
@@ -183,11 +190,12 @@ export function Sidebar(props: FrameProps) {
     mark: <span className="m-group-avatar">{group.people.length}</span>, go: () => onOpen({ kind: "group", id: group.id, people: group.people, name: group.name }),
   });
   const personItem = (person: Person): SectionItem => ({
-    key: person.conversation ?? person.id, name: named.name(person), unread: person.unread ?? 0, mentions: isMuted(person.conversation) ? (person.mentions ?? 0) : 0,
+    key: person.conversation ?? person.id, name: named.name(person), apart: named.covered(person.id) && !person.me ? "" : toldApart(person.id),
+    unread: person.unread ?? 0, mentions: isMuted(person.conversation) ? (person.mentions ?? 0) : 0,
     badge: person.unread ?? 0, latest: person.latest ?? 0,
     open: openWith(person.id), draft: Boolean(person.draft), direct: true,
     muted: isMuted(person.conversation), away: away(person.conversation, openWith(person.id), person.mentions), online: active.has(person.id), node: personRow(person),
-    mark: <Face t={t} name={person.name} size={20} id={person.id} />, go: () => onOpen({ kind: "dm", id: person.id, person }),
+    mark: named.covered(person.id) && !person.me ? <HiddenFace size={20} /> : <Face t={t} name={person.name} size={20} id={person.id} />, go: () => onOpen({ kind: "dm", id: person.id, person }),
   });
   // The rows of the reader's own sections, by conversation.
   const ownItems = [
@@ -200,7 +208,7 @@ export function Sidebar(props: FrameProps) {
       ...props.groups.filter((one) => !one.hidden).map((one) => ({ id: one.id, kind: "group" as const, name: one.name || named.group(one.people), count: one.people.length })),
       // Every person and app the sidebar shows, a direct message or not yet.
       ...people.filter((one) => !one.hidden && !hiddenPeople.has(one.id))
-        .map((one) => ({ id: one.conversation ?? one.id, kind: "person" as const, name: one.me ? noted(one.name, t("you")) : one.name })),
+        .map((one) => ({ id: one.conversation ?? one.id, kind: "person" as const, name: one.me ? noted(one.name, t("you")) : one.name, apart: toldApart(one.id) })),
     ].sort((a, b) => PICKED_AFTER[a.kind] - PICKED_AFTER[b.kind] || nameOrder(props.language)(a.name, b.name)),
     [channels, props.groups, people, props.language, [...hiddenPeople].join()],
   );
@@ -271,9 +279,9 @@ export function Sidebar(props: FrameProps) {
   // said on its head.
   const shown = (rows: SectionItem[], collapsed: boolean) => (!collapsed || wanted ? rows : rows.filter((item) => item.open));
   const waitingIn = (rows: SectionItem[], collapsed: boolean) => folded(collapsed && !wanted ? rows.filter((item) => !item.open) : []);
-  // What a folded section of the reader's own, or the channels' folded, hides and has been read ("더 많은 대화").
+  // What a folded section hides and has been read ("더 많은 대화").
   const hiddenOf = (rows: SectionItem[]): HiddenRow[] =>
-    rows.filter((item) => !item.open && item.unread === 0).map((item) => ({ key: item.key, name: item.name, mark: item.mark, go: () => item.go?.() }));
+    rows.filter((item) => !item.open && item.unread === 0).map((item) => ({ key: item.key, name: item.name, apart: item.apart, mark: item.mark, go: () => item.go?.() }));
   // ⌥ and a head pressed: every section folded, or every one unfolded, as that one goes.
   const foldAll = (collapsed: boolean) => {
     for (const one of everySection([...own, starsSection, channelsSection, directSection, appsSection])) if (one.collapsed !== collapsed) void sx?.update(one, { collapsed });
@@ -322,7 +330,7 @@ export function Sidebar(props: FrameProps) {
         mark={mark}
         waiting={waitingIn(rows, section.collapsed)}
         plus={plus}
-        hidden={(mine || section.type === "channels") && section.collapsed && !wanted ? hiddenOf(rows) : undefined}
+        hidden={section.collapsed && !wanted ? hiddenOf(rows) : undefined}
         onFold={(all) => fold(all, section.collapsed, () => void sx.update(section, { collapsed: !section.collapsed }))}
         does={{
           section,
@@ -359,23 +367,24 @@ export function Sidebar(props: FrameProps) {
   return (
     <aside className="m-sidebar">
       <div className="m-sidebar-head" role="toolbar" aria-label={t("toolsSidebar")}>
-        <WorkspaceMenu
-          t={t}
-          workspace={workspace}
-          admin={Boolean(users[props.me?.id ?? ""]?.is_admin)}
-          owns={Boolean(users[props.me?.id ?? ""]?.is_owner)}
-          guest={Boolean(guest)}
-          analytics={Boolean(users[props.me?.id ?? ""]?.is_admin) || (!rules.statsAdminsOnly && !users[props.me?.id ?? ""]?.is_restricted)}
-          org={props.org}
-          places={props.places}
-          view={props.placeView}
-          onView={props.onPlaceView}
-          allPlaces={props.allPlaces}
-          onShown={props.onPlacesShown}
-          waits={(place) => waitsIn(channelPicks(), (one) => Boolean(one.places?.includes(place)), props.muted)}
-        />
+        <Boxes>
+          <WorkspaceMenu
+            t={t}
+            workspace={workspace}
+            admin={Boolean(users[props.me?.id ?? ""]?.is_admin)}
+            guest={Boolean(guest)}
+            analytics={Boolean(users[props.me?.id ?? ""]?.is_admin) || (!rules.statsAdminsOnly && !users[props.me?.id ?? ""]?.is_restricted)}
+            org={props.org}
+            places={props.places}
+            view={props.placeView}
+            onView={props.onPlaceView}
+            allPlaces={props.allPlaces}
+            onShown={props.onPlacesShown}
+            waits={(place) => waitsIn(channelPicks(), (one) => Boolean(one.places?.includes(place)), props.muted)}
+          />
+        </Boxes>
         <div className="m-sidebar-tools">
-          {sx && <SidebarGear t={t} sections={sx} mutedAway={mutedAway} onBulk={() => setBulk([])} />}
+          <Boxes>{sx && <SidebarGear t={t} sections={sx} mutedAway={mutedAway} onBulk={() => setBulk([])} />}</Boxes>
           <IconButton label={t("newMessage")} onClick={props.onCompose}><I.Compose size={18} /></IconButton>
         </div>
       </div>

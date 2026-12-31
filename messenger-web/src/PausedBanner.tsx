@@ -7,6 +7,7 @@ import { act } from "./act";
 import * as I from "./icons";
 import { keep, keptJSON } from "./kept";
 import { isOutsider } from "./outsiders";
+import { serverNow } from "./reach";
 import { usePersonDnd } from "./useDnd";
 import type { Words } from "./words";
 
@@ -38,7 +39,7 @@ export function PausedBanner(props: { t: Words; user: string; name: string; chan
   };
   const { paused } = dnd;
   useEffect(() => {
-    if (!paused || !lastMine || offered?.ts === lastMine || Math.abs(Date.now() / 1000 - Number(lastMine)) > JUST) return;
+    if (!paused || !lastMine || offered?.ts === lastMine || Math.abs(serverNow() / 1000 - Number(lastMine)) > JUST) return;
     put({ ts: lastMine });
     setTold(false);
   }, [paused, lastMine, offered?.ts]);

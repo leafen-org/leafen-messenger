@@ -284,6 +284,9 @@ func (w *web) takeAccepted(ctx context.Context, data *store.Store, from string, 
 	if err := json.Unmarshal(body, &asked); err != nil {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
+	if err := w.federation.cutsFirst(ctx, data, "S"+strings.ToUpper(fingerprint(key))); err != nil {
+		return nil, err
+	}
 	invite, channel, again, err := w.mayAccept(ctx, data, key, asked)
 	if errors.Is(err, errDMInvite) {
 		return w.takeDMAccepted(ctx, data, from, key, asked)

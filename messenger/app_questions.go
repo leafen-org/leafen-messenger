@@ -1,10 +1,12 @@
 package messenger
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,7 +16,6 @@ import (
 	"leafen.org/leafen/leafen-messenger/messenger/richtext"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
-	"leafen.org/leafen/leafen-messenger/messenger/workflowdoc"
 )
 
 // What an installed app's person is asked before it does what can't be
@@ -34,8 +35,8 @@ type asking struct {
 	ko, en string
 	final  bool
 	// once is one a person says yes to for that time alone, never for an
-	// hour; kind names what an hour's yes is to, the method itself where it
-	// is "".
+	// hour. An hour's yes is to what the question names (means, or ko and en)
+	// by this method, or by the one kind names, which does the same.
 	once bool
 	kind string
 	// always is one asked on any connection, one handed everything too: an
@@ -59,11 +60,15 @@ type question struct {
 	what  *meant.Value
 	to    string
 	lines []meant.Line
-	// sent is what the request sets that has no words of its own.
-	sent []string
 	// final is what makes this one past undoing, where its method isn't
 	// always.
 	final bool
+	// once is what has this one asked each time, whatever its method was said
+	// yes to before.
+	once bool
+	// named is what this one does, where what it sends makes it another thing
+	// than its method's name says.
+	named *meant.Line
 }
 
 func (asked *question) say(ko, en string, values ...any) string {
@@ -73,12 +78,19 @@ func (asked *question) say(ko, en string, values ...any) string {
 	return fmt.Sprintf(en, values...)
 }
 
-// own is a line in the server's own words, with nothing to fill in them.
+// own is what is done, in the server's own words.
 func (asked *question) own(ko, en string) meant.Line {
 	if asked.ko {
-		return meant.Plain(ko)
+		return meant.Own(ko, en, "ko")
 	}
-	return meant.Plain(en)
+	return meant.Own(ko, en, "en")
+}
+
+// does names what this request does, in the server's own words, where its
+// method does more than one thing: a yes for an hour is to what is named.
+func (asked *question) does(ko, en string) {
+	line := asked.own(ko, en)
+	asked.named = &line
 }
 
 // add adds a line in the server's own words, which only an agent's person
@@ -127,7 +139,7 @@ var questions = map[string]asking{
 	"users.invites.resend":            {means: meant.MessengerSendsInvitationAgain, about: (*question).invitation},
 	"users.invites.extend":            {means: meant.MessengerExtendsInvitation, about: (*question).invitation},
 	"users.invites.revoke":            {means: meant.MessengerRevokesInvitation, about: (*question).invitation},
-	"users.invites.revokeAll":         {means: meant.MessengerRevokesInvitations, about: (*question).workspace},
+	"users.invites.revokeAll":         {means: meant.MessengerRevokesInvitations, about: (*question).invitations},
 	"workflows.delete":                {means: meant.MessengerDeletesWorkflow, final: true, about: (*question).workflow},
 	"workflows.publish":               {means: meant.MessengerPublishesWorkflow, about: (*question).workflow},
 	"workflows.unpublish":             {means: meant.MessengerUnpublishesWorkflow, about: (*question).workflow},
@@ -187,6 +199,9 @@ func (service *Service) AppQuestion(request *http.Request, language string) (acc
 	if does.Means == "" {
 		does = worded.own(asked.ko, asked.en)
 	}
+	if worded.named != nil {
+		does = *worded.named
+	}
 	switch {
 	case worded.what != nil:
 		does = meant.On(does, *worded.what)
@@ -197,10 +212,10 @@ func (service *Service) AppQuestion(request *http.Request, language string) (acc
 	if kind == "" {
 		kind = method
 	}
-	if asked.once {
+	if asked.once || worded.once {
 		kind = ""
 	}
-	question := account.AppQuestion{Sent: worded.sent, Final: asked.final || worded.final, Kind: kind, Always: asked.always}
+	question := account.AppQuestion{Final: asked.final || worded.final, Kind: kind, Always: asked.always}
 	question.Say(language, does, worded.lines, nil)
 	return question, nil
 }
@@ -227,6 +242,9 @@ func asksAgents(method string) bool {
 
 // short is text on one line, no longer than one reads.
 func short(text string, most int) string { return meant.OneLine(text, most) }
+
+// every is names on one line, none left out: a yes is to all of them.
+func every(names []string) string { return meant.OneLine(strings.Join(names, ", "), math.MaxInt) }
 
 func quoted(name string) string { return "‘" + short(name, 80) + "’" }
 
@@ -307,6 +325,22 @@ func (asked *question) message() error {
 	if words == "" {
 		words = richtext.Words(message.Blocks)
 	}
+	if words == "" {
+		// None of its own: what it holds says which it is, a message sent on or an app's card, and its files.
+		held, files := map[string]any{}, []map[string]any{}
+		if message.Attachments != "" {
+			held["attachments"] = json.RawMessage(message.Attachments)
+		}
+		called := []string{}
+		for _, file := range message.Files {
+			files = append(files, map[string]any{"id": file.ID})
+			if !file.Deleted && !file.Hidden && !file.CutOff {
+				called = append(called, cmp.Or(file.Title, file.Name))
+			}
+		}
+		held["files"] = files
+		words = strings.TrimSpace(cardsSaid(asked.ctx, asked.me, held, true) + " " + strings.Join(called, ", "))
+	}
 	if words != "" {
 		asked.tell(meant.Only(meant.Quoted(meant.Text(words, 200))))
 	}
@@ -337,7 +371,36 @@ func (asked *question) whom(field string) ([]meant.Value, error) {
 		people = append(people, person)
 	}
 	called, err := asked.calledIn(people...)
-	return append(called, nobody...), err
+	if err != nil {
+		return nil, err
+	}
+	return append(called, nobody...), asked.withPlaces(people, called)
+}
+
+// withPlaces puts beside each app's bot of those called where the app runs,
+// whole: whoever lets it in where people talk or write lets what is there go to
+// that address.
+func (asked *question) withPlaces(people []store.Person, called []meant.Value) error {
+	if !slices.ContainsFunc(people, func(person store.Person) bool { return person.Kind == "bot" }) {
+		return nil
+	}
+	installed, err := asked.web.apps.installed(asked.ctx)
+	for _, one := range installed {
+		at := slices.IndexFunc(people, func(person store.Person) bool { return person.PK == one.bot.PK })
+		if at < 0 {
+			continue
+		}
+		places := []string{}
+		for _, place := range one.runsAt(cmpOr(one.manifest.Settings.Events.URL, one.manifest.Settings.Interactivity.URL)) {
+			if place.ID != one.app.ID {
+				places = append(places, place.ID)
+			}
+		}
+		if len(places) > 0 {
+			called[at] = meant.Whole(short(people[at].Name(), 40) + " (" + strings.Join(places, ", ") + ")")
+		}
+	}
+	return err
 }
 
 // people is whom as a line in the server's own words tells them, "" for none.
@@ -364,18 +427,6 @@ func (asked *question) invited() error {
 		asked.tell(meant.Field(meant.MessengerLabelRemoved, meant.List(people)))
 	}
 	return asked.channel()
-}
-
-func (asked *question) items() error {
-	open, err := asked.web.listByID(asked.ctx, asked.me, arg(asked.call, "list_id"))
-	if err != nil {
-		return err
-	}
-	asked.on(titled(open.file.Title))
-	if ids, err := names(asked.call, "ids"); err == nil && len(ids) > 1 {
-		asked.tell(meant.MessengerItems(len(ids)))
-	}
-	return nil
 }
 
 func (asked *question) file() error {
@@ -413,28 +464,53 @@ func (asked *question) emoji() error {
 }
 
 func (asked *question) group() error {
-	if asked.call.Method == "usergroups.create" {
+	// What its method reads, whatever else the call names: a name changes with
+	// update alone, and who is in it with create and users.update.
+	method := asked.call.Method
+	if method == usergroupsCreateMethod {
 		asked.on(titled(arg(asked.call, "name")))
+		asked.newHandle(store.Usergroup{})
 	} else {
 		group, err := asked.web.usergroupNamed(asked.ctx, asked.me, asked.call)
 		if err != nil {
 			return err
 		}
 		asked.on(meant.Text("@"+group.Handle, 81))
-		if name := arg(asked.call, "name"); name != "" && name != group.Name {
+		if name := arg(asked.call, "name"); method == usergroupsUpdateMethod && name != "" && name != group.Name {
 			asked.tell(meant.Field(meant.MessengerLabelNewName, meant.Text(name, 80)))
 		}
+		if method == usergroupsUpdateMethod {
+			asked.newHandle(group)
+		}
 	}
-	if arg(asked.call, "users") == "" {
+	if method == usergroupsCreateMethod || method == usergroupsUsersUpdateMethod {
+		people, err := asked.whom("users")
+		if err != nil {
+			return err
+		}
+		if len(people) > 0 {
+			asked.tell(meant.Field(meant.MessengerLabelMembers, meant.List(people)))
+		}
+	}
+	if method != usergroupsCreateMethod && method != usergroupsUpdateMethod {
 		return nil
 	}
-	people, err := asked.whom("users")
-	asked.tell(meant.Field(meant.MessengerLabelMembers, meant.List(people)))
-	return err
+	// The channels its people are put in.
+	places := []meant.Value{}
+	for _, id := range listed(asked.call, "channels") {
+		place, err := asked.place(id)
+		if err != nil {
+			return found(err, "channel_not_found")
+		}
+		places = append(places, place)
+	}
+	if len(places) > 0 {
+		asked.tell(meant.Field(meant.CardChannels, meant.List(places)))
+	}
+	return nil
 }
 
-// namedALine is how many names a question's line has before it counts the rest
-// (meant.List).
+// namedALine is how many names a question's line has: more go on in the next.
 const namedALine = 20
 
 func (asked *question) newcomers() error {
@@ -465,7 +541,7 @@ func (asked *question) newcomers() error {
 	}
 	asked.on(titled(asked.me.workspace.Name))
 	if len(emails) > 0 {
-		asked.tell(meant.Field(meant.MessengerLabelInvited, meant.Names(emails)))
+		asked.tell(meant.Field(meant.MessengerLabelInvited, meant.Wholes(emails)))
 	}
 	// They are in at once, with nobody else to say yes: every one is named,
 	// however many, where a line only counts those past its first few.
@@ -526,17 +602,6 @@ func (asked *question) comingInto(role string, channels []int64, words string) e
 	return nil
 }
 
-// invitation is the one a call names, by the address it went to; a link is by
-// the workspace it lets into.
-func (asked *question) invitation() error {
-	_, invite, err := asked.web.ownInvite(asked.ctx, asked.call)
-	if err == nil && invite.Email != "" {
-		asked.on(meant.Names([]string{invite.Email}))
-		return nil
-	}
-	return errors.Join(err, asked.workspace())
-}
-
 func (asked *question) workspace() error {
 	asked.on(titled(asked.me.workspace.Name))
 	return nil
@@ -546,48 +611,4 @@ func (asked *question) inviteLink() error {
 	asked.on(titled(asked.me.workspace.Name))
 	asked.tell(meant.MessengerAnyoneJoins)
 	return nil
-}
-
-func (asked *question) workflow() error {
-	workflow, _, err := asked.web.workflowByID(asked.ctx, asked.me, arg(asked.call, "workflow_id"))
-	asked.on(titled(workflow.Title))
-	if err == nil && (asked.call.Method == "workflows.publish" || asked.call.Method == "workflows.update") {
-		asked.tell(meant.MessengerRunsAsYou)
-		err = asked.admitting(workflow)
-	}
-	return err
-}
-
-// admitting tells the channels whose posting permissions take the workflow in
-// as it is published (admits), every one by name.
-func (asked *question) admitting(workflow store.Workflow) error {
-	definition := workflowdoc.Definition{}
-	if asked.call.Method == "workflows.publish" {
-		if err := json.Unmarshal([]byte(workflow.Draft), &definition); err != nil {
-			return err
-		}
-	} else {
-		var err error
-		if definition, err = startedAs(workflow, asked.call); err != nil {
-			return err
-		}
-	}
-	into, err := asked.web.admits(asked.ctx, asked.me, workflow, definition)
-	for some := range slices.Chunk(into, namedALine) {
-		places := make([]meant.Value, 0, len(some))
-		for _, one := range some {
-			places = append(places, meant.Text("#"+one.channel.Name, 81))
-		}
-		asked.tell(meant.Field(meant.MessengerLabelPostsIn, meant.List(places)))
-	}
-	return err
-}
-
-// start is what a changed workflow asks: nothing while its draft alone is, and
-// what publishing it does where what starts it goes out with the change.
-func (asked *question) start() error {
-	if !flag(asked.call, "publish_trigger") {
-		return errNothingToAsk
-	}
-	return asked.workflow()
 }

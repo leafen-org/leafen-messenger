@@ -279,9 +279,13 @@
   height: 6px;
   padding: 0;
 }
-.m-rail-tab[aria-selected="false"] .m-rail-dot,
-.m-rail-badge.m-rail-quiet {
+.m-rail-tab[aria-selected="false"] .m-rail-dot {
   background: var(--m-rail-icon);
+  color: var(--m-text-bright);
+}
+/* Its number is read whatever the badge stands over: a tab's tile, chosen or pointed at, or More's. */
+.m-rail-badge.m-rail-quiet {
+  background: linear-gradient(var(--m-rail-icon), var(--m-rail-icon)), var(--m-quiet-under);
   color: var(--m-text-bright);
 }
 /* The emoji swells to its size, a little over it first, and shrinks away three seconds after it came. */

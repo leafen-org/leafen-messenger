@@ -119,3 +119,24 @@ func TestConnectionsFollowTheirSignIn(t *testing.T) {
 		t.Fatalf("connecting again with the logged-out sign-in: %v", err)
 	}
 }
+
+// Nothing sent after a person was cut off reaches the connection they had, a
+// message that was waiting for it among them, and nobody finds them there.
+func TestNothingIsSentAfterAConnectionsEnd(t *testing.T) {
+	for range 50 {
+		hub := New()
+		server := httptest.NewServer(hub)
+		gone := open(t, hub, server, "gone")
+		hub.Drop("gone")
+		if hub.Connected("gone") || hub.Standing("gone").Connections != 0 {
+			t.Fatal("someone dropped is still there")
+		}
+		hub.Send([]string{"gone"}, Event{"type": "message", "text": "after"})
+		_ = gone.SetReadDeadline(time.Now().Add(2 * time.Second))
+		_, data, err := gone.ReadMessage()
+		if closed := (&websocket.CloseError{}); !errors.As(err, &closed) || closed.Code != ClosedInactive {
+			t.Fatalf("after the end: %s %v", data, err)
+		}
+		server.Close()
+	}
+}

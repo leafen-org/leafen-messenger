@@ -70,13 +70,25 @@ export function useTreeEntry(tree: RefObject<HTMLElement | null>, shown: unknown
 
 const HANDS = ["pointerdown", "wheel", "touchmove", "keydown"] as const;
 
-/** The list, drawn anew, is scrolled to where the open conversation's row is in
- * sight, and no more than that; as what stands over the row comes in, again —
- * till the reader's first press, key or turn of the wheel. From then on the list
- * stands where they have it. */
+/** Brings a row into sight where it isn't whole, another beyond it: clear of
+ * what stands over the list's foot, the setup card, which the list's own scroll
+ * padding leaves room for (onboarding.css). */
+function bringIn(list: HTMLElement, row: HTMLElement) {
+  const box = list.getBoundingClientRect(), at = row.getBoundingClientRect(), { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(list);
+  const top = box.top + (parseFloat(scrollPaddingTop) || 0), bottom = box.bottom - (parseFloat(scrollPaddingBottom) || 0);
+  if (at.top < top) list.scrollTop += at.top - top - row.offsetHeight;
+  else if (at.bottom > bottom) list.scrollTop += at.bottom - bottom + row.offsetHeight;
+}
+
+/** The list is scrolled to where the open conversation's row is in sight, and no
+ * more than that, as that one is opened — wherever from — and as the list is
+ * drawn anew; then, as what stands over the row comes in, again till the reader's
+ * first press, key or turn of the wheel. From then on the list stands where they
+ * have it, whatever comes, until another is opened. */
 export function useOpenInSight(tree: RefObject<HTMLElement | null>) {
   const follows = useRef(true);
   const stood = useRef("");
+  const last = useRef<string | null>(null);
   useEffect(() => {
     const hand = () => (follows.current = false);
     for (const kind of HANDS) document.addEventListener(kind, hand, { capture: true, passive: true });
@@ -84,12 +96,15 @@ export function useOpenInSight(tree: RefObject<HTMLElement | null>) {
   }, []);
   useLayoutEffect(() => {
     const list = tree.current;
-    const row = follows.current && list?.querySelector<HTMLElement>(`${ITEM}[aria-current="true"]`);
+    const row = list?.querySelector<HTMLElement>(`${ITEM}[aria-current="true"]`);
     if (!list || !row) return;
+    const open = row.dataset.item ?? "", goes = open !== last.current;
+    last.current = open;
+    if (!goes && !follows.current) return;
     const stands = [row.offsetTop, list.scrollHeight, list.clientHeight].join();
-    if (stands === stood.current) return;
+    if (!goes && stands === stood.current) return;
     stood.current = stands;
-    row.scrollIntoView({ block: "nearest" });
+    bringIn(list, row);
   });
 }
 

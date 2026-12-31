@@ -90,7 +90,7 @@ func (w *Writer) standIn(workspace Workspace, invitee int64, role string, channe
 			return err
 		}
 	}
-	return nil
+	return w.LetIn(workspace.ID, invitee, into...)
 }
 
 // invitedBefore is the person an invitation to an address stood for until it

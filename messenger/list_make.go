@@ -81,7 +81,7 @@ func (w *web) listsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	if err := w.listsAllowed(ctx, me); err != nil {
+	if err := w.listsAllowed(ctx, me, call); err != nil {
 		return nil, err
 	}
 	made, err := w.listAsked(ctx, me, call)
@@ -131,7 +131,7 @@ func (w *web) listsFill(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	}); err != nil {
 		return nil, err
 	}
-	w.tellWatching(ctx, open.me, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
+	w.tellWatching(ctx, open.me.data, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
 	return slackapi.Result{}, nil
 }
 

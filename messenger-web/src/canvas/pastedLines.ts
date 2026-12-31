@@ -4,7 +4,7 @@
 // a line of another kind (a list before a heading) leave it the line it was.
 import { Extension } from "@tiptap/core";
 import type { Node, Slice } from "@tiptap/pm/model";
-import { Plugin, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { ReplaceAroundStep, ReplaceStep } from "@tiptap/pm/transform";
 
 import { newID } from "./blockIDs";
@@ -50,12 +50,16 @@ const kindOf = (block: Node, list: Node | null) => (list ? list.type.name : `${b
 const named = (block: Node) => (block.attrs.id ? block : block.type.create({ ...block.attrs, id: newID() }, block.content, block.marks));
 const alone = (own: Node[]): Line => ({ level: 0, list: null, item: null, own, from: 0, to: 0 });
 
-/** Several lines put where the caret is, in place of what is chosen; null where the editor's own way does. */
-function pasted(state: EditorState, slice: Slice): Transaction | null {
+/** A change with what is chosen out, no line of a list left empty by it. */
+export function withoutChosen(change: Transaction): Transaction {
+  return change.selection.empty ? change : tidied(change.deleteSelection(), lost([change]));
+}
+
+/** Several lines put where the caret of a change is, in place of what is chosen; null where the editor's own way does. */
+export function pasted(change: Transaction, slice: Slice): Transaction | null {
   const came = linesOf(slice.content).filter((line) => line.own.length > 0);
   if (came.length < 2 || !came[0]!.own[0]!.isTextblock || came.some((line) => line.own.some((one) => !one.isTextblock && !one.isAtom))) return null;
-  const change = state.tr;
-  if (!state.selection.empty) tidied(change.deleteSelection(), lost([change]));
+  withoutChosen(change);
   const { $from } = change.selection;
   const words = $from.parent, at = $from.parentOffset;
   if (!(change.selection instanceof TextSelection) || !words.isTextblock || words.type.spec.code || words.type.name === "title") return null;
@@ -68,15 +72,24 @@ function pasted(state: EditorState, slice: Slice): Transaction | null {
   const before = !line.item && at === 0;
   if (!line.item && (before ? words.content.size === 0 || kindOf(last.own.at(-1)!, last.list) === kindOf(words, null) : !came[0]!.item)) return null;
   const least = line.item ? came[0]!.level : Math.min(...came.slice(before ? 0 : 1).map((one) => one.level));
-  const { paragraph } = state.schema.nodes;
+  const { paragraph } = change.doc.type.schema.nodes;
   const [head, tail] = [words.content.cut(0, at), words.content.cut(at)];
   const made: Line[] = [];
+  // The lines above one that it may stand beside or under: how far in each was, and is now. And which lists go on in others.
+  const stood: { was: number; now: number; list: Node | null }[] = [], within = new Map<Node, Node>();
   for (const one of came) {
     const [block, ...more] = one.own as [Node, ...Node[]];
     const above = made.at(-1);
-    const level = Math.max(0, Math.min(line.level + one.level - least, above?.item ? above.level + 1 : above ? 0 : line.item ? line.level : 1));
+    let past: (typeof stood)[number] | undefined;
+    while (stood.length > 0 && (!one.item || stood.at(-1)!.was > one.level)) past = stood.pop();
+    const beside = stood.at(-1)?.was === one.level ? stood.pop()! : null;
+    const level = beside?.now ?? Math.max(0, Math.min(line.level + one.level - least, above?.item ? above.level + 1 : above ? 0 : line.item ? line.level : 1));
+    // Come to stand beside a line that was further in, it is of that one's list, numbered on from it.
+    if (!beside && past?.now === level && past.list && past.list.type === one.list?.type) within.set(one.list, past.list);
+    const list = one.list && (within.get(one.list) ?? one.list);
+    if (one.item && (above || before || line.item)) stood.push({ was: one.level, now: level, list });
     const own = above || before ? block : words.copy(head.append(block.content));
-    if (!line.item) made.push(!above && !before ? { ...line, own: [own] } : { ...one, level: one.item ? level : 0, own: [named(own)] }, ...more.map((rest) => alone([rest])));
+    if (!line.item) made.push(!above && !before ? { ...line, own: [own] } : { ...one, list, level: one.item ? level : 0, own: [named(own)] }, ...more.map((rest) => alone([rest])));
     else if (above && (!block.isTextblock || block.type.spec.code)) above.own.push(...one.own);
     else {
       // Each a line of the list it is put in, checked as it was where both are lines to check.
@@ -106,7 +119,7 @@ export const PastedLines = Extension.create({
     new Plugin({
       props: {
         handlePaste: (view, _event, slice) => {
-          const change = pasted(view.state, slice);
+          const change = pasted(view.state.tr, slice);
           if (change) view.dispatch(change.scrollIntoView().setMeta("paste", true).setMeta("uiEvent", "paste"));
           return change !== null;
         },

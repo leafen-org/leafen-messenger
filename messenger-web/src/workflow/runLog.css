@@ -59,6 +59,12 @@
 .m-wf-log-bar button:is(:hover, [aria-expanded="true"], [data-on]) {
   color: var(--m-text-bright);
 }
+.m-wf-log-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
 .m-wf-log-body {
   flex: 1;
   min-block-size: 0;
@@ -91,7 +97,7 @@
   border-inline-end: 1px solid var(--m-line);
 }
 .m-wf-log td:last-child {
-  min-inline-size: 104px;
+  max-inline-size: 360px;
 }
 .m-wf-log tbody tr {
   cursor: pointer;
@@ -108,23 +114,35 @@
   align-items: center;
   gap: 8px;
 }
-.m-wf-stands[data-status="completed"] > svg {
+:is(.m-wf-stands[data-status="completed"], .m-wf-stands[data-status="expired"]) > svg {
   color: var(--m-send);
 }
 .m-wf-stands[data-status="failed"] > svg {
   color: var(--m-danger);
 }
+/* The last cell: its value, then 자세히 as the row is pointed at, whose room is kept: the word is longer than the
+   value beside it in some languages, and stood over it. */
+.m-wf-log-last {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.m-wf-log-last > :first-child {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .m-wf-log-more {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-end: 12px;
-  display: none;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 4px;
   font-weight: 700;
+  visibility: hidden;
 }
 .m-wf-log tr:is(:hover, :focus-within) .m-wf-log-more {
-  display: inline-flex;
+  visibility: visible;
 }
 .m-wf-log-run {
   flex: none;

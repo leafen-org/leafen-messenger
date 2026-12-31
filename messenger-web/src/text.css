@@ -295,17 +295,25 @@ ul.m-rt-level-2 > li::before {
 .m-editor > div[data-kind="pre"]:not(div[data-kind="pre"] + div):not(:has(+ div[data-kind="pre"])) {
   border-radius: 4px;
 }
-/* A list's lines, each level 28px further in (--indent), with its level's marks: • ◦ ▪ and 1. a.
-   i., a level's numbers starting over under each line of the level above. */
+/* A list's lines, their words 26 in and each level 28 further (--indent), with its level's marks:
+   • ◦ ▪ and 1. a. i., a level's numbers starting over under each line of the level above. A mark
+   stands in the middle of the 24 before the words; a number wider than that moves its own line's
+   words on, and never lies over them. It floats: were it in the row as the words are, an address
+   longer than the row would leave it there alone and go to the next. */
 .m-editor > div[data-kind="bullet"],
 .m-editor > div[data-kind="ordered"] {
   position: relative;
-  padding-inline-start: calc(28px + var(--indent, 0) * 28px + var(--quoted, 0px));
+  padding-inline-start: calc(26px + var(--indent, 0) * 28px + var(--quoted, 0px));
+}
+.m-editor > div[data-kind="bullet"]::before,
+.m-editor > div[data-kind="ordered"]::before {
+  float: inline-start;
+  min-width: 24px;
+  margin-inline: -26px 2px;
+  text-align: center;
 }
 .m-editor > div[data-kind="bullet"]::before {
   content: "•";
-  position: absolute;
-  inset-inline-start: calc(12px + var(--indent, 0) * 28px + var(--quoted, 0px));
 }
 .m-editor > div[data-kind="bullet"]:is([data-indent="1"], [data-indent="4"], [data-indent="7"])::before {
   content: "◦";
@@ -336,8 +344,6 @@ ul.m-rt-level-2 > li::before {
 }
 .m-editor > div[data-kind="ordered"]::before {
   content: counter(m-ol-0) ".";
-  position: absolute;
-  inset-inline-start: calc(8px + var(--indent, 0) * 28px + var(--quoted, 0px));
 }
 .m-editor > div[data-kind="ordered"][data-indent="1"]::before {
   content: counter(m-ol-1, lower-alpha) ".";

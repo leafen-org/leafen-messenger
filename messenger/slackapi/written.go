@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	"leafen.org/leafen/internal/datafiles"
+	"leafen.org/leafen/internal/keptroom"
+	"leafen.org/leafen/internal/nothingdone"
 )
 
 // How an answer is written: a method's, a file in place of one, and that of a
@@ -39,7 +41,7 @@ func (api *API) tell(ctx context.Context, response http.ResponseWriter, call *Ca
 		failed(call.Method, unwritten)
 		said, _ = written(nil, unwritten)
 	}
-	put(response, said)
+	put(response, said, err)
 }
 
 // said is a method's answer, or its refusal, as its caller is given it.
@@ -51,7 +53,7 @@ func (api *API) said(ctx context.Context, call *Call, result Result, err error) 
 	return api.Shown(ctx, call, said)
 }
 
-// answer writes a method's answer: HTTP 200 and "ok", with the refusal's
+// answer writes a method's answer: HTTP 200 (put) and "ok", with the refusal's
 // error string when it failed.
 func answer(response http.ResponseWriter, result Result, err error) {
 	if file, ok := result[FileKey].(File); ok && err == nil {
@@ -67,13 +69,22 @@ func answer(response http.ResponseWriter, result Result, err error) {
 	if unwritten != nil {
 		said, _ = written(nil, unwritten)
 	}
-	put(response, said)
+	put(response, said, err)
 }
 
-// put writes an answer's JSON.
-func put(response http.ResponseWriter, said []byte) {
+// put writes an answer's JSON: with HTTP 200, but one that refuses what the
+// file wasn't free for, nothing of it done, with 503 and when to come again
+// (nothingdone), as the server itself says that it can't answer now
+// (Unavailable) — the Web API's libraries and the messenger's screens send
+// that again, and a server that kept a 200 for the same sending would say it
+// again.
+func put(response http.ResponseWriter, said []byte, err error) {
 	response.Header().Set("Content-Type", "application/json; charset=utf-8")
-	response.WriteHeader(http.StatusOK)
+	status := http.StatusOK
+	if nothingdone.Tell(response.Header(), err) {
+		status = http.StatusServiceUnavailable
+	}
+	response.WriteHeader(status)
 	_, _ = response.Write(said)
 }
 
@@ -87,6 +98,11 @@ func written(result Result, err error) ([]byte, error) {
 		var refusal *Error
 		if !errors.As(err, &refusal) {
 			refusal = &Error{Code: "internal_error"}
+			// Trying again doesn't mend a disk with no room: whoever reads the
+			// answer is told so beside the code a failure has.
+			if keptroom.Full(err) {
+				refusal.Detail = "The server's disk is almost full. Ask the server's administrator to free space; this works again once there is room."
+			}
 		}
 		body["ok"] = false
 		body["error"] = refusal.Code

@@ -22,6 +22,8 @@ import { useFileTools, type FileTools } from "./FileTools";
 import { GivenLine, type GivenAround } from "./GivenLine";
 import { useFrontline, useGuest } from "./guest";
 import { FilesBulkBar, FileTick } from "./FilesBulk";
+import { KeptLinkRow } from "./KeptLinkRow";
+import { setStarred, useStarredLinks, type SectionLink } from "./keptLinks";
 import { FileTemplatesRow } from "./FileTemplatesRow";
 import { FoundName, startsOf } from "./search/lit";
 import { FileKindsPick, kindsAtFirst } from "./FileKindsPick";
@@ -30,7 +32,6 @@ import type { Channel, Group, Person } from "./Frame";
 import { MarkOf } from "./channelMark";
 import * as I from "./icons";
 import { broadcast, useLive } from "./liveBus";
-import { setListed } from "./myPrefs";
 import { makeCanvas, makeList, NewThing } from "./NewList";
 import { narrow, useNarrow } from "./phone";
 import { peopleNames } from "./sidebar";
@@ -71,12 +72,12 @@ export function useFilesTab(o: GivenAround & { language: string; open: string; c
   const { t } = o;
   const [on, setOn] = useState(false);
   const recent = useRecentGiven(on, o.open);
-  const starred = useStarredFiles(on);
+  const starred = useStarredFiles(on), starredLinks = useStarredLinks();
   const [pill, setPill] = useState<"all" | "mine" | "shared">("all");
   const [kinds, setKinds] = useState(kindsAtFirst);
   const [orderMenu, setOrderMenu] = useState(false);
   const [adding, setAdding] = useState(false);
-  // The list's ⚙ and its bulk management: the files ticked, by their IDs.
+  // The list's ⚙ and its bulk management: the files and links ticked (idOf).
   const [gear, setGear] = useState(false);
   const [bulk, setBulk] = useState<string[] | null>(null);
   const tick = (id: string) => setBulk((now) => now && (now.includes(id) ? now.filter((one) => one !== id) : [...now, id]));
@@ -147,6 +148,9 @@ export function useFilesTab(o: GivenAround & { language: string; open: string; c
       {!bulk && <button type="button" className="m-icon-button" aria-label={t(out)} title={t(out)} onClick={take}><I.Close size={14} /></button>}
     </div>
   );
+  const keptLink = (one: SectionLink, out: Word, take: () => void) => (
+    <KeptLinkRow key={one.link} t={t} link={one} ticked={bulk?.includes(one.link)} onTick={() => tick(one.link)} out={t(out)} onOut={take} />
+  );
   const add = (word: Word, about: Word, Icon: typeof I.Plus, run: () => void) => (
     <button type="button" role="menuitem" onClick={() => (setAdding(false), run())}><Icon size={18} /><span><strong>{t(word)}</strong><small>{t(about)}</small></span></button>
   );
@@ -168,13 +172,13 @@ export function useFilesTab(o: GivenAround & { language: string; open: string; c
         <span className="m-menu-holder">
           <button type="button" className="m-icon-button" aria-label={t("filesAdd")} title={t("filesAdd")} aria-haspopup="menu" aria-expanded={adding} onClick={() => setAdding(!adding)}><I.Plus size={18} /></button>
           {adding && (
-            <Under label={t("filesAdd")} className="m-files-add" onClose={() => setAdding(false)}>
+            <Under label={t("filesAdd")} className="m-files-add" onClose={() => setAdding(false)}>{() => <>
               <div role="menu">
                 {!frontline && add("filesAddCanvas", "filesAddCanvasAbout", I.Canvas, () => void makeCanvas(t))}
                 {!frontline && add("filesAddList", "filesAddListAbout", I.ListTable, () => void makeList(t))}
                 {add("filesAddSection", "filesAddSectionAbout", I.Folder, () => broadcast({ type: "new_file_section" }))}
               </div>
-            </Under>
+            </>}</Under>
           )}
         </span>
       </div>
@@ -203,12 +207,13 @@ export function useFilesTab(o: GivenAround & { language: string; open: string; c
         ))}
         {/* "Starred": the files the reader starred (☆), or how to. */}
         <h2><I.Star size={16} />{t("filesStarred")}</h2>
-        {starred.files.length === 0 && !starred.failed && !starred.waiting && <p className="m-files-starred-help">{t("filesStarredHelp")}</p>}
-        {starred.files.map((one) => kept(one, "unstarFile", () => void setListed("starred_files", one.id, false)))}
+        {starred.files.length === 0 && starredLinks.length === 0 && !starred.failed && !starred.waiting && <p className="m-files-starred-help">{t("filesStarredHelp")}</p>}
+        {starred.files.map((one) => kept(one, "unstarFile", () => void setStarred(one.id, false)))}
+        {starredLinks.map((one) => keptLink(one, "unstarFile", () => void setStarred(one, false)))}
         {starred.failed && <ReadFailed t={t} why={starred.failed.why} words={t("filesNotRead")} onRetry={starred.failed.again} />}
         {own.sections.map((section) => (
           <FileSectionRows key={section.id} t={t} section={section} on={on} onDrop={() => own.drop(section.id)}
-            row={(one) => kept(one, "removeFromSection", () => own.move(one.id, null))} />
+            row={(one) => kept(one, "removeFromSection", () => own.place([one.id], null))} link={(one) => keptLink(one, "removeFromSection", () => own.place([one], null))} />
         ))}
       </div>
       {bulk && <FilesBulkBar t={t} chosen={bulk} onClear={() => setBulk([])} onDone={() => setBulk(null)} />}
@@ -235,14 +240,14 @@ export function useFilesTab(o: GivenAround & { language: string; open: string; c
             {orderWord(order)} <I.Caret size={10} />
           </button>
           {orderMenu && (
-            <Under label={t("orderBy")} onClose={() => setOrderMenu(false)}>
+            <Under label={t("orderBy")} onClose={() => setOrderMenu(false)}>{() => <>
               {orders.map((one) => (
                 <button key={one} type="button" role="menuitemradio" aria-checked={order === one} onClick={() => (setOrderMenu(false), setOrder(one))}>
                   <span className="m-menu-check">{order === one && <I.Check size={14} />}</span>
                   <span className="m-menu-words">{orderWord(one)}</span>
                 </button>
               ))}
-            </Under>
+            </>}</Under>
           )}
         </span>
         {/* 필터링 기준, at the end of the bar: how many are in use, once any are. */}

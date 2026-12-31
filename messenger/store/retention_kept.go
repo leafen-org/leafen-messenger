@@ -44,7 +44,7 @@ func (w *Writer) SetRetentionKept(workspace, org string, whats []string) error {
 // keptFile says whether a deleted file, f, stays kept: a hold covers it, or
 // its organization's retention keeps deleted files (or canvases and lists)
 // for their period ("deleted_files", "deleted_canvases").
-const keptFile = `(` + heldFile + ` OR EXISTS (SELECT 1 FROM retention_kept AS rk WHERE rk.org = f.org
+var keptFile = `(` + heldFile + ` OR EXISTS (SELECT 1 FROM retention_kept AS rk WHERE rk.org = f.org
 	AND rk.what = (CASE WHEN f.filetype IN ('` + CanvasFiletype + `', '` + ListFiletype + `') THEN 'deleted_canvases' ELSE 'deleted_files' END)))`
 
 // theirsYet says the canvas or list at f is of someone of another server it

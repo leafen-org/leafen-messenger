@@ -71,13 +71,13 @@
 .m-code-card.m-code-hover {
   position: fixed;
   z-index: 60;
-  width: 340px;
+  box-sizing: border-box;
+  width: 342px;
   border-radius: 8px;
   box-shadow: 0 8px 24px var(--m-modal-shadow);
   pointer-events: none;
 }
 /* Beside a row it has the room of the page. */
 .m-code-hover.m-code-hover-after {
-  width: 428px;
-  max-width: calc(100vw - 16px);
+  width: 430px;
 }

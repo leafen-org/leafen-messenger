@@ -2,6 +2,7 @@
 // conversation's —, with what it suggests under it as one types: finding all
 // that match, which Enter does, and the files whose names hold what is typed,
 // each picked as it is pressed.
+import { Apart } from "@leafen/shared-web/boxFault";
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { KeyCap } from "@leafen/shared-web/keyCap";
 import { readsFromRight, wayOf } from "@leafen/shared-web/readingSides";
@@ -13,7 +14,7 @@ import { fileName, useFilesNamed } from "./filesNamed";
 import * as I from "./icons";
 import { marked } from "./nameMatch";
 import type { Filed } from "./readFiles";
-import { Catch } from "./Under";
+import { Catch, Drawn } from "./Under";
 import type { Words } from "./words";
 
 // How many files it names.
@@ -80,14 +81,14 @@ export function FileFind(props: {
         {typed && <button type="button" className="m-quick-clear" onClick={() => (type(""), box.current?.focus())}>{t("clearWord")}</button>}
       </div>
       {shows && (
-        <div className="m-file-suggest">
+        <Apart onClose={() => setOpen(false)}><Drawn>{() => <div className="m-file-suggest">
           <div id="m-file-suggests" role="listbox" aria-label={t("searchSuggestions")}>
             {row(0, <><span className="m-quick-icon"><I.Search size={16} /></span><span className="m-quick-name">{sentencePlaces({ query: <strong>{words}</strong> }, (place) => t("showResultsFor", place))}</span></>)}
             {named.length > 0 && <div className="m-quick-line" role="separator" />}
             {named.map((file, index) => row(index + 1, <><FileFace file={file} size={14} /><span className="m-quick-name">{marked(fileName(t, file), wanted)}</span></>))}
           </div>
           <div className="m-quick-foot"><KeyCap className="" name="↑" /><KeyCap className="" name="↓" />{t("selectWord")}</div>
-        </div>
+        </div>}</Drawn></Apart>
       )}
     </div>
   );

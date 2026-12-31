@@ -6,14 +6,14 @@ import { useState } from "react";
 import * as I from "./icons";
 import type { ShownFile } from "./MessageFiles";
 import { linkTarget } from "./mrkdwn";
-import { useNameRules } from "./quick";
-import { Catch } from "./Under";
+import { InPlace } from "./Under";
 import type { Words } from "./words";
+import { useRules, type Where } from "./workspaceRules";
 
 /** The workspace's own words on describing pictures, where its administrators
- * gave their address. */
-export function AltPolicy({ t }: { t: Words }) {
-  const link = linkTarget(useNameRules().altPolicy);
+ * gave their address: the one a picture is put up in (where), else the one before the reader. */
+export function AltPolicy({ t, where }: { t: Words; where?: Where }) {
+  const link = linkTarget(useRules(where).altPolicy);
   return link ? <a className="m-link-button" href={link} target="_blank" rel="noreferrer noopener">{t("altPolicyLink")}</a> : null;
 }
 
@@ -26,16 +26,15 @@ export function AltWords({ t, file, mine, onEdit }: { t: Words; file: ShownFile;
         onClick={() => (file.alt ? setOpen(!open) : onEdit())}>
         {!file.alt && <I.Plus size={13} />}{t("altButton")}
       </button>
-      {open && <Catch onClose={() => setOpen(false)} />}
       {open && (
-        <div className="m-file-alt-words" role="dialog" aria-label={t("fileDescription")}>
+        <InPlace onClose={() => setOpen(false)}>{() => <div className="m-file-alt-words" role="dialog" aria-label={t("fileDescription")}>
           <div>
             <strong>{t("fileDescription")}</strong>
             {mine && <button type="button" className="m-icon-button" aria-label={t("altEdit")} title={t("altEdit")} onClick={() => (setOpen(false), onEdit())}><I.Edit size={18} /></button>}
             <button type="button" className="m-icon-button" aria-label={t("close")} onClick={() => setOpen(false)}><I.Close size={18} /></button>
           </div>
           <p>{file.alt}</p>
-        </div>
+        </div>}</InPlace>
       )}
     </span>
   );

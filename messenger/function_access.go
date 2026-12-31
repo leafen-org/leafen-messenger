@@ -27,9 +27,9 @@ func (w *web) registerFunctionAccess(api *slackapi.API) {
 	api.Handle("functions.distributions.permissions.set", changing(w.distributionChange("set")))
 	api.Handle("functions.distributions.permissions.add", changing(w.distributionChange("add")))
 	api.Handle("functions.distributions.permissions.remove", changing(w.distributionChange("remove")))
-	api.Handle("admin.functions.list", reading(w.adminFunctions))
-	api.Handle("admin.functions.permissions.lookup", reading(w.adminFunctionAccess))
-	api.Handle("admin.functions.permissions.set", changing(w.adminFunctionAccessSet))
+	api.Handle(adminFunctionsListMethod, reading(w.adminFunctions))
+	api.Handle(adminFunctionsPermissionsLookupMethod, reading(w.adminFunctionAccess))
+	api.Handle(adminFunctionsPermissionsSetMethod, changing(w.adminFunctionAccessSet))
 	api.Handle(functionsWorkflowsStepsListMethod, reading(w.functionSteps))
 	api.Handle(functionsWorkflowsStepsResponsesExportMethod, changing(w.functionResponses))
 }
@@ -309,18 +309,18 @@ func (w *web) distributionChange(how string) func(context.Context, *slackapi.Cal
 	}
 }
 
-// functionObject is a function as admin.functions.list answers it.
-func adminFunctionObject(one aFunction) map[string]any {
-	parameters := func(list appdoc.Parameters) []map[string]any {
-		objects := []map[string]any{}
+// adminFunctionObject is a function as admin.functions.list answers it.
+func adminFunctionObject(one aFunction) adminFunctionWire {
+	parameters := func(list appdoc.Parameters) []adminFunctionParameterWire {
+		objects := []adminFunctionParameterWire{}
 		for _, p := range list {
-			objects = append(objects, map[string]any{"name": p.Name, "type": p.Type, "title": p.Title, "description": p.Description, "is_required": p.Required})
+			objects = append(objects, adminFunctionParameterWire{Name: p.Name, Type: p.Type, Title: p.Title, Description: p.Description, IsRequired: p.Required})
 		}
 		return objects
 	}
-	return map[string]any{"id": one.id(), "callback_id": one.callback, "title": one.function.Title, "description": one.function.Description, "type": "app",
-		"app_id": one.app.ID, "input_parameters": parameters(one.function.Inputs), "output_parameters": parameters(one.function.Outputs),
-		"date_created": one.app.CreatedAt, "date_updated": one.app.UpdatedAt, "date_deleted": 0}
+	return adminFunctionWire{ID: one.id(), CallbackID: one.callback, Title: one.function.Title, Description: one.function.Description, Type: "app",
+		AppID: one.app.ID, InputParameters: parameters(one.function.Inputs), OutputParameters: parameters(one.function.Outputs),
+		DateCreated: one.app.CreatedAt, DateUpdated: one.app.UpdatedAt}
 }
 
 func (w *web) adminFunctions(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -333,7 +333,7 @@ func (w *web) adminFunctions(ctx context.Context, call *slackapi.Call) (slackapi
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
 	every := flag(call, "include_non_distributed_functions")
-	all := []map[string]any{}
+	all := []adminFunctionWire{}
 	for _, id := range apps {
 		app, err := me.data.AppByID(ctx, id)
 		if err != nil || app.Deleted || app.Org != me.workspace.Org {
@@ -366,7 +366,7 @@ func (w *web) adminFunctions(ctx context.Context, call *slackapi.Call) (slackapi
 	if from+most < len(all) {
 		next = strconv.Itoa(from + most)
 	}
-	return slackapi.Result{"functions": page, "response_metadata": map[string]any{"next_cursor": next}}, nil
+	return slackapi.Answer(adminFunctionsAnswer{Functions: page, ResponseMetadata: conversationsCursorWire{NextCursor: next}}), nil
 }
 
 func (w *web) adminFunctionAccess(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -378,7 +378,7 @@ func (w *web) adminFunctionAccess(ctx context.Context, call *slackapi.Call) (sla
 	if len(asked) > 1000 {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
-	permissions, wrong := map[string]any{}, map[string]any{}
+	permissions, wrong := map[string]adminFunctionPermissionsWire{}, map[string]string{}
 	for _, id := range asked {
 		one, err := w.functionNamed(ctx, me, &slackapi.Call{Args: map[string]any{"function_id": id}}, "function_id", "", "")
 		if err == nil {
@@ -395,11 +395,11 @@ func (w *web) adminFunctionAccess(ctx context.Context, call *slackapi.Call) (sla
 		if one.access.Admin != nil {
 			allowed = *one.access.Admin
 		}
-		permissions[id] = map[string]any{"distribution": map[string]any{"type": said.Type, "user_ids": cmpList(said.Users)},
-			"allowed_by_admin": map[string]any{"type": allowed.Type, "user_ids": cmpList(allowed.Users)},
-			"allowed_entities": map[string]any{"type": said.Type, "user_ids": cmpList(said.Users), "team_ids": cmpList(said.Teams), "org_ids": cmpList(said.Orgs), "channel_ids": []string{}}}
+		permissions[id] = adminFunctionPermissionsWire{Distribution: functionReachWire{Type: said.Type, UserIDs: cmpList(said.Users)},
+			AllowedByAdmin:  functionReachWire{Type: allowed.Type, UserIDs: cmpList(allowed.Users)},
+			AllowedEntities: functionEntitiesWire{Type: said.Type, UserIDs: cmpList(said.Users), TeamIDs: cmpList(said.Teams), OrgIDs: cmpList(said.Orgs), ChannelIDs: []string{}}}
 	}
-	return slackapi.Result{"permissions": permissions, "errors": wrong}, nil
+	return slackapi.Answer(adminFunctionPermissionsAnswer{Permissions: permissions, Errors: wrong}), nil
 }
 
 // adminAccessGiven is the function an administrator's call names, and whom it says

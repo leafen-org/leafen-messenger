@@ -15,7 +15,11 @@ var ErrFileKept = errors.New("messenger store: the file is kept as it is")
 // every file name is (filenames.Kept).
 func (w *Writer) SetFileTitle(file File, title string) error {
 	title = filenames.Kept(title)
-	_, err := w.exec(`UPDATE files SET title = ?, search_terms = ? WHERE pk = ?`, title, searchTerms(file.Name+" "+title), file.PK)
+	terms, err := w.fileTerms(file.PK, file.Name+" "+title)
+	if err != nil {
+		return err
+	}
+	_, err = w.exec(`UPDATE files SET title = ?, search_terms = ? WHERE pk = ?`, title, terms, file.PK)
 	return err
 }
 

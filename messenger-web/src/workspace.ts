@@ -11,11 +11,12 @@ import { marksTold } from "./leftMarks";
 import { keepOutsiders } from "./outsiders";
 import { loadSkinTone } from "./emoji";
 import { peopleChanges } from "./peopleChanges";
-import { keepMentionNames, keepTeamPrefs, shownName } from "./quick";
+import { keepMentionNames, shownName } from "./quick";
 import type { Counts, RawChannel } from "./raw";
 import type { Counted } from "./unreadCounts";
 import { readPeople } from "./readPeople";
 import type { UserObject } from "./usersWire.generated";
+import { keepRules } from "./workspaceRules";
 
 /** Who is no one to pick or talk to: those who left, and the bots. */
 export type Gone = Map<string, "left" | "bot">;
@@ -23,8 +24,8 @@ export type Gone = Map<string, "left" | "bot">;
 // The page's first reading takes the preferences its screens asked for as it opened.
 let first = true;
 
-// Null when any of it couldn't be read: a failure is never an empty workspace.
-export async function readWorkspace(): Promise<{
+// Null when any of it couldn't be read: a failure is never an empty workspace. home is the reader's own.
+export async function readWorkspace(home: string): Promise<{
   // Everyone in it, the bots and those of other organizations met there too.
   people: UserObject[];
   names: Record<string, string>;
@@ -43,12 +44,12 @@ export async function readWorkspace(): Promise<{
     // archived; the sidebar leaves them out but for the one open.
     readEvery<RawChannel>("conversations.list", "channels", { types: "public_channel,private_channel,im,mpim" }),
     callMethod("client.counts"),
-    // How names show (quick.ts), before they are written, and the reactions one press gives.
-    callMethod("team.prefs.get"),
+    // What each of the reader's workspaces sets (workspaceRules.ts): how names show, before they are written.
+    callMethod("team.prefs.get", { every: "true" }),
     // …and the reader's own choice of them (myPrefs.ts keeps it).
     mine,
   ]);
-  if (prefs.ok) keepTeamPrefs(prefs.prefs);
+  if (prefs.ok) keepRules(prefs, home);
   if (!users.ok || !conversations.ok || !counts.ok) return (reading.end([]), who.end([]), null);
   // One renamed, starred, archived, made or gone while the list was on its way is so still.
   const channels = reading.end(conversations.items);

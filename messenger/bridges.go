@@ -65,10 +65,11 @@ type slackLine struct {
 	// turning is held as a channel stops or goes on, said once.
 	turning sync.Mutex
 	// faces are people's pictures on Slack, asked are people here already
-	// looked for there.
+	// looked for there, and flows the bots known to be a workflow's.
 	mu    sync.Mutex
 	faces map[string]string
 	asked map[string]bool
+	flows map[int64]bool
 	// deaf is why nothing is heard of Slack, and mute why it doesn't take
 	// calls, "" for either that is well.
 	deaf, mute string
@@ -91,15 +92,16 @@ func (bridges *bridges) anew() {
 	}
 }
 
-// run keeps the lines open on the messenger's file as it is.
+// run keeps the lines open on the messenger's file as it is, and none while
+// the server holds its work: the server that does it has them.
 func (bridges *bridges) run() {
 	var data *store.Store
+	held := false
 	stop := func() {}
 	look := time.NewTicker(3 * time.Second)
 	defer look.Stop()
 	for {
-		changed := bridges.web.service.Data() != data
-		if !changed {
+		if now := bridges.web.held(); now == held && bridges.web.service.Data() == data {
 			select {
 			case <-look.C:
 				continue
@@ -112,7 +114,11 @@ func (bridges *bridges) run() {
 		stop()
 		ctx, cancel := context.WithCancel(bridges.web.loops.ctx())
 		stop = cancel
-		data = bridges.web.service.Data()
+		data, held = bridges.web.service.Data(), bridges.web.held()
+		if held {
+			bridges.open(ctx, nil)
+			continue
+		}
 		bridges.open(ctx, data)
 	}
 }
@@ -139,7 +145,7 @@ func (bridges *bridges) open(ctx context.Context, data *store.Store) {
 						continue
 					}
 					line := &slackLine{bridges: bridges, data: data, link: link, workspace: workspace, slack: bridges.client(bot), app: bridges.client(app),
-						in: make(chan func(context.Context) error, 4096), wake: make(chan struct{}, 1), faces: map[string]string{}, asked: map[string]bool{},
+						in: make(chan func(context.Context) error, 4096), wake: make(chan struct{}, 1), faces: map[string]string{}, asked: map[string]bool{}, flows: map[int64]bool{},
 						behind: map[string]bool{}, among: map[string]int{}, first: map[string]int64{}}
 					lines[workspace.ID] = line
 					for _, bridge := range line.channels(ctx) {

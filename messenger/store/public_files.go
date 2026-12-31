@@ -37,14 +37,9 @@ func (w *Writer) RevokePublic(file int64) (bool, error) {
 	return n > 0, err
 }
 
-// RevokeOrgPublic takes every link for anyone of an organization's files
-// away, as its administrators turn public file sharing off.
-func (w *Writer) RevokeOrgPublic(org string) (int64, error) {
-	result, err := w.exec(`UPDATE files SET public_token_hash = NULL, public_at = NULL WHERE org = ? AND public_token_hash IS NOT NULL`, org)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+// PublicFiles are an organization's files with a link for anyone.
+func (store *Store) PublicFiles(ctx context.Context, org string) ([]File, error) {
+	return readFiles(ctx, store.db, `SELECT `+fileColumns+` FROM files AS f WHERE f.org = ? AND f.public_token_hash IS NOT NULL AND f.deleted_at IS NULL`, org)
 }
 
 // FileByPublicHash is the file whose link for anyone has a secret of that

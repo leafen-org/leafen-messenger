@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"leafen.org/leafen/internal/delivery"
+	"leafen.org/leafen/internal/koreanparticles"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
@@ -118,7 +119,8 @@ func (w *web) tellTakenAway(ctx context.Context, me caller, alert store.DLPAlert
 		if err != nil {
 			return err
 		}
-		text = fmt.Sprintf(said["file"], cmpOr(file.Title, file.Name))
+		name := cmpOr(file.Title, file.Name)
+		text = fmt.Sprintf(koreanparticles.After(name, said["file"]), name)
 	} else if channel, err := me.data.ChannelByPK(ctx, 0, alert.Conversation); err == nil && channel.Kind != "im" && channel.Kind != "mpim" {
 		text = fmt.Sprintf(said["message"], "#"+channel.Name)
 	}

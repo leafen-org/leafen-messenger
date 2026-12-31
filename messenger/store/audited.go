@@ -2,7 +2,9 @@ package store
 
 import (
 	"cmp"
+	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -18,15 +20,41 @@ type AuditedPerson struct {
 	Guest           bool
 }
 
+// auditedName is what someone is called in an organization (its profiles p of the users u), "" where nothing says.
+const auditedName = `coalesce(nullif(p.display_name, ''), nullif(p.real_name, ''), u.tomb_name, '')`
+
 // AuditedPerson finds someone for a record.
 func (w *Writer) AuditedPerson(org string, user int64) (AuditedPerson, error) {
 	person := AuditedPerson{}
-	err := w.row(`SELECT u.id, coalesce(nullif(p.display_name, ''), nullif(p.real_name, ''), u.tomb_name, ''), ifnull(p.email, ''),
+	err := w.row(`SELECT u.id, `+auditedName+`, ifnull(p.email, ''),
 			EXISTS (SELECT 1 FROM workspace_members AS wm JOIN workspaces AS ws ON ws.id = wm.workspace
 				WHERE wm.user = u.pk AND ws.org = ?1 AND wm.left_at IS NULL AND wm.role IN ('multi_channel_guest', 'single_channel_guest'))
 		FROM users AS u LEFT JOIN profiles AS p ON p.user = u.pk AND p.org = ?1 WHERE u.pk = ?2`, org, user).
 		Scan(&person.ID, &person.Name, &person.Email, &person.Guest)
 	return person, err
+}
+
+// AuditedPeople finds those records name by their IDs alone, by those IDs.
+func (store *Store) AuditedPeople(ctx context.Context, org string, ids []string) (map[string]AuditedPerson, error) {
+	asked, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := store.db.QueryContext(ctx, `SELECT u.id, `+auditedName+`, ifnull(p.email, '')
+		FROM users AS u LEFT JOIN profiles AS p ON p.user = u.pk AND p.org = ? WHERE u.id IN (SELECT value FROM json_each(?))`, org, string(asked))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	people := map[string]AuditedPerson{}
+	for rows.Next() {
+		one := AuditedPerson{}
+		if err := rows.Scan(&one.ID, &one.Name, &one.Email); err != nil {
+			return nil, err
+		}
+		people[one.ID] = one
+	}
+	return people, rows.Err()
 }
 
 // AuditedChannel is a conversation as a record names it.
@@ -148,7 +176,8 @@ func (w *Writer) GroupAsKept(id string) (GroupKept, error) {
 	return kept, err
 }
 
-// TabAt is one of a conversation's tabs, with the title of what it holds.
+// TabAt is one of a conversation's tabs, with the title of what it holds: a
+// link's, what it is called there, or its address.
 func (w *Writer) TabAt(conversation int64, id string) (Tab, error) {
 	tab := Tab{ID: id}
 	err := w.row(`SELECT t.kind, ifnull(t.target, ''), t.label, ifnull(f.title, ifnull(b.title, '')) FROM conversation_tabs AS t
@@ -156,6 +185,9 @@ func (w *Writer) TabAt(conversation int64, id string) (Tab, error) {
 		WHERE t.conversation = ? AND t.id = ?`, conversation, id).Scan(&tab.Kind, &tab.Target, &tab.Label, &tab.Title)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tab, ErrNotFound
+	}
+	if tab.Link() != "" {
+		tab.Title = cmp.Or(tab.Label, tab.Link())
 	}
 	return tab, err
 }
@@ -205,12 +237,13 @@ func (w *Writer) AppAsked(workspace string, id int64) (App, error) {
 	return app, err
 }
 
-// NameOf is what a channel, a person or a user group of an organization is
-// called, by its ID; "" for one there isn't.
+// NameOf is what a channel, a person, a user group or an app of an organization
+// is called, by its ID; "" for one there isn't.
 func (w *Writer) NameOf(org, id string) (string, error) {
 	name := ""
 	err := w.row(`SELECT ifnull(name, '') FROM conversations WHERE id = ?2 AND org = ?1
-		UNION ALL SELECT name FROM usergroups WHERE id = ?2
+		UNION ALL SELECT name FROM usergroups WHERE id = ?2 AND org = ?1
+		UNION ALL SELECT a.name FROM apps AS a WHERE a.id = ?2 AND (a.org = ?1 OR EXISTS (SELECT 1 FROM app_installations WHERE app = a.id AND org = ?1))
 		UNION ALL SELECT coalesce(nullif(p.display_name, ''), nullif(p.real_name, ''), u.tomb_name, '') FROM users AS u
 			LEFT JOIN profiles AS p ON p.user = u.pk AND p.org = ?1 WHERE u.id = ?2 LIMIT 1`, org, id).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {

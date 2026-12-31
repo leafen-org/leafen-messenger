@@ -2,7 +2,8 @@
 // guest of some channels or of one —, and, for a guest, which channels and until
 // when. Those they are in now stand there to begin with, and private ones the
 // administrator isn't in are only counted: whether they stay in those is asked,
-// as they would leave them with nothing said. A guest is made an administrator
+// as they would leave them with nothing said; those another workspace alone has
+// them in aren't this one's to change, and are counted too. A guest is made an administrator
 // or an owner by way of a member. "채널 편집" and "만료 날짜 설정" of a guest are
 // its last step, and its time alone.
 import { useEffect, useState } from "react";
@@ -16,9 +17,8 @@ import { PeoplePicker, type Choice } from "../PeoplePicker";
 import type { Word } from "../words";
 import { callMethod } from "./adminCalls";
 import type { AdminShared } from "./AdminPage";
-import type { Member } from "./Members";
+import type { AdminUser as Member, AdminUserChannelsAnswer } from "../adminMembersWire.generated";
 
-type In = { id: string; name: string; is_private: boolean; is_archived: boolean };
 type Kind = "owner" | "admin" | "member" | "multi_channel_guest" | "single_channel_guest";
 
 // What a member may be made, and the method that makes them so.
@@ -43,7 +43,7 @@ export function RoleDialog(props: AdminShared & {
   const [kind, setKind] = useState((KINDS.find(([id]) => id === member.role)?.[0] ?? "member") as Kind);
   const [step, setStep] = useState<"kind" | "guest">(ask === "kind" ? "kind" : "guest");
   // The channels they are in, and how many private ones aren't the reader's to name.
-  const [inside, setInside] = useState<{ channels: In[]; hidden: number } | null>(null);
+  const [inside, setInside] = useState<AdminUserChannelsAnswer | null>(null);
   const [why, setWhy] = useState("");
   const [picked, setPicked] = useState<string[] | null>(null);
   const [keeps, setKeeps] = useState(was);
@@ -51,7 +51,7 @@ export function RoleDialog(props: AdminShared & {
   const [going, setGoing] = useState(false);
   const read = () => {
     setWhy("");
-    void callMethod("admin.users.channels", { user_id: member.id }).then((answer) => (answer.ok ? setInside(answer as unknown as { channels: In[]; hidden: number }) : setWhy(answer.error)));
+    void callMethod("admin.users.channels", { user_id: member.id }).then((answer) => (answer.ok ? setInside(answer) : setWhy(answer.error)));
   };
   useEffect(read, []);
   const guest = isGuest(kind), one = kind === "single_channel_guest", channels = ask !== "until";
@@ -65,8 +65,8 @@ export function RoleDialog(props: AdminShared & {
     ...(inside?.channels ?? []).filter((channel) => !props.channels.some((known) => known.id === channel.id)).map(channelChoice),
   ];
   const hidden = one ? 0 : inside?.hidden ?? 0;
-  // One channel is all a guest of one has: how many others they leave.
-  const leaves = one ? there.filter((id) => !chosen.includes(id)).length + (inside?.hidden ?? 0) : 0;
+  // One channel is all a guest of one has: how many others they leave — none another workspace has them in too.
+  const leaves = one ? (inside?.channels ?? []).filter((channel) => !chosen.includes(channel.id) && !channel.is_elsewhere).length + (inside?.hidden ?? 0) : 0;
   // The time read stays the second it was, until another is chosen.
   const ends = time.until === "custom" && time.day === guestTimeOf(member.expiration_ts ?? 0).day ? (member.expiration_ts ?? 0) : guestUntil(time);
   const changed = kind !== member.role || !same(chosen, there) || (hidden > 0 && !keeps) || ends !== (member.expiration_ts ?? 0);
@@ -111,6 +111,7 @@ export function RoleDialog(props: AdminShared & {
                   </label>
                 )}
                 {leaves > 0 && <p className="m-field-help">{t("roleLeavesOthers", { count: leaves })}</p>}
+                {inside.elsewhere > 0 && <p className="m-field-help">{t("roleStaysElsewhere", { count: inside.elsewhere })}</p>}
               </div>
             )}
             {channels && !inside && !why && <div className="m-older" aria-busy="true" />}

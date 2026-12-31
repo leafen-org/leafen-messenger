@@ -3,6 +3,7 @@ package messenger
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"regexp"
 	"strconv"
@@ -29,7 +30,7 @@ func (w *web) filesOnTheWay(ctx context.Context, me caller, keeper store.RemoteS
 	if err != nil || len(wanted) == 0 {
 		return call, err
 	}
-	if err := w.refuseAcross(ctx, me, me.workspace.ID, "files"); err != nil {
+	if err := w.refuseTaken(ctx, me, place); err != nil {
 		return nil, err
 	}
 	// All of them are looked over before any goes. The channel they are read in
@@ -58,6 +59,54 @@ func (w *web) filesOnTheWay(ctx context.Context, me caller, keeper store.RemoteS
 		return nil, err
 	}
 	args := maps.Clone(call.Args)
+	args["files"] = string(list)
+	return with(call, args), nil
+}
+
+// editedOnTheWay is a change of a comment another server keeps, on its way
+// there: the files it has already are that server's and stay named as they are,
+// and those that come to it are sent first.
+func (w *web) editedOnTheWay(ctx context.Context, me caller, keeper store.RemoteServer, call *slackapi.Call) (*slackapi.Call, error) {
+	wanted, filed, err := fileArg(call)
+	if err != nil || !filed {
+		return call, err
+	}
+	come := []uploadWanted{}
+	for _, one := range wanted {
+		if file, err := me.data.FileByID(ctx, one.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nil, err
+		} else if err != nil || fileKeeper(file) != keeper.ID {
+			come = append(come, one)
+		}
+	}
+	if len(come) == 0 {
+		return call, nil
+	}
+	list, err := json.Marshal(come)
+	if err != nil {
+		return nil, err
+	}
+	args := maps.Clone(call.Args)
+	args["files"] = string(list)
+	delete(args, "file_ids")
+	sent, err := w.filesOnTheWay(ctx, me, keeper, with(call, args), map[string]any{"file": arg(call, "file")})
+	if err != nil {
+		return nil, err
+	}
+	// Each in the place it was asked for.
+	went, err := uploadsWanted(sent)
+	if err != nil {
+		return nil, err
+	}
+	for at, next := 0, 0; at < len(wanted) && next < len(went); at++ {
+		if wanted[at].ID == come[next].ID {
+			wanted[at] = went[next]
+			next++
+		}
+	}
+	if list, err = json.Marshal(wanted); err != nil {
+		return nil, err
+	}
 	args["files"] = string(list)
 	return with(call, args), nil
 }
@@ -229,9 +278,20 @@ func (w *web) bringHere(ctx context.Context, me caller, file store.File) (store.
 	return made, err
 }
 
+// refuseTaken refuses files to a canvas or a list, or a channel, another server
+// keeps (place, as filesOnTheWay has it), where a workspace of the caller's it is
+// in keeps its files inside.
+func (w *web) refuseTaken(ctx context.Context, me caller, place map[string]any) error {
+	places, err := namedHolds(ctx, me, mcpArg(place, "channel"), mcpArg(place, "file"))
+	if err != nil {
+		return err
+	}
+	return w.refuseAcrossAny(ctx, me, places, "files")
+}
+
 // sendThere makes a file there, the caller's, of one kept here.
 func (w *web) sendThere(ctx context.Context, me caller, keeper store.RemoteServer, place map[string]any, file store.File) (store.File, error) {
-	if err := w.refuseAcross(ctx, me, me.workspace.ID, "files"); err != nil {
+	if err := w.refuseTaken(ctx, me, place); err != nil {
 		return file, err
 	}
 	put := w.fileToPut(ctx, me, file)

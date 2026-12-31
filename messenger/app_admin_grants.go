@@ -129,13 +129,9 @@ func adminEnded(writer *store.Writer, org string, who store.AuditedPerson, at ti
 
 // adminEnded is that for what the caller did.
 func (w *web) adminEnded(writer *store.Writer, me caller) ([]map[string]any, error) {
-	who := me.audited()
-	if who.Name == "" && me.user.PK != 0 {
-		found, err := writer.AuditedPerson(me.workspace.Org, me.user.PK)
-		if err != nil {
-			return nil, err
-		}
-		who = found
+	who, err := me.doer(writer)
+	if err != nil {
+		return nil, err
 	}
 	return adminEnded(writer, me.workspace.Org, who, w.now())
 }
@@ -168,7 +164,7 @@ func (w *web) ownerPassed(writer *store.Writer, me caller, to store.Person, deta
 // administering is what an installation's people's tokens may do, an
 // administrator's scopes as far as they are open, and those with who opened
 // them last and when, as the administrators' list of apps says it; nil for none.
-func administering(ctx context.Context, me caller, one store.Installation) ([]string, map[string]any, error) {
+func administering(ctx context.Context, me caller, one store.Installation) ([]string, *installedAppAdministersWire, error) {
 	if one.Workspace != "" || !slices.ContainsFunc(one.UserScopes, slackapi.Administers) {
 		return openScopes(one.UserScopes, nil), nil, nil
 	}
@@ -189,8 +185,8 @@ func administering(ctx context.Context, me caller, one store.Installation) ([]st
 		return nil, nil, err
 	}
 	who := people[standing[0].User]
-	return openScopes(one.UserScopes, open), map[string]any{"scopes": slices.Compact(slices.Sorted(slices.Values(open))), "date": standing[0].At,
-		"by": map[string]any{"id": who.ID, "name": who.Name()}}, nil
+	return openScopes(one.UserScopes, open), &installedAppAdministersWire{Scopes: filled(slices.Compact(slices.Sorted(slices.Values(open)))), Date: standing[0].At,
+		By: namedWire{ID: who.ID, Name: who.Name()}}, nil
 }
 
 // scopesOf is what an app is told a token it was given may do, of the scopes

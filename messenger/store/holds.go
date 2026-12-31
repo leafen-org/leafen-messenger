@@ -91,10 +91,29 @@ func (store *Store) LegalHolds(ctx context.Context, org string) ([]Hold, error) 
 	return holds, nil
 }
 
+// HoldsInForce are the holds in force in a messenger's file, open here or as it
+// lies, each with its organization's name and its own.
+func HoldsInForce(ctx context.Context, db *sql.DB, hold func(of, name string)) error {
+	rows, err := db.QueryContext(ctx, `SELECT ifnull(o.name, ''), h.name FROM legal_holds AS h LEFT JOIN organizations AS o ON o.id = h.org
+		WHERE h.released_at IS NULL ORDER BY h.created_at, h.id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		of, name := "", ""
+		if err := rows.Scan(&of, &name); err != nil {
+			return err
+		}
+		hold(of, name)
+	}
+	return rows.Err()
+}
+
 // keepOrDrop is what becomes of a message's words as it is deleted: under a
-// hold its last ones are kept beside those before its changes; else those
-// go with it.
-func (w *Writer) keepOrDrop(conversation, ts int64, at time.Time) error {
+// hold its last ones are kept beside those before its changes, with who
+// deleted it (by, 0 for nobody); else those go with it.
+func (w *Writer) keepOrDrop(conversation, ts, by int64, at time.Time) error {
 	var held bool
 	err := w.row(`SELECT `+keptMessage+` FROM messages AS m WHERE m.conversation = ? AND m.ts = ?`, conversation, ts).Scan(&held)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -106,8 +125,8 @@ func (w *Writer) keepOrDrop(conversation, ts int64, at time.Time) error {
 		_, err := w.exec(`DELETE FROM message_edits WHERE conversation = ? AND ts = ?`, conversation, ts)
 		return err
 	}
-	_, err = w.exec(`INSERT INTO message_edits (conversation, ts, text, blocks, edited_ts) SELECT conversation, ts, text, blocks, ? FROM messages
-		WHERE conversation = ? AND ts = ? AND deleted_at IS NULL`, at.UnixMicro(), conversation, ts)
+	_, err = w.exec(`INSERT INTO message_edits (conversation, ts, text, blocks, edited_ts, edited_by) SELECT conversation, ts, text, blocks, ?, nullif(?, 0) FROM messages
+		WHERE conversation = ? AND ts = ? AND deleted_at IS NULL`, at.UnixMicro(), by, conversation, ts)
 	return err
 }
 
@@ -190,5 +209,5 @@ func (w *Writer) Erase(conversation int64, at time.Time) error {
 			return err
 		}
 	}
-	return nil
+	return w.endWithin(conversation, at)
 }

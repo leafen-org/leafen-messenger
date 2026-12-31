@@ -9,6 +9,7 @@ import { act } from "../act";
 import { Quoted, TalkView, type Comment, type Talk } from "../Comments";
 import { commentWords } from "../commentWords";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { openInSplit, useSplitOffered } from "../splitView";
 import { threadTime, useMinute } from "../threadTime";
 import { Avatar } from "../ui";
@@ -69,10 +70,10 @@ export function TalksPane(props: {
       <div className="m-dialog-head">
         <h2>{t(talking === "all" ? "allThreads" : "thread")}{props.of}</h2>
         {talking === "all" ? (
-          <select value={settled ? "settled" : "open"} aria-label={t("filter")} onChange={(event) => setSettled(event.target.value === "settled")}>
+          <ListPick value={settled ? "settled" : "open"} aria-label={t("filter")} onChange={(event) => setSettled(event.target.value === "settled")}>
             <option value="open">{t("openThreads")}</option>
             <option value="settled">{t("resolvedThreads")}</option>
-          </select>
+          </ListPick>
         ) : talks.length > 1 && <button type="button" className="m-marker-link" onClick={() => props.onOpen("all")}>{t("allThreads")}</button>}
         {one && settle && (
           <button type="button" className="m-icon-button" aria-pressed={Boolean(one.first.resolved)} aria-label={t(one.first.resolved ? "reopenThread" : "resolveTalk")}

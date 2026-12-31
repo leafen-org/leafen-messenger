@@ -31,22 +31,36 @@ func (w *web) primaryOwner(ctx context.Context, call *slackapi.Call) (caller, er
 	return me, err
 }
 
+// deleter is that primary owner, where the workspace may be deleted: while its
+// organization's primary owner is in no other of several, it stays.
+func (w *web) deleter(ctx context.Context, call *slackapi.Call) (caller, error) {
+	me, err := w.primaryOwner(ctx, call)
+	if err != nil {
+		return me, err
+	}
+	only, err := me.data.OwnerOnlyIn(ctx, me.workspace)
+	if err == nil && only {
+		err = slackapi.Refuse("organization_owner_only_here")
+	}
+	return me, err
+}
+
 // workspaceDeletion says what goes with the workspace: how many apps, and
 // whether the caller may delete it.
 func (w *web) workspaceDeletion(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
-	me, err := w.primaryOwner(ctx, call)
+	me, err := w.deleter(ctx, call)
 	refusal := &slackapi.Error{}
 	if errors.As(err, &refusal) && refusal.Code == "not_primary_owner" {
-		return slackapi.Result{"can_delete": false}, nil
+		return slackapi.Answer(workspaceDeletionAnswer{}), nil
 	} else if err != nil {
 		return nil, err
 	}
 	apps, err := me.data.AppsMadeFor(ctx, me.workspace.ID)
-	return slackapi.Result{"can_delete": true, "apps": apps, "action": deleteAction(me.workspace.ID)}, err
+	return slackapi.Answer(workspaceDeletionAnswer{CanDelete: true, Apps: &apps, Action: deleteAction(me.workspace.ID)}), err
 }
 
 func (w *web) workspaceDelete(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
-	me, err := w.primaryOwner(ctx, call)
+	me, err := w.deleter(ctx, call)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +106,7 @@ func (w *web) workspaceDelete(ctx context.Context, call *slackapi.Call) (slackap
 	if !gone.Last {
 		w.live.Send(gone.Accounts, workspaceChanged(workspaceChangedEventWire{}))
 	}
-	return slackapi.Result{"last": gone.Last}, nil
+	return slackapi.Answer(workspaceDeletedAnswer{Last: gone.Last}), nil
 }
 
 // keepGone lets go of what an organization whose last workspace was deleted

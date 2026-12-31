@@ -173,8 +173,8 @@ export function waitsIn(channels: Channel[], here: (channel: Channel) => boolean
   };
 }
 
-/** A workspace the reader is in, as client.teams says it. */
-export type Place = { id: string; name: string; domain?: string; icon?: string };
+/** A workspace the reader is in, as client.teams says it: their own (home), and what they may there. */
+export type Place = { id: string; name: string; domain?: string; icon?: string; home?: boolean; admin?: boolean; owner?: boolean; analytics?: boolean; customizes?: boolean };
 
 /** The workspaces a channel is placed in: those it lists, else the one it is of. */
 export function placesOf(channel: Partial<Pick<RawChannel, "internal_team_ids" | "context_team_id">>): string[] {

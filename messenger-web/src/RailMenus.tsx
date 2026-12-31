@@ -7,19 +7,19 @@ import { acted } from "./act";
 import { MarkOf } from "./channelMark";
 import * as I from "./icons";
 import { emptyList } from "./list/templates";
-import { useChannelMaking, useFrontline, useGuest } from "./guest";
+import { useMakesChannels, useFrontline, useGuest } from "./guest";
 import { HuddleStartPicker, type HuddlePlaces } from "./huddle/HuddlesTop";
 import { KitPlaceContext } from "./kit/screen";
 import { broadcast, useLive } from "./liveBus";
 import { InParts, MenuLineBetween } from "./MenuParts";
 import { focusFirstItem } from "./menuKeys";
 import { MAKES } from "./menuOrder";
-import { useNameRules } from "./quick";
 import { readRecent, type Recent } from "./QuickSearch";
 import { WorkspaceIcon } from "./ui";
 import { WorkspaceAdd } from "./WorkspaceAdd";
 import { Beside, Under } from "./Under";
 import type { Word, Words } from "./words";
+import { madeHere, useRules } from "./workspaceRules";
 
 /** What "+" makes: a message or a call; a channel or someone's invitation; a
  * canvas, a list or a workflow. */
@@ -27,13 +27,13 @@ export function NewMenu({ t, sidebar, me }: { t: Words; sidebar: HuddlePlaces; m
   const [open, setOpen] = useState(false);
   const [huddling, setHuddling] = useState(false);
   // A list is made where the workspace lets its members make them.
-  const listsMade = useNameRules().listsMade;
+  const listsMade = useRules().listsMade;
   // A guest makes no workflow, invites nobody, and makes a private channel at
   // most; a frontline member makes no channel, huddle, canvas, list or
   // workflow (guest.ts).
   const guest = useGuest();
   const frontline = useFrontline();
-  const making = useChannelMaking();
+  const making = useMakesChannels()();
   const make = async (method: string, kind: "canvas" | "list", args: Record<string, string> = {}) => {
     const drop = holdTyping(t(kind === "list" ? "listName" : "canvas"));
     const answer = await acted(method, args);
@@ -55,7 +55,7 @@ export function NewMenu({ t, sidebar, me }: { t: Words; sidebar: HuddlePlaces; m
       <button type="button" role="menuitem" onClick={() => (setOpen(false), broadcast({ type: "open_invite" }))}><I.PersonPlus size={18} /> <span>{t("makeInvite")}</span></button>
     ),
     canvas: !frontline && row("makeCanvas", "makeCanvasHelp", <I.Canvas size={18} />, () => void make("canvases.create", "canvas")),
-    list: listsMade && !frontline && row("makeList", "makeListHelp", <I.ListTable size={18} />, () => void make("slackLists.create", "list", emptyList(t))),
+    list: listsMade && !frontline && row("makeList", "makeListHelp", <I.ListTable size={18} />, () => void make("slackLists.create", "list", { ...madeHere(), ...emptyList(t) })),
     workflow: !guest && !frontline && row("makeWorkflow", "makeWorkflowHelp", <I.Workflow size={18} />, () => broadcast({ type: "open_tools", open: "" })),
   };
   return (

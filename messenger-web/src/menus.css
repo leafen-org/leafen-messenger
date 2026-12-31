@@ -99,6 +99,18 @@
 .m-menu.m-under {
   inset-inline-end: auto;
 }
+/* Whatever width one says, in a narrower window it has all of it but 8 at either side: a menu, and every card or small window that
+   stands over the screen. */
+.m-menu,
+.m-profile-card,
+.m-day-card,
+.m-day-pick,
+.m-given-peek,
+.m-code-card.m-code-hover,
+.m-table-filters,
+.m-media-pinned {
+  max-width: calc(100vw - 16px);
+}
 /* 300 wide, short as its words may be, unless it says a width of its own, however it says it and wherever that is loaded. */
 :where(.m-menu.m-under) {
   box-sizing: border-box;
@@ -161,6 +173,10 @@
   color: var(--m-text);
   font: 400 18px/27px var(--m-font);
   box-sizing: border-box;
+  /* One line of words, whole in its list. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* The field's own words line up as any field's (fieldWords.css). */
 .m-select > button {
@@ -180,9 +196,6 @@
   padding-inline: 12px 32px;
   font-size: 15px;
   line-height: 22px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .m-select-small > .m-select-list {
   width: max-content;
@@ -313,7 +326,7 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  min-width: 328px;
+  min-width: min(328px, 100vw - 32px);
 }
 .m-switch-current > strong {
   color: var(--m-text);

@@ -17,9 +17,16 @@
     { "goName": "chatSentMessagesList", "tsName": "sentMessagesList", "name": "chat.sentMessages.list", "answer": "ChatSentMessagesListAnswer" },
     { "goName": "chatNotifyAnyway", "tsName": "notifyAnyway", "name": "chat.notifyAnyway" },
     { "goName": "chatDeleteAttachment", "tsName": "deleteAttachment", "name": "chat.deleteAttachment" },
+    { "goName": "chatStartStream", "tsName": "startStream", "name": "chat.startStream", "answer": "ChatStreamAnswer" },
+    { "goName": "chatAppendStream", "tsName": "appendStream", "name": "chat.appendStream", "answer": "ChatStreamAnswer" },
+    { "goName": "chatStopStream", "tsName": "stopStream", "name": "chat.stopStream", "answer": "ChatPostMessageAnswer" },
+    { "goName": "chatUnfurl", "tsName": "unfurl", "name": "chat.unfurl" },
     { "goName": "chatInfos", "tsName": "infos", "name": "chat.infos", "answer": "ChatInfosAnswer" },
     { "goName": "usersShareContact", "tsName": "shareContact", "name": "users.shareContact", "answer": "ChatPostMessageAnswer" },
     { "goName": "filesShare", "tsName": "shareFile", "name": "files.share", "answer": "ChatPostMessageAnswer" }
+  ],
+  "events": [
+    { "goName": "messageStream", "type": "message_stream", "record": "MessageStreamEvent" }
   ],
   "records": [
     {
@@ -212,6 +219,29 @@
         { "goName": "Thread", "jsonName": "thread", "goType": "map[string]any", "tsType": "MessageObject", "optional": true, "about": "The first message of the thread it was a reply in, as it stands now." },
         { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" },
         { "goName": "EventTS", "jsonName": "event_ts", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "chatStreamAnswer",
+      "tsName": "ChatStreamAnswer",
+      "about": "The message an app writes piece by piece: where, and its time.",
+      "fields": [
+        { "goName": "Channel", "jsonName": "channel", "goType": "string", "tsType": "string" },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "messageStreamEventWire",
+      "tsName": "MessageStreamEvent",
+      "about": "What an app added to a message it is writing: told between the times it is\nkept whole.",
+      "fields": [
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"message_stream\"" },
+        { "goName": "Channel", "jsonName": "channel", "goType": "string", "tsType": "string" },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" },
+        { "goName": "ThreadTS", "jsonName": "thread_ts", "goType": "string", "tsType": "string" },
+        { "goName": "Block", "jsonName": "block", "goType": "int", "tsType": "number", "about": "Which of the message's blocks it goes on," },
+        { "goName": "From", "jsonName": "from", "goType": "int", "tsType": "number", "about": "from which letter of its words." },
+        { "goName": "Text", "jsonName": "text", "goType": "string", "tsType": "string" }
       ]
     }
   ]

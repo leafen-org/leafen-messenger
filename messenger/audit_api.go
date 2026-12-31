@@ -175,6 +175,52 @@ func auditReach(ctx context.Context, me caller, may func(role string) bool) (str
 	return me.workspace.ID, nil
 }
 
+// auditedLike are the records of the caller's organization that fit (store
+// AuditedLike), for every way they are read. One that names someone by their ID
+// alone, as those of people new to the organization once did, says who they are.
+func auditedLike(ctx context.Context, me caller, ask store.AuditAsk) ([]store.Audited, int64, error) {
+	list, next, err := me.data.AuditedLike(ctx, me.workspace.Org, ask)
+	if err != nil {
+		return nil, 0, err
+	}
+	type named struct {
+		Type string `json:"type"`
+		User struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"user"`
+	}
+	nameless, ids := map[*string]string{}, []string{}
+	for at := range list {
+		for _, said := range []*string{&list[at].Actor, &list[at].Entity} {
+			var one named
+			if json.Unmarshal([]byte(*said), &one) == nil && one.Type == "user" && one.User.ID != "" && one.User.Name == "" {
+				nameless[said] = one.User.ID
+				ids = append(ids, one.User.ID)
+			}
+		}
+	}
+	if len(nameless) == 0 {
+		return list, next, nil
+	}
+	people, err := me.data.AuditedPeople(ctx, me.workspace.Org, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for said, id := range nameless {
+		who, known := people[id]
+		if !known || who.Name == "" {
+			continue
+		}
+		words, err := json.Marshal(auditedUser(who))
+		if err != nil {
+			return nil, 0, err
+		}
+		*said = string(words)
+	}
+	return list, next, nil
+}
+
 // auditedFor are the records a request asks for, as the Audit Logs API writes
 // them.
 func (w *web) auditedFor(request *http.Request, me caller) (map[string]any, error) {
@@ -215,7 +261,7 @@ func (w *web) auditedFor(request *http.Request, me caller) (map[string]any, erro
 	if ask.Place, err = auditReach(ctx, me, isOwner); err != nil {
 		return nil, err
 	}
-	list, next, err := me.data.AuditedLike(ctx, me.workspace.Org, ask)
+	list, next, err := auditedLike(ctx, me, ask)
 	if err != nil {
 		return nil, err
 	}

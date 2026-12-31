@@ -40,7 +40,7 @@
   flex: none;
   rotate: 90deg;
 }
-.m-table-hand > button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+.m-table-hand > button:is(:hover, :focus-visible, [data-ring], [aria-expanded="true"]) {
   border-color: var(--m-link);
   background: var(--m-link);
   color: var(--m-on-accent);

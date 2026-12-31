@@ -35,11 +35,7 @@ func (turn *turn) send(ctx context.Context, step workflowdoc.Step) (*wait, error
 			if button.Style != "" {
 				element["style"] = button.Style
 			}
-			// An address stands as long as any other button does.
-			if button.Stays() || button.URL != "" && step.Stays() {
-				element[staysKey] = true
-			}
-			if off, err := button.Off(); err == nil && !off.IsZero() && button.URL == "" {
+			if off, err := button.Off(turn.state.Vars); err == nil && !off.IsZero() && button.URL == "" {
 				element["until"] = off.Unix()
 			}
 			if button.URL != "" {
@@ -104,25 +100,45 @@ func (turn *turn) send(ctx context.Context, step workflowdoc.Step) (*wait, error
 			files = append(files, file)
 		}
 	}
-	sent := []any{}
+	sent, stands := []any{}, []stand{}
 	for _, place := range places {
 		ts, err := turn.post(ctx, place.channel, place.thread, text, string(raw), files...)
 		if err != nil {
 			return nil, err
 		}
-		sent = append(sent, turn.messageValue(place.channel, ts, place.thread, text))
+		sent, stands = append(sent, turn.messageValue(place.channel, ts, place.thread, text)), append(stands, stand{place.channel.PK, ts})
 	}
 	turn.give(step, "message", workflowdoc.Message, sent[0])
-	if len(step.Buttons()) > 0 {
-		return &wait{}, nil
+	return turn.waitsPress(step, stands), nil
+}
+
+// stand is where a message whose buttons a run waits at is.
+type stand struct {
+	Channel int64 `json:"channel"`
+	TS      int64 `json:"ts"`
+}
+
+// waitsPress is a step's wait for a press of its message's buttons, nil where it
+// has none: until the last of them is off, or none of its messages is left
+// (store's Delete).
+func (turn *turn) waitsPress(step workflowdoc.Step, stands []stand) *wait {
+	if len(step.Buttons()) == 0 {
+		return nil
 	}
-	return nil, nil
+	turn.state.Stands, turn.state.Gone, turn.state.Spent = stands, nil, false
+	return &wait{due: offAt(step, turn.state.Vars, nil)}
 }
 
 // post puts a message of the workflow's bot in a conversation, as any
 // message goes, where it may (workflowMayPost).
 func (turn *turn) post(ctx context.Context, channel store.Channel, thread int64, text, blocks string, files ...store.File) (int64, error) {
-	said := saying{author: turn.bot, bot: turn.workflow.ID, subtype: "bot_message", thread: thread, text: text, blocks: blocks, files: files}
+	if err := turn.reaches(ctx, channel.ID); err != nil {
+		return 0, err
+	}
+	marked, follows := turn.followsLinks(blocks)
+	// The server that keeps the channel may be from before it knew a link's mark
+	// in words that write its & apart: it follows none where one is marked.
+	said := saying{author: turn.bot, bot: turn.workflow.ID, subtype: "bot_message", thread: thread, text: text, blocks: marked, files: files, plain: !follows || marked != blocks}
 	if len(files) > 0 {
 		said.marks = store.MarkFile
 	}
@@ -141,8 +157,12 @@ func (turn *turn) post(ctx context.Context, channel store.Channel, thread int64,
 	for _, file := range files {
 		turn.web.tellFileShared(ctx, turn.me, channel, file.ID, turn.bot.ID)
 	}
-	if !turn.state.ByApp {
-		turn.web.unfurlLater(ctx, turn.me, channel, ts, posted.Text, posted.Blocks, false)
+	if follows {
+		words := posted.Text
+		if turn.workflow.Brought != "" {
+			words = "" // its links are marked in its blocks, and stand there all
+		}
+		turn.web.unfurlLater(ctx, turn.me, channel, ts, words, posted.Blocks, false)
 	}
 	return ts, nil
 }
@@ -158,7 +178,11 @@ func (turn *turn) direct(ctx context.Context, id string) (store.Channel, error) 
 	if err := turn.web.writesTo(ctx, turn.me, person); err != nil {
 		return store.Channel{}, err
 	}
-	return turn.web.directBetween(ctx, caller{data: turn.me.data, user: turn.bot, workspace: turn.me.workspace}, person.PK)
+	channel, err := turn.web.directBetween(ctx, caller{data: turn.me.data, user: turn.bot, workspace: turn.me.workspace}, person.PK)
+	if err != nil {
+		return channel, err
+	}
+	return channel, turn.reachesFor(ctx, channel.ID, id)
 }
 
 // whisper shows a message to some people alone, in a channel they are in: kept
@@ -170,6 +194,9 @@ func (turn *turn) whisper(ctx context.Context, step workflowdoc.Step) error {
 		return err
 	}
 	channel, err := turn.channelOf(ctx, turn.id(step, "channel"))
+	if err == nil {
+		err = turn.reaches(ctx, append(turn.people(step, "users"), channel.ID)...)
+	}
 	if err == nil && !turn.state.Definition.ToItsOwn(step) {
 		err = turn.web.mayPost(ctx, turn.me, channel, false, false)
 	}

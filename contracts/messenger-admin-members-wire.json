@@ -1,0 +1,218 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-members",
+  "methods": [
+    { "goName": "adminUsersList", "tsName": "list", "name": "admin.users.list", "answer": "AdminUsersAnswer" },
+    { "goName": "adminUsersChannels", "tsName": "channels", "name": "admin.users.channels", "answer": "AdminUserChannelsAnswer" },
+    { "goName": "adminUsersSetAdmin", "tsName": "setAdmin", "name": "admin.users.setAdmin" },
+    { "goName": "adminUsersSetOwner", "tsName": "setOwner", "name": "admin.users.setOwner" },
+    { "goName": "adminUsersSetRegular", "tsName": "setRegular", "name": "admin.users.setRegular" },
+    { "goName": "adminUsersSetGuest", "tsName": "setGuest", "name": "admin.users.setGuest" },
+    { "goName": "adminUsersSetExpiration", "tsName": "setExpiration", "name": "admin.users.setExpiration" },
+    { "goName": "adminUsersGetExpiration", "tsName": "getExpiration", "name": "admin.users.getExpiration", "answer": "AdminExpirationAnswer" },
+    { "goName": "adminUsersAssign", "tsName": "assign", "name": "admin.users.assign" },
+    { "goName": "adminUsersRemove", "tsName": "remove", "name": "admin.users.remove", "answer": "AdminUserOutAnswer" },
+    { "goName": "adminUsersDeactivate", "tsName": "deactivate", "name": "admin.users.deactivate", "answer": "AdminUserOutAnswer" },
+    { "goName": "adminUsersRestore", "tsName": "restore", "name": "admin.users.restore" },
+    { "goName": "adminUsersSetFrontline", "tsName": "setFrontline", "name": "admin.users.setFrontline" },
+    { "goName": "adminUsersAccessPause", "tsName": "pauseAccess", "name": "admin.users.access.pause", "answer": "AdminAccessAnswer" },
+    { "goName": "adminUsersAccessResume", "tsName": "resumeAccess", "name": "admin.users.access.resume", "answer": "AdminAccessAnswer" },
+    { "goName": "adminFrontlineGet", "tsName": "frontline", "name": "admin.frontline.get", "answer": "FrontlineAnswer" },
+    { "goName": "adminFrontlineSet", "tsName": "setFrontlineOn", "name": "admin.frontline.set", "answer": "FrontlineSetAnswer" },
+    { "goName": "adminOrganizationMembers", "tsName": "organizationMembers", "name": "admin.organization.members", "answer": "OrgMembersAnswer" },
+    { "goName": "adminOrganizationStanding", "tsName": "organizationStanding", "name": "admin.organization.standing", "answer": "OrgStandingAnswer" },
+    { "goName": "adminOrganizationTransferOwnership", "tsName": "transferOrganization", "name": "admin.organization.transferOwnership" }
+  ],
+  "records": [
+    {
+      "goName": "adminUserWire",
+      "tsName": "AdminUser",
+      "about": "Someone of the workspace as those who look after it read them. Its fields\nin the order their names sort, as the answer writes them; its times in Unix\nseconds, 0 for none.",
+      "fields": [
+        { "goName": "AccessPausedTS", "jsonName": "access_paused_ts", "goType": "int64", "tsType": "number", "about": "Since when a frontline member is kept out." },
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number", "about": "When they came." },
+        { "goName": "DeactivatedTS", "jsonName": "deactivated_ts", "goType": "int64", "tsType": "number" },
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "ExpirationTS", "jsonName": "expiration_ts", "goType": "int64", "tsType": "number", "about": "Until when a guest is let in." },
+        { "goName": "FullName", "jsonName": "full_name", "goType": "string", "tsType": "string" },
+        { "goName": "Has2FA", "jsonName": "has_2fa", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "InviteID", "jsonName": "invite_id", "goType": "string", "tsType": "string", "about": "The invitation one who hasn't come yet stands for." },
+        { "goName": "IsActive", "jsonName": "is_active", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsAdmin", "jsonName": "is_admin", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsBot", "jsonName": "is_bot", "goType": "bool", "tsType": "boolean", "about": "Always false." },
+        { "goName": "IsFrontline", "jsonName": "is_frontline", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsInvitedUser", "jsonName": "is_invited_user", "goType": "bool", "tsType": "boolean", "about": "Invited by address and not come yet." },
+        { "goName": "IsOwner", "jsonName": "is_owner", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsPrimaryOwner", "jsonName": "is_primary_owner", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsRestricted", "jsonName": "is_restricted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsUltraRestricted", "jsonName": "is_ultra_restricted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Role", "jsonName": "role", "goType": "string", "tsType": "\"primary_owner\" | \"owner\" | \"admin\" | \"member\" | \"multi_channel_guest\" | \"single_channel_guest\"" },
+        { "goName": "SignIn", "jsonName": "sign_in", "goType": "string", "tsType": "\"password\" | \"two_factor\" | \"sso\" | \"device\" | \"\"", "about": "How their account signs in, as the server says it; \"\" where it says nothing." },
+        { "goName": "Username", "jsonName": "username", "goType": "string", "tsType": "string", "about": "The name they go by." },
+        { "goName": "Workspaces", "jsonName": "workspaces", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminUsersAnswer",
+      "tsName": "AdminUsersAnswer",
+      "about": "The workspace's people, those deactivated and those invited too.",
+      "fields": [
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "Users", "jsonName": "users", "goType": "[]adminUserWire", "tsType": "AdminUser[]" }
+      ]
+    },
+    {
+      "goName": "adminUserChannelWire",
+      "tsName": "AdminUserChannel",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsArchived", "jsonName": "is_archived", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsElsewhere", "jsonName": "is_elsewhere", "goType": "bool", "tsType": "boolean", "about": "Another workspace of theirs has them in it too: they stay in it whatever they are here." },
+        { "goName": "IsPrivate", "jsonName": "is_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminUserChannelsAnswer",
+      "tsName": "AdminUserChannelsAnswer",
+      "about": "The channels someone is in, as the caller may place them.",
+      "fields": [
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]adminUserChannelWire", "tsType": "AdminUserChannel[]" },
+        { "goName": "Elsewhere", "jsonName": "elsewhere", "goType": "int", "tsType": "number", "about": "How many more of the workspace's they are in by another workspace alone, which this one didn't let them into and takes them out of none of." },
+        { "goName": "Hidden", "jsonName": "hidden", "goType": "int", "tsType": "number", "about": "How many more they are in, which the caller may not see." }
+      ]
+    },
+    {
+      "goName": "adminExpirationWire",
+      "tsName": "AdminExpiration",
+      "about": "Until when a guest is let in, in Unix seconds; 0 for good.",
+      "fields": [
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "ExpirationTS", "jsonName": "expiration_ts", "goType": "int64", "tsType": "number" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsRestricted", "jsonName": "is_restricted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsUltraRestricted", "jsonName": "is_ultra_restricted", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "adminExpirationAnswer",
+      "tsName": "AdminExpirationAnswer",
+      "fields": [
+        { "goName": "User", "jsonName": "user", "goType": "adminExpirationWire", "tsType": "AdminExpiration" }
+      ]
+    },
+    {
+      "goName": "stillUsedWire",
+      "tsName": "StillUsed",
+      "about": "One of the server's other services someone taken out still opens.",
+      "fields": [
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string", "about": "What the caller calls it." },
+        { "goName": "Service", "jsonName": "service", "goType": "string", "tsType": "string", "about": "Its name on the server." }
+      ]
+    },
+    {
+      "goName": "messagesMetadataWire",
+      "tsName": "MessagesMetadata",
+      "about": "What an answer says in words, for a person's agent.",
+      "fields": [
+        { "goName": "Messages", "jsonName": "messages", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminUserOutAnswer",
+      "tsName": "AdminUserOutAnswer",
+      "about": "Someone taken out of the workspace; with what they still open of the\nserver's, where they do.",
+      "fields": [
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*messagesMetadataWire", "tsType": "MessagesMetadata", "optional": true },
+        { "goName": "ServerAccount", "jsonName": "server_account", "goType": "string", "tsType": "string", "optional": true, "about": "Where their account is closed to all of them, for a caller who may." },
+        { "goName": "ServerAdministrator", "jsonName": "server_administrator", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "Whether they administer the server; there with still_uses." },
+        { "goName": "StillUses", "jsonName": "still_uses", "goType": "[]stillUsedWire", "tsType": "StillUsed[]", "optional": true }
+      ]
+    },
+    {
+      "goName": "adminUserRefusedWire",
+      "tsName": "AdminUserRefused",
+      "about": "Someone a call named and did nothing to, and why.",
+      "fields": [
+        { "goName": "Reason", "jsonName": "reason", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminAccessAnswer",
+      "tsName": "AdminAccessAnswer",
+      "about": "Access paused or given back: whom it was not done to; so a refusal says too.",
+      "fields": [
+        { "goName": "InvalidUsers", "jsonName": "invalid_users", "goType": "[]adminUserRefusedWire", "tsType": "AdminUserRefused[]" }
+      ]
+    },
+    {
+      "goName": "frontlineAnswer",
+      "tsName": "FrontlineAnswer",
+      "about": "Whether the organization manages frontline access.",
+      "fields": [
+        { "goName": "CanSet", "jsonName": "can_set", "goType": "bool", "tsType": "boolean", "about": "Whether the caller may turn it on or off, and pause access." },
+        { "goName": "Enabled", "jsonName": "enabled", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "frontlineSetAnswer",
+      "tsName": "FrontlineSetAnswer",
+      "fields": [
+        { "goName": "Enabled", "jsonName": "enabled", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "orgPlaceWire",
+      "tsName": "OrgPlace",
+      "about": "What someone is in one workspace of their organization.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Role", "jsonName": "role", "goType": "string", "tsType": "\"primary_owner\" | \"owner\" | \"admin\" | \"member\" | \"multi_channel_guest\" | \"single_channel_guest\"" }
+      ]
+    },
+    {
+      "goName": "orgMemberWire",
+      "tsName": "OrgMember",
+      "about": "Someone of the organization as those who look after all of it read them.\nIts fields in the order their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "CanOwn", "jsonName": "can_own", "goType": "bool", "tsType": "boolean", "about": "Whether the caller may hand the organization on to them." },
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsFrontline", "jsonName": "is_frontline", "goType": "bool", "tsType": "boolean" },
+        { "goName": "May", "jsonName": "may", "goType": "[]string", "tsType": "(\"owner\" | \"admin\" | \"member\")[]", "about": "What the caller may make them." },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "RealName", "jsonName": "real_name", "goType": "string", "tsType": "string" },
+        { "goName": "Role", "jsonName": "role", "goType": "string", "tsType": "\"primary_owner\" | \"owner\" | \"admin\" | \"member\"" },
+        { "goName": "Teams", "jsonName": "teams", "goType": "[]orgPlaceWire", "tsType": "OrgPlace[]" }
+      ]
+    },
+    {
+      "goName": "orgMembersAnswer",
+      "tsName": "OrgMembersAnswer",
+      "about": "The organization's people, those who look after it first, a page at a time.",
+      "fields": [
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "Members", "jsonName": "members", "goType": "[]orgMemberWire", "tsType": "OrgMember[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "orgStandingAnswer",
+      "tsName": "OrgStandingAnswer",
+      "about": "What the caller is in their organization itself, not in one workspace of it\nalone.",
+      "fields": [
+        { "goName": "Action", "jsonName": "action", "goType": "string", "tsType": "string", "optional": true, "about": "What a proof for handing it on names, where they may." },
+        { "goName": "CanTransfer", "jsonName": "can_transfer", "goType": "bool", "tsType": "boolean" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string", "about": "The organization's ID: what is done to all of it is asked with this as team_id." },
+        { "goName": "IsAdmin", "jsonName": "is_admin", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsOwner", "jsonName": "is_owner", "goType": "bool", "tsType": "boolean", "about": "An owner of all of it: of an organization that never had another workspace, that one's." },
+        { "goName": "Role", "jsonName": "role", "goType": "string", "tsType": "\"primary_owner\" | \"owner\" | \"admin\" | \"member\" | \"\"" },
+        { "goName": "Several", "jsonName": "several", "goType": "bool", "tsType": "boolean", "about": "Whether it has several workspaces, whoever is in them." }
+      ]
+    }
+  ]
+}

@@ -6,12 +6,13 @@
 // (open_unreads).
 import { sayAloud } from "./act";
 import type { useAllRead } from "./AllRead";
-import { focusBox, focusMessage } from "./focusPlaces";
+import { focusBox } from "./focusPlaces";
 import type { Conversation } from "./Frame";
 import { broadcast, useLive } from "./liveBus";
 import type { PageState } from "./Pages";
 import type { RawChannel, Thread } from "./raw";
 import { saySummary, sayRecent } from "./screenReaderKeys";
+import { newestThere } from "./outgoing";
 import { standing } from "./seen";
 import { neighbour, type sidebarOf } from "./sidebar";
 import { stepBeside } from "./sidebarStep";
@@ -26,8 +27,8 @@ export function useAppShortcuts(o: {
   page?: PageState["kind"];
   setPage: (page: PageState) => void;
   setThread: (thread: Thread | null) => void;
-  thread: { current: Thread | null };
-  setShortcutsOpen: (open: boolean | ((open: boolean) => boolean)) => void;
+  // Opens the keyboard shortcuts, before what is there, or closes them where they are before it.
+  shortcuts: () => void;
   // The right pane, whatever stands in it, and what is beside a list over the whole width.
   closePanes: () => void;
   // The pane that was there last, opened again where none is (usePaneAgain.ts): whether there was one.
@@ -59,20 +60,15 @@ export function useAppShortcuts(o: {
   const { sidebar, current, placeOf, history, reading } = o;
   // They stand in Home, wherever they are asked for.
   const unreads = () => (o.home(), o.setPage({ kind: "unreads" }));
-  const closePane = () => {
-    // From the thread beside its conversation the keys go back to its message there.
-    const thread = o.beside() ? undefined : o.thread.current?.parent.ts, now = document.activeElement;
-    if (thread && (!now || now === document.body || now.closest(".m-thread"))) focusMessage(thread, ".m-view");
-    o.setThread(null);
-    o.closePanes();
-  };
+  // The keys go back to what it was opened from (paneKeys.ts).
+  const closePane = () => (o.setThread(null), o.closePanes());
   useLive((event) => void (event.type === "open_unreads" && unreads()));
   useShortcuts({
     compose: o.compose,
     browse: () => o.setPage({ kind: "directory", tab: "channels" }),
     directory: () => o.setPage({ kind: "directory", tab: "people" }),
     closePane: () => void (o.paneAgain() || closePane()),
-    shortcuts: () => o.setShortcutsOpen((open) => !open),
+    shortcuts: o.shortcuts,
     stepUnread: (by) => {
       if (stepBeside(by, true)) return focusBox();
       const place = neighbour(sidebar, current, by, placeOf, true);
@@ -121,7 +117,7 @@ export function useAppShortcuts(o: {
       // What stands behind something else is read by no key.
       if (!open || !standing(open.id)) return;
       // Its newest, not the newest shown: the list may be at an older message.
-      const newest = o.channels.find((one) => one.id === open.id)?.latest_ts ?? (history.behind ? undefined : history.messages.at(-1)?.ts);
+      const newest = o.channels.find((one) => one.id === open.id)?.latest_ts ?? (history.behind ? undefined : newestThere(history.messages)?.ts);
       if (newest) reading.toEnd(open.id, newest);
       if (open.kind === "channel") sayAloud(o.t("readAloud", { channel: open.name }));
       o.readStart.clearLine();

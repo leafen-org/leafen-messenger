@@ -13,10 +13,12 @@ import (
 	"leafen.org/leafen/internal/account"
 	"leafen.org/leafen/internal/datafiles"
 	"leafen.org/leafen/internal/delivery"
+	"leafen.org/leafen/internal/keptroom"
 	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/internal/servicelinks"
 	"leafen.org/leafen/internal/storedfiles"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
+	"leafen.org/leafen/leafen-messenger/messenger/huddle/media"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -49,6 +51,9 @@ type Service struct {
 	// address tells who a request comes from, nil until the server hands it
 	// (UseClientAddress).
 	address func(*http.Request) string
+	// calls is what the server's start settings say of how calls come to it
+	// (UseCallSettings).
+	calls media.Outside
 	// earlier tells which earlier address of the server's a request came to,
 	// nil until the server hands it (UseEarlierAddress).
 	earlier func(*http.Request) string
@@ -140,6 +145,7 @@ func (service *Service) open(ctx context.Context, path string) error {
 	service.mu.RUnlock()
 	if canvases != nil {
 		canvases.closeAll()
+		canvases.sayLost()
 	}
 	service.mu.Lock()
 	if service.data != nil {
@@ -180,7 +186,11 @@ func (service *Service) close(ctx context.Context) error {
 	}
 	ended := service.openings.End(ctx)
 	if canvases != nil {
+		// What a full disk kept from being saved is in their rooms alone.
+		written := keptroom.LastWords()
 		canvases.closeAll()
+		written()
+		canvases.sayLost()
 	}
 	return errors.Join(ended, data.Close())
 }

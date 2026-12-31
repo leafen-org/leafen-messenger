@@ -22,8 +22,8 @@ import (
 // audit log keeps.
 
 func (w *web) registerAppAccess(api *slackapi.API) {
-	api.Handle("admin.apps.collaborators.remove", changing(w.appCollaboratorTaken))
-	api.Handle("admin.apps.takeOver", changing(w.appTakenOver))
+	api.Handle(adminAppsCollaboratorsRemoveMethod, changing(w.appCollaboratorTaken))
+	api.Handle(adminAppsTakeOverMethod, changing(w.appTakenOver))
 }
 
 // appCollaboratorTaken takes someone away from those who look after an app, the

@@ -13,7 +13,7 @@ import type { Words } from "./words";
 
 // link is "" for an address no link may open (linkTarget): another
 // organization's server answers for a channel it keeps.
-export type KeptLink = Pick<Bookmark, "id" | "title" | "emoji" | "parent_id"> & { link: string; file?: Filed };
+export type KeptLink = Pick<Bookmark, "id" | "title" | "emoji" | "icon_url" | "parent_id"> & { link: string; file?: Filed };
 export type Folder = Pick<BookmarkFolder, "id" | "title"> & { bookmarks: KeptLink[] };
 
 /** A folder's name; the one the first link made has none of its own. */

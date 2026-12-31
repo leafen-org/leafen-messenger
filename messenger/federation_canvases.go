@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -114,8 +115,21 @@ func (w *web) elsewhere(ctx context.Context, call *slackapi.Call, method string)
 	if err != nil || !known.Connected() {
 		return nil, true, slackapi.Refuse("channel_not_found")
 	}
-	if err := w.refuseAcross(ctx, me, me.workspace.ID, cmpOr(connectKind(method), "connect")); err != nil {
+	about, _ := aboutWhich(ctx, me.data, method, call)
+	places, err := namedHolds(ctx, me, cmpOr(arg(call, "channel_id"), arg(call, "channel")), about)
+	if err != nil {
 		return nil, true, err
+	}
+	if err := w.refuseAcrossAny(ctx, me, places, cmpOr(connectKind(method), "connect")); err != nil {
+		return nil, true, err
+	}
+	// What their workspaces keep from them of canvases and lists, wherever one is kept.
+	if kept := methodKept(method, call.Changes); kept != nil {
+		if so, err := anySetting(ctx, me.data, places, kept); err != nil {
+			return nil, true, err
+		} else if so {
+			return nil, true, slackapi.Refuse("restricted_action")
+		}
 	}
 	// Before anything goes there, a comment's files too.
 	out, err := w.leaving(ctx, me, known, method, call)
@@ -127,9 +141,12 @@ func (w *web) elsewhere(ctx context.Context, call *slackapi.Call, method string)
 			w.sentWords.note(wordOf(channel.PK, me.user.PK, "said", line), w.now())
 		}
 	}
-	if method == filesCommentsAddMethod {
+	switch method {
+	case filesCommentsAddMethod:
 		out.call, err = w.filesOnTheWay(ctx, me, known, call, map[string]any{"file": arg(call, "file")})
-	} else {
+	case filesCommentsEditMethod:
+		out.call, err = w.editedOnTheWay(ctx, me, known, call)
+	default:
 		out.call, err = w.bringNamed(ctx, me, known, method, call)
 	}
 	if err != nil {
@@ -145,13 +162,20 @@ func (w *web) elsewhere(ctx context.Context, call *slackapi.Call, method string)
 			return nil, true, err
 		}
 	case canvasesInfoMethod, slackListsInfoMethod:
+		if err := keptHere(ctx, me, about, answer); err != nil {
+			return nil, true, err
+		}
 		if parted, err := partedOver(ctx, me, known, answer); err != nil {
 			return nil, true, err
 		} else if parted {
 			onlyRead(answer)
 		}
 	case canvasesConnectMethod:
-		if answer, err = w.canvases.passThrough(me, known, answer, out.reads); err != nil {
+		reads, err := w.readsThere(ctx, me)
+		if err != nil {
+			return nil, true, err
+		}
+		if answer, err = w.canvases.passThrough(me, known, answer, out.reads || reads); err != nil {
 			return nil, true, err
 		}
 	}
@@ -170,6 +194,57 @@ func (w *web) elsewhere(ctx context.Context, call *slackapi.Call, method string)
 		}
 	}
 	return slackapi.Result(answer), true, nil
+}
+
+// methodKept is the setting that keeps a method of a canvas or a list from a
+// workspace's people, nil for one none does: a canvas's versions, and changing a
+// list.
+func methodKept(method string, changes bool) func(settings) bool {
+	switch {
+	case strings.HasPrefix(method, "canvases.versions."):
+		return noVersions
+	case strings.HasPrefix(method, "slackLists.") && changes:
+		return listsRead
+	}
+	return nil
+}
+
+// keptHere has what another server says someone here may do with a canvas or a
+// list of its go by what their own workspaces keep from them too.
+func keptHere(ctx context.Context, me caller, id string, answer map[string]any) error {
+	holds, list := answer, answer["list"] != nil
+	if canvas, ok := answer["canvas"].(map[string]any); ok {
+		holds = canvas
+	}
+	places, err := fileHolds(ctx, me, id)
+	if err != nil {
+		return err
+	}
+	kind := map[bool]string{true: store.ListFiletype, false: store.CanvasFiletype}[list]
+	if kept, err := anySetting(ctx, me.data, places, ownersShare(kind)); err != nil {
+		return err
+	} else if kept {
+		holds["kept_to_owner"] = true
+	}
+	if list {
+		return nil
+	}
+	for may, kept := range map[string]func(settings) bool{"can_print": func(set settings) bool { return !set.CanvasPrinting }, "can_see_versions": noVersions} {
+		// A server from before says nothing of it, and lets them.
+		if there, said := holds[may].(bool); said && !there {
+			continue
+		}
+		not, err := anySetting(ctx, me.data, places, kept)
+		if err != nil {
+			return err
+		}
+		holds[may] = !not
+	}
+	kept, err := kindKeptIn(ctx, me, places, "canvas_templates")
+	if there, said := holds["can_template"].(bool); !said || there {
+		holds["can_template"] = !kept
+	}
+	return err
 }
 
 // askKeeper runs a method on the server that keeps what it is about, as the
@@ -259,35 +334,39 @@ func (w *web) noteCanvases(ctx context.Context, data *store.Store, server string
 
 // metWithin are the workspaces of the channel a file is met in by someone of
 // another server: of those shared with their server they are in, one that lets
-// that kind cross, where any does.
-func (w *web) metWithin(ctx context.Context, data *store.Store, server string, user store.User, file store.File, kind string) []string {
-	places, err := data.FilePlaces(ctx, file.PK, file.ID)
+// that kind cross, where any does; nil for one they meet in no such channel.
+func (w *web) metWithin(ctx context.Context, data *store.Store, server string, user store.User, file store.File, kind string) ([]string, error) {
+	stands, err := data.FileStands(ctx, file.PK, file.ID)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var met []string
-	looked := map[int64]bool{}
-	for _, place := range places {
-		if looked[place.Conversation] {
+	for _, conversation := range stands {
+		channel, err := data.ChannelByPK(ctx, user.PK, conversation)
+		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
-		looked[place.Conversation] = true
-		channel, err := data.ChannelByPK(ctx, user.PK, place.Conversation)
-		if err != nil || !channel.IsMember || !w.sharedWithServer(ctx, data, channel, server) {
+		if err != nil {
+			return nil, err
+		}
+		if !channel.IsMember || !w.sharedWithServer(ctx, data, channel, server) {
 			continue
 		}
 		within, err := inWorkspaces(ctx, data, channel)
-		if err != nil || len(within) == 0 {
+		if err != nil {
+			return nil, err
+		}
+		if len(within) == 0 {
 			continue
 		}
 		if w.connectLets(ctx, caller{data: data, user: user, remote: server, within: within}, "", kind) {
-			return within
+			return within, nil
 		}
 		if met == nil {
 			met = within
 		}
 	}
-	return met
+	return met, nil
 }
 
 // takeCall runs one of remoteMethods for a person of the server asking, on
@@ -333,7 +412,10 @@ func (w *web) takeCall(ctx context.Context, data *store.Store, _ string, key ed2
 	} else if remoteMethods[asked.Method] != aboutConversation {
 		for _, id := range namedBy(&slackapi.Call{Args: asked.Args}).files {
 			if file, err := data.FileByID(ctx, id); err == nil {
-				org, within = file.Org, w.metWithin(ctx, data, server, user, file, connectKind(asked.Method))
+				org = file.Org
+				if within, err = w.metWithin(ctx, data, server, user, file, connectKind(asked.Method)); err != nil {
+					return nil, err
+				}
 				break
 			}
 		}

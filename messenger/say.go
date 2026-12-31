@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"unicode/utf8"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
@@ -41,6 +42,9 @@ type saying struct {
 	brought bool
 	// written runs once it is kept, before its people hear of it.
 	written func()
+	// begins makes the conversation it is the first said in, in the write that keeps
+	// it: what may not be said there leaves none behind. That goes by no rules yet.
+	begins func(*store.Writer) (store.Channel, error)
 	// plain says its links unfold into no cards: an installed app's, or one
 	// sent with unfurl_links false — told to the host of a channel another
 	// server keeps, which unfolds them.
@@ -75,11 +79,11 @@ func (w *web) mayCall(ctx context.Context, me caller, channel store.Channel, tex
 	if err := w.channelCalls(ctx, me, channel, text); err != nil {
 		return err
 	}
-	if err := w.mayCallHere(ctx, me, text); err != nil {
+	if err := w.mayCallHere(ctx, me, channel, text); err != nil {
 		return err
 	}
 	if me.app == "" && !me.unjudged() && callsEveryone.MatchString(text) {
-		if err := w.mayCallEveryone(ctx, me, text); err != nil {
+		if err := w.mayCallEveryone(ctx, me, channel, text); err != nil {
 			return err
 		}
 	}
@@ -95,15 +99,15 @@ var callsAll = regexp.MustCompile(`<!everyone(?:\|[^>]*)?>`)
 // mayCallEveryone refuses @channel, @here and @everyone from whoever the
 // workspace doesn't have call them, and @everyone from a guest, by the
 // permissions by role.
-func (w *web) mayCallEveryone(ctx context.Context, me caller, text string) error {
-	person, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
+func (w *web) mayCallEveryone(ctx context.Context, me caller, channel store.Channel, text string) error {
+	me, role, err := asIn(ctx, me, channel)
 	if err != nil {
 		return err
 	}
-	if isGuest(person.Role) && callsAll.MatchString(text) {
+	if isGuest(role) && callsAll.MatchString(text) {
 		return slackapi.Refuse("restricted_action")
 	}
-	return w.allowed(ctx, me, isAdmin(person.Role), func(set rules) string { return set.Everyone })
+	return w.allowed(ctx, me, isAdmin(role), func(set rules) string { return set.Everyone })
 }
 
 // tooLong says a message's text is longer than one may hold.
@@ -164,15 +168,26 @@ func (w *web) say(ctx context.Context, me caller, channel store.Channel, said sa
 		}
 	}
 	var ts int64
-	if host, elsewhere := w.hostElsewhere(ctx, me.data, channel); elsewhere {
+	host, elsewhere := store.RemoteServer{}, false
+	if said.begins == nil {
+		host, elsewhere = w.hostElsewhere(ctx, me.data, channel)
+	}
+	if elsewhere {
 		if ts, err = w.sayElsewhere(ctx, me, host, channel, said, seen, also); err != nil {
 			return store.Stored{}, messageWire{}, err
 		}
 	} else {
 		seen.over(&said)
-		message := said.message(me, channel)
-		message.At = w.now()
+		searchengine.LoadKoreanFor(said.text)
 		err := me.data.Write(ctx, func(writer *store.Writer) error {
+			if said.begins != nil {
+				if channel, err = said.begins(writer); err != nil {
+					return err
+				}
+				seen.in(channel.PK)
+			}
+			message := said.message(me, channel)
+			message.At = w.now()
 			if ts, err = writer.Post(message); err != nil {
 				return err
 			}

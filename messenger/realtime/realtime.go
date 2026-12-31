@@ -82,8 +82,9 @@ type Hub struct {
 	Shown func(accountIDs []string, event Event) map[string]Event
 	// Given is an event, as written, as one connection's person is sent it: the
 	// last thing done to it, by the connection's own writing, so what is each
-	// reader's own is made for each. nil sends every one the same.
-	Given func(person account.Identity, said []byte) []byte
+	// reader's own is made for each. The context is of the request that opened
+	// the connection, for where it is from. nil sends every one the same.
+	Given func(ctx context.Context, person account.Identity, said []byte) []byte
 	// Presence is who is active, and whom they may follow.
 	Presence *Presence
 	upgrader websocket.Upgrader
@@ -106,6 +107,8 @@ type ticket struct {
 }
 
 type connection struct {
+	// opened is the context of the request that opened it, never ended.
+	opened context.Context
 	person account.Identity
 	queue  chan []byte
 	closed chan struct{}
@@ -258,7 +261,27 @@ func (hub *Hub) Drop(accountID string) {
 	}
 	hub.mu.Unlock()
 	for _, conn := range gone {
+		hub.leave(conn)
 		conn.endInactive()
+	}
+}
+
+// leave takes a connection that ends out of those its person is reached by,
+// once: before its end is said, so whoever hears of the end finds it gone,
+// nothing sent from then on is queued for it and its person isn't here by it.
+func (hub *Hub) leave(conn *connection) {
+	id := conn.person.UserID
+	hub.mu.Lock()
+	_, open := hub.connections[id][conn]
+	if open {
+		delete(hub.connections[id], conn)
+		if len(hub.connections[id]) == 0 {
+			delete(hub.connections, id)
+		}
+	}
+	hub.mu.Unlock()
+	if open {
+		hub.leaveOne(id)
 	}
 }
 
@@ -344,7 +367,7 @@ func (hub *Hub) ServeHTTP(response http.ResponseWriter, request *http.Request) {
 	if err != nil {
 		return
 	}
-	conn := &connection{person: person, queue: make(chan []byte, queueLength), closed: make(chan struct{}), alwaysActive: used.alwaysActive}
+	conn := &connection{opened: context.WithoutCancel(request.Context()), person: person, queue: make(chan []byte, queueLength), closed: make(chan struct{}), alwaysActive: used.alwaysActive}
 	hub.mu.Lock()
 	if hub.connections[person.UserID] == nil {
 		hub.connections[person.UserID] = map[*connection]struct{}{}
@@ -355,13 +378,7 @@ func (hub *Hub) ServeHTTP(response http.ResponseWriter, request *http.Request) {
 	conn.queue <- hello
 	hub.mu.Unlock()
 	defer func() {
-		hub.mu.Lock()
-		delete(hub.connections[person.UserID], conn)
-		if len(hub.connections[person.UserID]) == 0 {
-			delete(hub.connections, person.UserID)
-		}
-		hub.mu.Unlock()
-		hub.leaveOne(person.UserID)
+		hub.leave(conn)
 		conn.close()
 		_ = socket.Close()
 	}()
@@ -400,7 +417,10 @@ func (hub *Hub) read(socket *websocket.Conn, conn *connection) {
 			conn.put(pong)
 			continue
 		case "tickle":
-			hub.tickle(conn.person.UserID)
+			// A key that only reads says nothing of its person to others.
+			if conn.person.Grade != account.GradeRead {
+				hub.tickle(conn.person.UserID)
+			}
 			continue
 		case "presence_sub", "presence_query":
 			hub.follow(conn, namedIDs(event), event["type"] == "presence_sub")
@@ -427,8 +447,15 @@ func namedIDs(event Event) []string {
 	return ids
 }
 
-// write sends a connection's queued events and keeps it alive.
+// write sends a connection's queued events and keeps it alive. As it stops,
+// whatever for, so does the connection: one nothing is written to any more
+// would be there for its person while they still sent to it.
 func (hub *Hub) write(socket *websocket.Conn, conn *connection) {
+	defer func() {
+		hub.leave(conn)
+		conn.close()
+		_ = socket.Close()
+	}()
 	ticker := time.NewTicker(pingEvery)
 	defer ticker.Stop()
 	check := time.NewTicker(hub.checkEvery)
@@ -443,29 +470,30 @@ func (hub *Hub) write(socket *websocket.Conn, conn *connection) {
 	for {
 		select {
 		case <-conn.closed:
+			hub.leave(conn)
 			code, reason := websocket.CloseGoingAway, ""
 			if conn.isInactive() {
 				code, reason = ClosedInactive, "account_inactive"
 			}
 			_ = socket.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, reason), time.Now().Add(writeWait))
-			_ = socket.Close()
 			return
 		case <-check.C:
 			stay()
 		case <-asked:
 			stay()
 		case data := <-conn.queue:
+			if conn.ended() {
+				continue // Its end is said next, and nothing before it.
+			}
 			if hub.Given != nil {
-				data = hub.Given(conn.person, data)
+				data = hub.Given(conn.opened, conn.person, data)
 			}
 			_ = socket.SetWriteDeadline(time.Now().Add(writeWait))
 			if socket.WriteMessage(websocket.TextMessage, data) != nil {
-				conn.close()
 				return
 			}
 		case <-ticker.C:
 			if socket.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
-				conn.close()
 				return
 			}
 		}
@@ -495,6 +523,16 @@ func (conn *connection) endInactive() {
 		conn.inactive = true
 		close(conn.closed)
 	})
+}
+
+// ended says whether the connection is over, its end said or about to be.
+func (conn *connection) ended() bool {
+	select {
+	case <-conn.closed:
+		return true
+	default:
+		return false
+	}
 }
 
 // isInactive is read after closed, which the write that set it comes before.

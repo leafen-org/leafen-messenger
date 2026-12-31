@@ -6,6 +6,7 @@
 // one shows its beginning, and the rest at a press.
 import { useContext, useState } from "react";
 
+import { BotWord } from "./BotWord";
 import { messageLink } from "./address";
 import { AT, ChannelWords, useChannelLocked } from "./channelMark";
 import { useChannelName, useOpensHere } from "./channelNames";
@@ -80,7 +81,7 @@ export function SharedCard(props: { t: Words; language: string; shared: SharedOr
         <WriterFace under={under} name={name} size={36} id={covered ? undefined : shared.author} />
         <div>
           <span className="m-shared-name">{name}</span>
-          {app && <span className="m-bot-word">{t(writer?.is_workflow_bot ? "wfWorkflowWord" : "appWord")}</span>}
+          {app && <BotWord t={t} user={shared.author} />}
           <SentTime t={t} language={props.language} at={when(shared.ts)} to={to} className="m-shared-when">{cardWhen(t, props.language, shared.ts)}</SentTime>
           <div className="m-shared-where">{to ? <a className="m-sent-link" href={messageLink(to.channel, to.ts)}>{where}</a> : where}</div>
         </div>

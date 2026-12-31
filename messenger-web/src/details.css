@@ -256,11 +256,53 @@ button.m-card-press {
 .m-details-body > .m-member-row:hover {
   background: var(--m-hover);
 }
+/* A person's line pressed anywhere on it: their name's button lies over the whole of it, under what is at its end. */
+.m-member-press {
+  position: relative;
+  cursor: pointer;
+}
+.m-member-open {
+  color: inherit;
+  font-weight: inherit;
+  text-align: start;
+}
+.m-member-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.m-member-press .m-member-menu {
+  position: relative;
+  z-index: 1;
+}
+.m-details .m-member-open:focus-visible {
+  box-shadow: none;
+}
+.m-details .m-member-open:focus-visible::after {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 .m-member-name {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+/* An app's name over what it is here as, a webhook. */
+.m-app-row-names {
+  display: grid;
+  min-width: 0;
+}
+.m-app-row-names > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What it is here as is read whole, on a phone in two lines. */
+.m-app-row-names > small {
+  color: var(--m-text-dim);
+  white-space: normal;
+  font-size: 13px;
 }
 .m-member-name > * {
   overflow: hidden;

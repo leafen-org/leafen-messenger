@@ -159,7 +159,7 @@ func (f *federation) meet(server string) {
 		return
 	}
 	f.web.loops.run("people introduced late", func() {
-		for rest := (resting{next: leastRest}); ; {
+		for rest := (resting{next: leastRest}); f.web.unheld(); {
 			data := f.web.service.Data()
 			if data != nil {
 				guard.Failed("people introduced by "+server, f.web.meetWaiting(f.web.loops.ctx(), data, server))

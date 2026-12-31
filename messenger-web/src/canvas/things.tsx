@@ -30,7 +30,7 @@ export function ClipBlock({ file }: { file: CardFile }) {
   if (isVideo(file)) return <VideoClip t={t} file={file} />;
   return (
     <SoundControls t={t} file={file} name={file.clip ? t("audioClipWord") : file.title || file.name}>
-      <a className="m-icon-button" href={file.download} download={file.name} aria-label={t("download")} title={t("download")}><I.Download size={16} /></a>
+      {file.download && <a className="m-icon-button" href={file.download} download={file.name} aria-label={t("download")} title={t("download")}><I.Download size={16} /></a>}
     </SoundControls>
   );
 }

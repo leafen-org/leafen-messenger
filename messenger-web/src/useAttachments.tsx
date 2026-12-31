@@ -4,14 +4,18 @@
 // where the network is lost, and shown in the box as a card (AttachedCards.tsx);
 // a message sent meanwhile goes once they are all up, out of the box with them
 // from the press on.
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { loadSession } from "@leafen/shared-web/authSessionStore";
 import { shownFileName } from "@leafen/shared-web/fileNames";
+import { REFUSAL_HEADERS, refusalWait, waitUnlessAborted } from "@leafen/shared-web/serverBusy";
+import { signInsServerHere } from "@leafen/shared-web/serverHere";
 
 import { act } from "./act";
 import { callMethod } from "./api";
 import { AttachedCards } from "./AttachedCards";
 import { VideoClip } from "./ClipPlayer";
 import { Over } from "./Confirm";
+import { heardThere, putInAgain, together, tookOut } from "./draftFiles";
 import { FileDetails } from "./FileDetails";
 import { ForwardsInBox } from "./ForwardsInBox";
 import { isSound, isVideo } from "./fileOpening";
@@ -19,12 +23,13 @@ import * as I from "./icons";
 import { useLive } from "./liveBus";
 import { prefNow, readMyPrefs } from "./myPrefs";
 import type { ShownFile } from "./MessageFiles";
-import { nameRulesNow } from "./quick";
-import type { Words } from "./words";
+import { ByPlace, onePlace } from "./renumbered";
+import type { Word, Words } from "./words";
+import { rulesOf, type Where } from "./workspaceRules";
 import { onLeaving } from "./leaving";
 import { messageKept, uploadBegun, uploadEnded, uploadsLeft } from "./uploadsBegun";
 import { goesNoMore, goesUp, isUpTo } from "./uploadsGoing";
-import { goingFiles, type Forwarding, type WaitingFile } from "./waitingFiles";
+import { goingFiles, MOST_FILES, type Forwarding, type WaitingFile } from "./waitingFiles";
 
 export type { WaitingFile };
 
@@ -60,8 +65,7 @@ export type Staged = {
   forward?: Forwarding;
 };
 
-/** How many files a message takes, and the largest. */
-export const MOST_FILES = 10;
+/** The largest file a message takes. */
 const LARGEST = 2 ** 30;
 // How long one the network was lost for is tried again by itself, and how often.
 const TRIED_MS = 30_000;
@@ -70,7 +74,9 @@ const AGAIN_MS = 3_000;
 // What each place's box holds, by the place (its conversation and thread):
 // it goes on uploading while the reader is elsewhere, and is there as they
 // come back.
-const boxes = new Map<string, Staged[]>();
+const boxes = new ByPlace<Staged[]>();
+// The files of each place's draft as its box last took them in: what the box holds goes on from them.
+const bases = new ByPlace<WaitingFile[]>();
 // The files a message took from a box: a draft kept a moment before, heard of after, doesn't bring them back.
 const taken = new Set<string>();
 const listeners = new Set<() => void>();
@@ -92,19 +98,56 @@ const letGoOf = (one: Staged) => (one.stop?.(), uploadEnded(one.begun));
 // A file going up, or one that didn't, is only here yet.
 onLeaving(() => ![...boxes.values()].some((box) => box.some((one) => one.state !== "done")));
 
+const isUp = (one: Staged) => one.state === "done" && Boolean(one.id);
+
+/** The draft of a place as it stands now, none where it is gone: what another device put in there comes into the box, and
+ * what it took out goes; what was put in or taken out here since stays so. Those not up yet, which are here alone, keep
+ * their places among the rest. */
+function draftIs(place: string, files: WaitingFile[]) {
+  const box = boxes.get(place) ?? NONE, theirs = files.filter((one) => !taken.has(one.id));
+  const all = together(place, bases.get(place) ?? [], upOf(box).map(waitingOf), theirs);
+  bases.set(place, theirs);
+  const next = all.map((file): Staged => {
+    const own = box.find((one) => isUp(one) && one.id === file.id);
+    return own ? { ...own, title: file.title, alt: file.alt_txt } : stagedOf(file);
+  });
+  const at = (one: Staged | undefined) => next.findIndex((other) => other.key === one?.key);
+  box.forEach((one, place) => {
+    if (isUp(one)) return;
+    const before = at(box[place - 1]), after = at(box.slice(place + 1).find((other) => at(other) >= 0));
+    next.splice(before >= 0 ? before + 1 : after >= 0 ? after : next.length, 0, one);
+  });
+  if (next.length !== box.length || next.some((one, at) => one.key !== box[at]!.key || one.title !== box[at]!.title || one.alt !== box[at]!.alt)) put(place, () => next);
+}
+
+/** What a draft had (had) is heard of after what it is since (files): the answer of what was put in here comes later than
+ * the word that it was taken out there. */
+export function draftSince(place: string, files: WaitingFile[], had: WaitingFile[]) {
+  heardThere(place, had, true);
+  if (boxes.has(place)) draftIs(place, files);
+}
+
+// Files given to a place's box again are its own from then on, whatever its draft had of them.
+const ownAgain = (files: { id?: string }[], place?: string) => {
+  putInAgain(files, place);
+  for (const [at, base] of bases) if (place === undefined || at === onePlace(place)) bases.set(at, base.filter((one) => !files.some(({ id }) => id === one.id)));
+};
+
 /** Files put in a place's draft from elsewhere (a scheduled message put back, another device), in its box too where that
  * holds some already: kept again, it would leave them out. */
 export function joinBox(place: string, files: WaitingFile[]) {
   const now = boxes.get(place), come = files.filter((file) => !now?.some((one) => one.id === file.id));
   if (now && come.length > 0) put(place, () => [...now, ...come.map(stagedOf)]);
+  ownAgain(files, place);
 }
 
 /** Empties a place's box, its files now a draft's elsewhere. */
 export function clearBox(place: string) {
   (boxes.get(place) ?? NONE).forEach(letGoOf);
+  bases.delete(place);
   put(place, () => []);
 }
-// The places whose boxes were asked for what an earlier page left unfinished there.
+// The places whose boxes were asked for what an earlier page left unfinished there (onePlace).
 const asked = new Set<string>();
 const subscribe = (heard: () => void) => {
   listeners.add(heard);
@@ -125,13 +168,24 @@ export async function upload(file: Blob, name: string, heard: Heard = {}): Promi
   return why ? { why } : { id: String(answer.file_id) };
 }
 
+// Its bytes go again where the server was too busy for them and kept nothing of them (shared-web serverBusy.ts).
+async function post(address: string, file: Blob, heard: Heard): Promise<string> {
+  const started = Date.now();
+  for (let attempt = 0; ; attempt += 1) {
+    const { why, refused } = await postOnce(address, file, heard);
+    const wait = refused ? await refusalWait(refused, attempt, started) : null;
+    if (wait === null) return why;
+    if (await waitUnlessAborted(wait, heard.stop).then(() => false, () => true)) return "network";
+  }
+}
+
 // The browser tells how much of a request went only of an XMLHttpRequest.
-function post(address: string, file: Blob, { told, stop }: Heard): Promise<string> {
+function postOnce(address: string, file: Blob, { told, stop }: Heard): Promise<{ why: string; refused?: Response }> {
   return new Promise((done) => {
-    if (stop?.aborted) return done("network");
+    if (stop?.aborted) return done({ why: "network" });
     const request = new XMLHttpRequest();
     const halt = () => request.abort();
-    const end = (why: string) => (stop?.removeEventListener("abort", halt), done(why));
+    const end = (why: string, refused?: Response) => (stop?.removeEventListener("abort", halt), done({ why, refused }));
     request.open("POST", address);
     if (told) request.upload.onprogress = (event) => told(event.loaded);
     // Taken, the upload address says so ("OK - <size>"): a page something in the
@@ -139,7 +193,10 @@ function post(address: string, file: Blob, { told, stop }: Heard): Promise<strin
     request.onload = () => {
       const { status } = request;
       if (status >= 200 && status < 300) return end(request.responseText.startsWith("OK") ? "" : "network");
-      end(status === 413 ? "file_too_large" : status === 507 ? "no_space" : `http_${status}`);
+      const said = REFUSAL_HEADERS.flatMap((name): [string, string][] => (request.getResponseHeader(name) ? [[name, request.getResponseHeader(name)!]] : []));
+      // Refused by another server, at the address for now, it goes up again once its own is back (shared-web serverHere.ts).
+      void signInsServerHere(loadSession()?.token ?? "").then((its) => (!its ? end("network")
+        : end(status === 413 ? "file_too_large" : status === 507 ? "no_space" : `http_${status}`, new Response(null, { status, headers: said }))));
     };
     request.onerror = request.onabort = request.ontimeout = () => end("network");
     stop?.addEventListener("abort", halt, { once: true });
@@ -186,7 +243,10 @@ const stagedOf = (file: WaitingFile): Staged => ({
 });
 
 /** Files a message took that wait at a place again: a scheduled one's, its words a draft's. */
-export const waitsAgain = (files: WaitingFile[]) => files.forEach((one) => taken.delete(one.id));
+export const waitsAgain = (files: WaitingFile[]) => {
+  files.forEach((one) => taken.delete(one.id));
+  ownAgain(files);
+};
 
 /** The picture of a file this page put up, "" for none here. */
 export const pictureHere = (id: string): string => [...boxes.values()].flat().find((one) => one.id === id && one.picture && !one.clip)?.picture ?? "";
@@ -201,7 +261,7 @@ const shownOf = (one: Staged, user: string): ShownFile => ({
   ...(one.clip && { clip: { kind: one.clip.kind, duration: one.clip.duration, samples: one.clip.samples, still: one.picture } }),
 });
 
-const upOf = (box: Staged[]) => box.filter((one) => one.state === "done" && one.id);
+const upOf = (box: Staged[]) => box.filter(isUp);
 
 /** What a message took with it, its box empty of it since: its files, some on their way up still. */
 export type TakenFiles = ReturnType<typeof takenFiles>;
@@ -248,6 +308,7 @@ function takenFiles(place: string, at: string) {
       uploadEnded(kept);
       const all = went ?? now();
       for (const one of all) if (one.id) taken.delete(one.id);
+      ownAgain(all, place);
       put(at, () => []);
       put(place, (since) => [...all, ...since]);
     },
@@ -256,13 +317,15 @@ function takenFiles(place: string, at: string) {
 
 /** Files as their message shows them. */
 const shownIn = (box: Staged[], me: string): ShownFile[] => box.filter((one) => one.id && !one.given && !one.forward).map((one) => shownOf(one, me));
+// A picture put up here, whose words are its writer's to give.
+const isPicture = (one: Staged) => Boolean(one.picture) && !one.clip && !one.picked;
 /** The pictures among them, to ask for their words once sent. */
-const picturesIn = (box: Staged[]) => upOf(box).filter((one) => one.picture && !one.clip && !one.picked)
+const picturesIn = (box: Staged[]) => upOf(box).filter(isPicture)
   .map((one) => ({ id: one.id!, name: one.title || one.name, picture: one.picture!, alt: one.alt ?? "" }));
 
-// The boxes that take files now, by their places.
+// The boxes that take files now, by their places (onePlace).
 const taking = new Set<string>();
-export const takesFiles = (place: string) => taking.has(place);
+export const takesFiles = (place: string) => taking.has(onePlace(place));
 
 /**
  * The files put in a box. place is where it writes (none: a box that keeps
@@ -273,7 +336,9 @@ export const takesFiles = (place: string) => taking.has(place);
  * they are.
  */
 export function useAttachments(o: {
-  t: Words; enabled: boolean; place?: string; draft?: WaitingFile[];
+  t: Words; enabled: boolean; place?: string; draft?: WaitingFile[]; draftsKnown?: boolean;
+  // The workspaces of the conversation it goes to; none said, the one before the reader.
+  where?: Where;
   onKept?: () => void; onMost?: () => void; onLeft?: (blocks: string) => void; onAtOnce?: (files: File[]) => void;
 }) {
   const { t } = o;
@@ -285,38 +350,42 @@ export function useAttachments(o: {
   const [viewing, setViewing] = useState("");
   const [editing, setEditing] = useState("");
   const [asking, setAsking] = useState<{ id: string; name: string; picture: string }[]>([]);
+  // Those about to go that say nothing of what they show, asked for their words before they do: where they are held,
+  // and what hears whether they go.
+  const [first, setFirst] = useState<{ at: string; keys: string[]; goes: Word; answer: (goes: boolean) => void } | null>(null);
+  const bare = first ? (boxes.get(first.at) ?? NONE).filter((one) => first.keys.includes(one.key)) : NONE;
+  // Taken out elsewhere meanwhile, there is none to ask for.
+  useEffect(() => {
+    if (!first || bare.length > 0) return;
+    setFirst(null);
+    first.answer(true);
+  }, [first, bare.length]);
   const latest = useRef(o);
   latest.current = o;
   useEffect(() => () => void (o.place ? undefined : boxes.delete(own)), []);
   // Files let go on the conversation itself come to its box (DropBand.tsx).
   useEffect(() => {
     if (!o.enabled || !o.place) return;
-    taking.add(place);
-    return () => void taking.delete(place);
+    taking.add(onePlace(place));
+    return () => void taking.delete(onePlace(place));
   }, [o.enabled, place]);
   useLive((event) => {
-    if (event.type !== "files_dropped" || event.place !== place) return;
+    if (event.type !== "files_dropped" || onePlace(String(event.place)) !== onePlace(place)) return;
     if (event.atOnce === true) latest.current.onAtOnce?.(event.files as File[]);
     else add(event.files as File[]);
   });
-  // The files the draft here was left with, on another device or before the
-  // page was loaded again: known by their IDs, as an address changes each time they are read.
-  const left = (o.draft ?? []).map((file) => file.id).join();
-  useEffect(() => {
+  // The files the draft here was left with before the page was loaded again, and as another device changes them: known by
+  // their IDs and what they say of themselves, as an address changes each time they are read. In the box as soon as the
+  // draft is known: what is written the moment after is kept with them.
+  const left = JSON.stringify((o.draft ?? []).map((file) => [file.id, file.title, file.alt_txt]));
+  useLayoutEffect(() => {
+    const files = latest.current.draft ?? [];
+    if (o.place) return draftIs(place, files);
     // A box of no place holds a scheduled message's, whatever took them there.
-    const files = (latest.current.draft ?? []).filter((file) => !o.place || !taken.has(file.id));
-    if (files.length === 0 || boxes.get(place)?.some((one) => one.why !== "left")) return;
-    put(place, (now) => [...files.map(stagedOf), ...now]);
+    if (files.length > 0 && !boxes.has(place)) put(place, () => files.map(stagedOf));
   }, [left, place]);
-  // The draft gone — sent, scheduled or deleted elsewhere —, what it was left with goes from the box; what was put in here
-  // since stays.
-  const isLeft = o.draft !== undefined, leftHere = useRef({ place: "", ids: "" });
-  useEffect(() => {
-    const was = leftHere.current, ids = was.place === place ? was.ids.split(",") : [];
-    if (isLeft) return void (leftHere.current = { place, ids: left });
-    leftHere.current = { place: "", ids: "" };
-    if (o.place && boxes.get(place)?.some((one) => one.id && ids.includes(one.id))) put(place, (now) => now.filter((one) => !one.id || !ids.includes(one.id)));
-  }, [isLeft, left, place]);
+  // Left empty, a box takes in what its draft has as it opens again.
+  useEffect(() => () => void (boxes.has(place) || bases.delete(place)), [place]);
   // A message to forward is edited, or gone, where it stands: its card says so as the draft is heard of again.
   const told = (o.draft ?? []).flatMap((one) => (one.forward ? [`${one.id} ${one.forward.card?.text ?? ""}`] : [])).join("\n");
   useEffect(() => {
@@ -324,10 +393,11 @@ export function useAttachments(o: {
     if (boxes.get(place)?.some((one) => one.forward && now.has(one.id!))) put(place, (all) => all.map((one) => (one.forward ? { ...one, forward: now.get(one.id!) ?? one.forward } : one)));
   }, [told, place]);
   // The files an earlier page began there and never had up: named, the message waiting until each is chosen anew or
-  // taken out.
+  // taken out. Its words come as the drafts are read: what was written since is one of them, and stands under these.
+  const isRead = o.draftsKnown !== false;
   useEffect(() => {
-    if (!o.enabled || !o.place || asked.has(place)) return;
-    asked.add(place);
+    if (!o.enabled || !o.place || !isRead || asked.has(onePlace(place))) return;
+    asked.add(onePlace(place));
     // The box gone before they are found, they are left as they were, for when it opens again.
     let there = true, found = false;
     void uploadsLeft(place, () => there).then(({ names, said }) => {
@@ -341,9 +411,9 @@ export function useAttachments(o: {
     });
     return () => {
       there = false;
-      if (!found) asked.delete(place);
+      if (!found) asked.delete(onePlace(place));
     };
-  }, [o.enabled, place]);
+  }, [o.enabled, place, isRead]);
 
   const kept = () => latest.current.onKept?.();
   // Into the box, or beside it with what goes at once (at).
@@ -403,6 +473,7 @@ export function useAttachments(o: {
     if (!o.enabled || now.some((one) => one.id === file.id)) return;
     if (now.length >= MOST_FILES) return latest.current.onMost?.();
     taken.delete(file.id);
+    ownAgain([file], place);
     const { clip, url } = file;
     put(place, () => [...now, {
       key: `f${++count}`, name: shownFileName(file.name), title: file.title, alt: file.alt, size: file.size, id: file.id, state: "done", picked: true, given,
@@ -413,7 +484,7 @@ export function useAttachments(o: {
     kept();
   };
   const remove = (key: string) => {
-    staged.filter((one) => one.key === key).forEach(letGoOf);
+    for (const one of staged.filter((one) => one.key === key)) (letGoOf(one), one.id && tookOut(place, one.id));
     put(place, (now) => now.filter((one) => one.key !== key));
     kept();
   };
@@ -450,14 +521,26 @@ export function useAttachments(o: {
         </Over>
       )}
       {edited && (
-        <FileDetails t={t} picture={edited.picture!} name={edited.title || edited.name} alt={edited.alt ?? ""} onClose={() => setEditing("")}
+        <FileDetails t={t} picture={edited.picture!} name={edited.title || edited.name} alt={edited.alt ?? ""} where={o.where} onClose={() => setEditing("")}
           onDone={(details) => {
             put(place, (now) => now.map((one) => (one.key === edited.key ? { ...one, title: details.name, alt: details.alt } : one)));
             setEditing("");
+            kept();
+          }} />
+      )}
+      {first && bare[0]?.picture && (
+        <FileDetails key={bare[0].key} t={t} picture={bare[0].picture} name={bare[0].title || bare[0].name} alt="" goes={bare.length > 1 ? "next" : first.goes} where={o.where}
+          onClose={() => (setFirst(null), first.answer(false))}
+          onDone={({ alt }) => {
+            const { key } = bare[0]!, last = bare.length === 1;
+            if (alt) put(first.at, (now) => now.map((one) => (one.key === key ? { ...one, alt } : one)));
+            if (alt && first.at === place) kept();
+            setFirst(last ? null : { ...first, keys: first.keys.filter((one) => one !== key) });
+            if (last) first.answer(true);
           }} />
       )}
       {asking[0] && (
-        <FileDetails key={asking[0].id} t={t} picture={asking[0].picture} name={asking[0].name} alt="" named={false} more={asking.length > 1}
+        <FileDetails key={asking[0].id} t={t} picture={asking[0].picture} name={asking[0].name} alt="" named={false} more={asking.length > 1} where={o.where}
           onClose={() => setAsking([])}
           onDone={(details) => {
             if (details.alt) void act("files.edit", { file: asking[0]!.id, alt_txt: details.alt });
@@ -490,14 +573,18 @@ export function useAttachments(o: {
     shares: () => (boxes.get(place) ?? NONE).some((one) => (one.forward ? one.forward.files : !one.given)),
     /** The canvases and lists put in, and taking one out. */
     given: staged.flatMap((one) => (one.given && one.id ? [{ kind: one.given, id: one.id, title: one.title || one.name, remove: () => remove(one.key) }] : [])),
-    /** After a message took pictures that said nothing of what they show, asks
-     * for their words in turn, where the reader (or the workspace) wants it. */
+    /** Where the workspace always asks, pictures that say nothing of what they show are asked for their words in turn
+     * before they go: whether they go then — with none too, but not once the window is closed. */
+    describe: (goes: Word, at: string = place): Promise<boolean> => {
+      const keys = rulesOf(o.where).altReminder === "always" ? (boxes.get(at) ?? NONE).filter((one) => isPicture(one) && !one.alt).map((one) => one.key) : [];
+      return keys.length === 0 ? Promise.resolve(true) : new Promise((answer) => setFirst({ at, keys, goes, answer }));
+    },
+    /** After a message took such pictures, asks for their words in turn where the reader wants it: what a workspace always
+     * asks was asked before they went. */
     remind: async (sent: { id: string; name: string; picture: string; alt: string }[]) => {
       const bare = sent.filter((one) => !one.alt);
-      if (bare.length === 0) return;
-      let wanted = nameRulesNow().altReminder === "always";
-      if (!wanted) wanted = (await readMyPrefs(true)) && prefNow("alt_text_reminder") === "true";
-      if (wanted) setAsking(bare);
+      if (bare.length === 0 || rulesOf(o.where).altReminder === "always") return;
+      if ((await readMyPrefs(true)) && prefNow("alt_text_reminder") === "true") setAsking(bare);
     },
     clear: () => clearBox(place),
     /** The files as their message shows them. */
@@ -510,11 +597,11 @@ export function useAttachments(o: {
       put(at, () => all);
       return takenFiles(place, at);
     },
-    /** Files that go at once, never in the box. */
-    beside: (files: File[]): TakenFiles => {
+    /** Files that go at once, never in the box, and where they are held meanwhile. */
+    beside: (files: File[]): TakenFiles & { at: string } => {
       const at = `${place}\n${++count}`;
       add(files, at);
-      return takenFiles(place, at);
+      return { ...takenFiles(place, at), at };
     },
     /** Where what it puts up is told of. */
     place,

@@ -230,8 +230,9 @@ func (w *web) assistMessages(ctx context.Context, me caller, call *slackapi.Call
 				message[name] = match[field]
 			}
 		}
+		holding(ctx, me, call, message, match)
 		if flag(call, "include_context_messages") {
-			if message["context_messages"], err = w.assistContext(ctx, me, fmt.Sprint(channel["id"]), match, blocks); err != nil {
+			if message["context_messages"], err = w.assistContext(ctx, me, call, fmt.Sprint(channel["id"]), match, blocks); err != nil {
 				return nil, false, err
 			}
 		}
@@ -242,7 +243,7 @@ func (w *web) assistMessages(ctx context.Context, me caller, call *slackapi.Call
 
 // assistContext are what was said around a message: in its thread when it is
 // in one, else in its conversation.
-func (w *web) assistContext(ctx context.Context, me caller, channel string, match map[string]any, blocks bool) (map[string]any, error) {
+func (w *web) assistContext(ctx context.Context, me caller, call *slackapi.Call, channel string, match map[string]any, blocks bool) (map[string]any, error) {
 	place, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, channel)
 	if err != nil {
 		return nil, err
@@ -253,14 +254,20 @@ func (w *web) assistContext(ctx context.Context, me caller, channel string, matc
 	if err != nil {
 		return nil, err
 	}
-	people, err := me.data.PeopleByPK(ctx, me.workspace, usersOf(slices.Concat(before, after)))
+	around := slices.Concat(before, after)
+	if slackapi.ByServer(ctx) {
+		if err := me.data.Gather(ctx, around); err != nil {
+			return nil, err
+		}
+	}
+	people, err := me.data.PeopleByPK(ctx, me.workspace, usersOf(around))
 	if err != nil {
 		return nil, err
 	}
 	said := func(messages []store.Stored) []map[string]any {
 		list := make([]map[string]any, 0, len(messages))
 		for _, message := range messages {
-			object := messageObject(message, people, me.workspace.ID)
+			object := w.messageWithFiles(ctx, message, people, me.workspace.ID)
 			one := map[string]any{"text": object["text"], "ts": object["ts"], "user_id": object["user"]}
 			if id, name := writtenBy(message, people[message.User]); id != "" {
 				one["author_name"] = name
@@ -268,11 +275,37 @@ func (w *web) assistContext(ctx context.Context, me caller, channel string, matc
 			if blocks && object["blocks"] != nil {
 				one["blocks"] = object["blocks"]
 			}
+			holding(ctx, me, call, one, object)
 			list = append(list, one)
 		}
 		return list
 	}
-	return map[string]any{"before": said(before), "after": said(after)}, nil
+	return map[string]any{"before": said(around[:len(before)]), "after": said(around[len(before):])}, nil
+}
+
+// holding says beside a message's words what it holds: its files, and what its
+// cards say. The messenger's own MCP server alone is told, for the tools that
+// write a result out for an agent: an app's answer has the fields it had. Whose
+// token may not search files is told how many there are, and not what they are
+// called, as it finds none by a name.
+func holding(ctx context.Context, me caller, call *slackapi.Call, message, of map[string]any) {
+	if !slackapi.ByServer(ctx) {
+		return
+	}
+	files, _ := of["files"].([]map[string]any)
+	named := mayAssist(call, "search:read.files") == nil
+	if !named {
+		files = unnamedAll(files)
+	}
+	if len(files) > 0 {
+		message["files"] = files
+	}
+	if of["cards"] == nil {
+		withCards(ctx, me, of, named)
+	}
+	if cards := mcpArg(of, "cards"); cards != "" {
+		message["cards"] = cards
+	}
 }
 
 func (w *web) assistFiles(ctx context.Context, me caller, call *slackapi.Call, ask assistAsk) ([]map[string]any, bool, error) {
@@ -307,7 +340,7 @@ func (ask *assistAsk) asked(name string) bool {
 			return false
 		}
 	}
-	return !ask.read.none && !slices.ContainsFunc(search.Without, has) && len(search.Words)+len(search.Phrases)+len(search.Clauses) > 0
+	return !ask.read.none && !slices.ContainsFunc(slices.Concat(search.Without, search.WithoutPhrases), has) && len(search.Words)+len(search.Phrases)+len(search.Clauses) > 0
 }
 
 // pageOf is a page of what was found, and whether there is more.

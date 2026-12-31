@@ -15,6 +15,7 @@ import { peopleChanges, withoutInvited, withPeople } from "./peopleChanges";
 import { keepMentionNames, shownName } from "./quick";
 import { forgetMet, keepMet, readPeople, readPeopleByID, readJustNow } from "./readPeople";
 import type { UserEvent, UserObject, UserProfile } from "./usersWire.generated";
+import { useRules, useSees } from "./workspaceRules";
 
 /** A person's profile, of what users.list and the live line write of one
  * (contracts/messenger-users-wire.json), each field where it is known. */
@@ -65,12 +66,31 @@ export function statusOf(user: User): { emoji: string; text: string; canonical: 
 
 const byID = (them: UserObject[]): Record<string, User> => Object.fromEntries(them.map((user) => [user.id, user]));
 
+/** Everyone called as the workspace before the reader calls them (place, "" for none), from when they come to it and
+ * as it is changed. */
+export function useCalledAs(place: string, users: Record<string, User>, renamed: (names: Record<string, string>) => void) {
+  useSees(place);
+  const { realNames, realNamesInMentions } = useRules();
+  const called = useRef(`${realNames} ${realNamesInMentions}`);
+  useLayoutEffect(() => {
+    const now = `${realNames} ${realNamesInMentions}`;
+    if (called.current === now) return;
+    called.current = now;
+    const them = Object.values(users);
+    keepMentionNames(them);
+    renamed(Object.fromEntries(them.map((user) => [user.id, shownName(user)])));
+  }, [realNames, realNamesInMentions]);
+}
+
+// What someone is in one workspace, and may be otherwise in the next.
+const IN_ONE = ["deleted", "is_admin", "is_owner", "is_primary_owner", "is_restricted", "is_ultra_restricted"] as const;
+
 // How long those a failed read left out wait to be asked again.
 const ASK_AGAIN = 30_000;
 
 /** Everyone as they now are: those read with the workspace (read), and each
- * as the live line tells of them after. */
-export function usePeople(o: { read: UserObject[]; rename: (user: User, name: string) => void; channels: ConversationObject[] }) {
+ * as the live line tells of them after; home is the reader's own workspace. */
+export function usePeople(o: { read: UserObject[]; home: string; rename: (user: User, name: string) => void; channels: ConversationObject[] }) {
   const [users, setUsers] = useState<Record<string, User>>({});
   const load = useCallback(async () => {
     const reading = peopleChanges.begin();
@@ -125,7 +145,20 @@ export function usePeople(o: { read: UserObject[]; rename: (user: User, name: st
       asked.current.add(id);
       waiting.current.add(id);
     }
+    askSoon();
+  };
+  const askSoon = () => {
     if (waiting.current.size > 0 && !soon.current) soon.current = window.setTimeout(() => void ask(), 0);
+  };
+  // Someone changed: told as the workspace they were changed in has them. Of another than the reader's own that says what
+  // they are there, not here: they stay as they were known, and are asked about where that is something else.
+  const changed = (user: User) => {
+    const was = known.current[user.id];
+    if (!was || user.is_bot || user.is_external || !user.team_id || user.team_id === o.home) return put(user);
+    put({ ...user, ...Object.fromEntries(IN_ONE.map((one) => [one, was[one]])) });
+    if (IN_ONE.every((one) => Boolean(was[one]) === Boolean(user[one]))) return;
+    waiting.current.add(user.id);
+    askSoon();
   };
   useEffect(() => {
     if (early.current.size === 0 || Object.keys(users).length === 0) return;
@@ -156,7 +189,7 @@ export function usePeople(o: { read: UserObject[]; rename: (user: User, name: st
     if (gone?.came) (forgetMet(gone.ids), setUsers((now) => Object.fromEntries(Object.entries(now).filter(([id]) => !gone.ids.includes(id)))));
     else if (gone) setUsers((now) => ({ ...now, ...Object.fromEntries(gone.ids.flatMap((id) => (now[id] ? [[id, { ...now[id], deleted: true, is_invited_user: undefined }]] : []))) }));
     if (came) (readJustNow(came), put(came));
-    if (event.type === "user_change" && event.user && typeof event.user === "object") put(event.user as UserEvent["user"]);
+    if (event.type === "user_change" && event.user && typeof event.user === "object") changed(event.user as UserEvent["user"]);
     // A change of one's own drawn before the server has it (and drawn back
     // when refused): its fields over the person as they are now.
     else if (event.type === "profile_drawn" && typeof event.id === "string" && known.current[event.id]) {

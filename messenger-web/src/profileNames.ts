@@ -1,8 +1,8 @@
 // What the workspace calls the parts every profile has (admin › 프로필 › 편집): its
 // sections, the title and how a name is said. One given no name goes by the screens'.
-import { nameRulesNow, useNameRules } from "./quick";
 import type { ProfileNamed } from "./teamWire.generated";
 import type { Word, Words } from "./words";
+import { rulesOf, useRules } from "./workspaceRules";
 
 export type ProfileNames = Record<string, ProfileNamed>;
 
@@ -20,12 +20,12 @@ const WORDS: Record<string, Word> = {
 /** A part's name among those given. */
 export const partName = (t: Words, names: ProfileNames, part: string) => names[part]?.label || t(WORDS[part]!);
 
-/** Whether search finds people by a field everyone has: their title until it is said otherwise. */
-export const partSearched = (names: ProfileNames, part: string) => names[part]?.is_searchable ?? part === "title";
-export const searchedNow = (part: string) => partSearched(namesIn(nameRulesNow().profileNames), part);
+/** Whether search finds people by a field everyone has: until it is said otherwise. */
+export const partSearched = (names: ProfileNames, part: string) => names[part]?.is_searchable ?? true;
+export const searchedNow = (part: string) => partSearched(namesIn(rulesOf().profileNames), part);
 
 /** The parts' names, and the words in an empty field ("" for the screens' own). */
 export function useProfileNames(t: Words) {
-  const names = namesIn(useNameRules().profileNames);
+  const names = namesIn(useRules().profileNames);
   return { name: (part: string) => partName(t, names, part), hint: (part: string) => names[part]?.hint ?? "" };
 }

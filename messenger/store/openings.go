@@ -251,25 +251,25 @@ func (store *Store) OpenedAmong(ctx context.Context, conversation int64) (people
 }
 
 // ComesFrom has what a server that gave way kept of a conversation come, from
-// its newest.
+// its newest, as Fill does.
 func (w *Writer) ComesFrom(conversation int64, server string) error {
-	_, err := w.exec(`INSERT INTO openings_coming (conversation, server) VALUES (?, ?) ON CONFLICT DO UPDATE SET before = 0, came = 0`, conversation, server)
+	_, err := w.exec(`INSERT INTO openings_coming (conversation, server) VALUES (?, ?) ON CONFLICT DO UPDATE SET before = `+comingAnew+`, came = 0`, conversation, server)
 	return err
 }
 
-// CameTo says how far a server's messages of a conversation came, 0 for all,
-// and how many of them this one didn't have.
-func (w *Writer) CameTo(conversation int64, server string, before int64, came int) error {
+// CameTo says how far a server's messages of a conversation came from where
+// they were, as Filled does, and how many of them this one didn't have.
+func (w *Writer) CameTo(conversation int64, server string, was, before int64, came int) error {
 	if before == 0 {
-		_, err := w.exec(`DELETE FROM openings_coming WHERE conversation = ? AND server = ?`, conversation, server)
+		_, err := w.exec(`DELETE FROM openings_coming WHERE conversation = ? AND server = ? AND before = ?`, conversation, server, was)
 		return err
 	}
-	_, err := w.exec(`UPDATE openings_coming SET before = ?, came = came + ? WHERE conversation = ? AND server = ?`, before, came, conversation, server)
+	_, err := w.exec(`UPDATE openings_coming SET before = ?, came = came + ? WHERE conversation = ? AND server = ? AND before = ?`, before, came, conversation, server, was)
 	return err
 }
 
 // Coming is what of a conversation is still to come from a server that gave
-// way, false for nothing, and how many this one didn't have came so far.
+// way, as FilledTo says it, and how many this one didn't have came so far.
 func (store *Store) Coming(ctx context.Context, conversation int64, server string) (before int64, came int, coming bool, err error) {
 	err = store.db.QueryRowContext(ctx, `SELECT before, came FROM openings_coming WHERE conversation = ? AND server = ?`, conversation, server).Scan(&before, &came)
 	if errors.Is(err, sql.ErrNoRows) {

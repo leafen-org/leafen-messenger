@@ -7,32 +7,57 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 )
 
 // A canvas of an export as Markdown: Slack gives its canvases as HTML (a
 // canvas's download), headings, lines, lists and checklists, quotes, code,
-// and the people it names as controls; the canvas here is made of the
+// tables, and the people it names as controls; the canvas here is made of the
 // Markdown (canvasdoc.FromMarkdown). Whatever else it holds comes as its
-// words.
+// words, and what is written in it stays words, whatever signs are in it.
 
 // canvasPerson is a person a canvas's HTML names (@U…).
 var canvasPerson = regexp.MustCompile(`^@([UW][A-Z0-9]+)$`)
 
-// canvasMarkdown is a canvas's HTML as Markdown, the people it names as
-// they are here (here, by their IDs on Slack; one not here stays a name).
-func canvasMarkdown(page io.Reader, here func(slack string) string) (string, error) {
+// canvasBlocks is a canvas's HTML as blocks, the people it names as they are
+// here (by the IDs the export has for them; one not here stays a name).
+func canvasBlocks(page io.Reader, here func(id string) string) ([]canvasdoc.Node, error) {
 	root, err := html.Parse(page)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	written := &canvasWriter{here: here}
 	written.blocks(root, "")
-	return strings.TrimSpace(written.out.String()) + "\n", nil
+	if written.tooMany {
+		return nil, errTooManyCells
+	}
+	blocks, err := canvasdoc.FromMarkdown(strings.TrimSpace(written.out.String())+"\n", canvasdoc.Places{})
+	if err != nil {
+		return nil, err
+	}
+	// Markdown has every table's first row a header, and no column.
+	tables := written.tables
+	for _, block := range blocks {
+		if block.Type == canvasdoc.Table && len(tables) > 0 {
+			canvasdoc.SetHeaders(block, tables[0].row, tables[0].column)
+			tables = tables[1:]
+		}
+	}
+	return blocks, nil
 }
 
 type canvasWriter struct {
 	out  strings.Builder
 	here func(string) string
+	// The headers of the tables written, how many cells they have, and whether
+	// those are more than a canvas has.
+	tables  []canvasTable
+	squares int
+	tooMany bool
+	// Whether it is within a table's cell, which holds lines and lists alone,
+	// and within code, whose signs are its own.
+	cell, code bool
 }
 
 func classOf(node *html.Node) string {
@@ -44,34 +69,79 @@ func classOf(node *html.Node) string {
 	return ""
 }
 
-// blocks writes a node's blocks, each line led by lead (a list's or a
-// quote's).
+// inLine are the elements that stand within a line of words.
+var inLine = map[string]bool{"a": true, "b": true, "code": true, "control": true, "del": true, "em": true, "i": true, "s": true,
+	"span": true, "strike": true, "strong": true, "u": true}
+
+// blocks writes a node's blocks, each line led by lead (a quote's). A quote
+// holds lines and code alone, and a cell lines and lists: whatever else is in
+// one comes as its words, as a block it can't hold would keep the whole canvas
+// from being read.
 func (w *canvasWriter) blocks(node *html.Node, lead string) {
+	// Words with no block of their own, those beside each other a line.
+	words := ""
+	line := func() {
+		w.words(lead, words)
+		words = ""
+	}
+	defer line()
+	within := w.cell || lead != ""
 	for child := node.FirstChild; child != nil; child = child.NextSibling {
+		if child.Type == html.TextNode || inLine[child.Data] {
+			words += w.inline(child)
+			continue
+		}
+		line()
 		if child.Type != html.ElementNode {
-			if words := strings.TrimSpace(child.Data); child.Type == html.TextNode && words != "" {
-				w.line(lead, w.inline(child))
-			}
 			continue
 		}
 		switch child.Data {
 		case "h1", "h2", "h3", "h4", "h5", "h6":
+			if within {
+				w.words(lead, w.inline(child))
+				continue
+			}
 			level := min(int(child.Data[1]-'0'), 3)
-			w.line(lead, strings.Repeat("#", level)+" "+w.inline(child))
+			w.line(lead, strings.Repeat("#", level)+" "+strings.ReplaceAll(w.inline(child), "\n", " "))
 		case "p":
-			w.line(lead, w.inline(child))
+			w.words(lead, w.inline(child))
 		case "ul", "ol":
-			w.list(child, lead)
+			if lead != "" {
+				w.blocks(child, lead)
+				continue
+			}
+			w.list(child, "")
 		case "blockquote":
-			w.blocks(child, lead+"> ")
+			if within {
+				w.blocks(child, lead)
+				continue
+			}
+			w.blocks(child, "> ")
+			w.out.WriteString("\n")
+		case "table":
+			if within {
+				w.blocks(child, lead)
+				continue
+			}
+			w.table(child)
 		case "pre":
-			w.line(lead, "```")
-			for _, one := range strings.Split(strings.TrimRight(textOf(child), "\n"), "\n") {
+			if w.cell {
+				for _, one := range strings.Split(textOf(child), "\n") {
+					if strings.TrimSpace(one) != "" {
+						w.line(lead, canvasdoc.InCode(one))
+					}
+				}
+				continue
+			}
+			code := canvasdoc.Node{Type: canvasdoc.Code, Content: []canvasdoc.Node{{Type: canvasdoc.Text, Text: strings.TrimRight(textOf(child), "\n")}}}
+			for _, one := range strings.Split(strings.TrimRight(canvasdoc.Markdown([]canvasdoc.Node{code}), "\n"), "\n") {
 				w.out.WriteString(lead + one + "\n")
 			}
-			w.line(lead, "```")
+			w.blank(lead)
 		case "hr":
-			w.line(lead, "---")
+			if !within {
+				w.line(lead, "---")
+			}
 		case "br":
 		default:
 			w.blocks(child, lead)
@@ -92,11 +162,15 @@ func (w *canvasWriter) list(list *html.Node, lead string) {
 		if list.Data == "ol" {
 			mark = strconv.Itoa(number) + ". "
 		}
-		if tasks {
+		// What stands in the item is under its words.
+		under := lead + strings.Repeat(" ", len(mark))
+		done, box := checkbox(item)
+		if tasks || box {
 			mark = "- [ ] "
-			if strings.Contains(classOf(item), "checked") {
+			if done || strings.Contains(classOf(item), "checked") {
 				mark = "- [x] "
 			}
+			under = lead + "  "
 		}
 		// The item's own words, then what is nested in it.
 		words, nested := []string{}, []*html.Node{}
@@ -107,25 +181,69 @@ func (w *canvasWriter) list(list *html.Node, lead string) {
 			}
 			words = append(words, w.inline(part))
 		}
-		w.out.WriteString(lead + mark + strings.TrimSpace(strings.Join(words, "")) + "\n")
+		w.out.WriteString(lead + mark + linesOfWords(under, strings.Join(words, "")) + "\n")
 		for _, inner := range nested {
-			w.list(inner, lead+"  ")
+			w.list(inner, under)
 		}
 	}
 	w.out.WriteString("\n")
 }
 
+// checkbox is whether a list's item is a task, as a page of our own export has
+// one, and whether it is done.
+func checkbox(item *html.Node) (done, box bool) {
+	for part := item.FirstChild; part != nil && !box; part = part.NextSibling {
+		if box = part.Data == "input" && part.Type == html.ElementNode; box {
+			for _, attr := range part.Attr {
+				done = done || attr.Key == "checked"
+			}
+		}
+	}
+	return done, box
+}
+
+// words writes a paragraph, whose words are words whatever they begin with.
+func (w *canvasWriter) words(lead, words string) {
+	w.line(lead, linesOfWords(lead, words))
+}
+
+// linesOfWords are words on the lines they break into, each but the first
+// after lead.
+func linesOfWords(lead, words string) string {
+	written := ""
+	for i, line := range strings.Split(strings.TrimSpace(words), "\n") {
+		if i > 0 {
+			written += canvasdoc.LineBreak(written) + lead
+		}
+		line = canvasdoc.LineOfWords(strings.TrimSpace(line))
+		// A backslash that a blank was after would keep what comes next.
+		if ends := len(line) - len(strings.TrimRight(line, `\`)); ends%2 == 1 {
+			line += `\`
+		}
+		written += line
+	}
+	return written
+}
+
+// blank ends a block, in the quote it is in.
+func (w *canvasWriter) blank(lead string) { w.out.WriteString(strings.TrimSpace(lead) + "\n") }
+
 func (w *canvasWriter) line(lead, words string) {
 	if strings.TrimSpace(words) == "" {
 		return
 	}
-	w.out.WriteString(lead + strings.TrimSpace(words) + "\n\n")
+	w.out.WriteString(lead + strings.TrimSpace(words) + "\n")
+	w.blank(lead)
 }
 
 // inline is a node's words with their marks.
 func (w *canvasWriter) inline(node *html.Node) string {
 	if node.Type == html.TextNode {
-		return strings.ReplaceAll(node.Data, "\n", " ")
+		words := strings.ReplaceAll(node.Data, "\n", " ")
+		if w.code {
+			return words
+		}
+		return escapedWords(words)
 	}
 	if node.Type != html.ElementNode {
 		return ""
@@ -139,7 +257,10 @@ func (w *canvasWriter) inline(node *html.Node) string {
 	}
 	switch node.Data {
 	case "br":
-		return " "
+		if w.code {
+			return " "
+		}
+		return "\n"
 	case "b", "strong":
 		return wrap("**", inner())
 	case "i", "em":
@@ -147,7 +268,16 @@ func (w *canvasWriter) inline(node *html.Node) string {
 	case "s", "del", "strike":
 		return wrap("~~", inner())
 	case "code":
-		return wrap("`", inner())
+		if w.code {
+			return inner()
+		}
+		w.code = true
+		words := inner()
+		w.code = false
+		if strings.TrimSpace(words) == "" {
+			return words
+		}
+		return canvasdoc.InCode(words)
 	case "control":
 		// A person it names, as they are here.
 		words := strings.TrimSpace(textOf(node))
@@ -156,7 +286,7 @@ func (w *canvasWriter) inline(node *html.Node) string {
 				return "<@" + id + ">"
 			}
 		}
-		return words
+		return escapedWords(words)
 	case "a":
 		words := inner()
 		for _, attr := range node.Attr {
@@ -167,6 +297,22 @@ func (w *canvasWriter) inline(node *html.Node) string {
 		return words
 	}
 	return inner()
+}
+
+// webAddress is an address among words, which Markdown reads as one: its
+// signs stay as they are.
+var webAddress = regexp.MustCompile(`https?://[^\s<>]+`)
+
+// escapedWords are words with no sign of theirs read as Markdown's.
+func escapedWords(words string) string {
+	var written strings.Builder
+	from := 0
+	for _, at := range webAddress.FindAllStringIndex(words, -1) {
+		written.WriteString(canvasdoc.Escaped(words[from:at[0]]) + words[at[0]:at[1]])
+		from = at[1]
+	}
+	written.WriteString(canvasdoc.Escaped(words[from:]))
+	return written.String()
 }
 
 // wrap marks words, the spaces around them left outside.

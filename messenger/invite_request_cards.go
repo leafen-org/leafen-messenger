@@ -8,6 +8,7 @@ import (
 
 	"leafen.org/leafen/internal/delivery"
 	"leafen.org/leafen/internal/meant"
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
@@ -215,6 +216,7 @@ func (w *web) postSlackbot(ctx context.Context, me caller, channel store.Channel
 	if err != nil {
 		return store.RequestCard{}, false
 	}
+	searchengine.LoadKoreanFor(text)
 	var ts int64
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		ts, err = writer.Post(store.Message{Conversation: channel.PK, Text: text, Blocks: string(raw), Metadata: `{"slackbot":"1"}`, At: w.now()})

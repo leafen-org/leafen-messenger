@@ -91,7 +91,7 @@ func (store *Store) InvitesNotTaken(ctx context.Context, conversation int64) ([]
 }
 
 func (store *Store) connectInvites(ctx context.Context, where string, args ...any) ([]ConnectInvite, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT `+connectInviteColumns+` FROM connect_invites WHERE `+where+` ORDER BY created_at DESC, id`, args...)
+	rows, err := store.db.QueryContext(ctx, `SELECT `+connectInviteColumns+` FROM connect_invites WHERE `+where+` ORDER BY created_at DESC, rowid DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -424,7 +424,7 @@ func (store *Store) NamesOf(ctx context.Context, ids []string, called func(Perso
 func (store *Store) ConnectRequests(ctx context.Context, org string, approved, denied bool) ([]ConnectInvite, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT `+connectInviteColumns+` FROM connect_invites
 		WHERE conversation IN (SELECT pk FROM conversations WHERE org = ?) AND (requested = 1 OR (? AND requested = 2) OR (? AND requested = 3))
-		ORDER BY created_at DESC, id`, org, approved, denied)
+		ORDER BY created_at DESC, rowid DESC`, org, approved, denied)
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +480,7 @@ func (w *Writer) TakeIncomingInvite(id, status string) error {
 
 func (store *Store) IncomingInvites(ctx context.Context, user int64, all bool) ([]IncomingInvite, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT id, host, server, secret, user, about, status, created_at, `+madeMs+` FROM incoming_invites
-		WHERE (user = ? OR ?) AND status = 'pending' ORDER BY created_at DESC, id`, user, all)
+		WHERE (user = ? OR ?) AND status = 'pending' ORDER BY created_at DESC, rowid DESC`, user, all)
 	if err != nil {
 		return nil, err
 	}

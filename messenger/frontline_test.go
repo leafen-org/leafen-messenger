@@ -1,8 +1,14 @@
 package messenger
 
 import (
+	"context"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
+
+	"leafen.org/leafen/internal/account"
+	"leafen.org/leafen/internal/delivery"
 )
 
 // Frontline access: refused while the organization doesn't manage it; on, its
@@ -102,4 +108,65 @@ func memberPK(t *testing.T, service *Service, id string) int64 {
 		t.Fatal(err)
 	}
 	return person.PK
+}
+
+// TestFrontlineAsksToInvite: a frontline member lets nobody into the workspace
+// on their own say, though its members do: who they invite is asked of its
+// administrators, no link of theirs lets anyone in — one from before they were
+// one neither —, and once they are one no more it is as it was.
+func TestFrontlineAsksToInvite(t *testing.T) {
+	routes, service := inviting(t)
+	service.UseDelivery(delivery.New(delivery.Config{Push: &http.Client{}}))
+	service.notices.subscribed = func(context.Context, string) (bool, error) { return false, nil }
+	const admin, member = "admin00000000001", "newco00000000002"
+	ok(t, call(t, routes, admin, "admin.teams.create", map[string]string{"team_name": "Team", "team_domain": "team"}), "create")
+	code := func(who string) string {
+		t.Helper()
+		return strings.TrimPrefix(ok(t, call(t, routes, who, "users.invites.link", nil), "link")["link"].(string), "/signup?invite=")
+	}
+	if err := service.Invitations().Arrived(t.Context(), account.Arrival{ID: code(admin), UserID: member, New: true}); err != nil {
+		t.Fatal(err)
+	}
+	mine := ok(t, call(t, routes, member, "auth.test", nil), "auth.test")["user_id"].(string)
+	waits := func(id string) bool {
+		t.Helper()
+		waiting, err := service.Invitations().Waits(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return waiting
+	}
+	asks := func(who string) bool {
+		t.Helper()
+		return ok(t, call(t, routes, who, "team.info", nil), "team.info")["team"].(map[string]any)["invites_need_approval"].(bool)
+	}
+	send := func(address string) map[string]any {
+		t.Helper()
+		return ok(t, call(t, routes, member, "users.invites.send", map[string]string{"emails": address}), "send")["invites"].([]any)[0].(map[string]any)
+	}
+	link := code(member)
+	if one := send("first@example.com"); !waits(link) || asks(member) || one["requested"] == true {
+		t.Fatalf("a member's: their link works %v, they ask %v, %v", waits(link), asks(member), one)
+	}
+	ok(t, call(t, routes, admin, "admin.frontline.set", map[string]string{"enabled": "true"}), "frontline access")
+	mark := func(frontline string) {
+		t.Helper()
+		ok(t, call(t, routes, admin, "admin.users.setFrontline", map[string]string{"user_id": mine, "frontline": frontline}), "mark")
+	}
+	mark("true")
+	if one := send("second@example.com"); waits(link) || !asks(member) || asks(admin) || one["requested"] != true {
+		t.Fatalf("a frontline member's: their link works %v, they ask %v, %v", waits(link), asks(member), one)
+	}
+	for _, args := range []map[string]string{nil, {"renew": "true"}} {
+		if got := call(t, routes, member, "users.invites.link", args); got["error"] != "restricted_action" {
+			t.Fatalf("a link of theirs %v: %v", args, got)
+		}
+	}
+	if !waits(code(admin)) {
+		t.Fatal("an administrator's link")
+	}
+	mark("false")
+	if one := send("third@example.com"); !waits(link) || asks(member) || one["requested"] == true {
+		t.Fatalf("a member's again: their link works %v, they ask %v, %v", waits(link), asks(member), one)
+	}
 }

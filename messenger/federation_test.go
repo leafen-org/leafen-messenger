@@ -10,13 +10,21 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"leafen.org/leafen/internal/account"
 )
 
 // twoServers are two messengers on addresses of their own, each reaching
 // the other.
 func twoServers(t *testing.T) (a, b *Service, atA, atB string) {
 	t.Helper()
-	routesA, serviceA := serverWith(t)
+	return twoServersChecked(t, nil)
+}
+
+// twoServersChecked is twoServers with the first's checks changed first.
+func twoServersChecked(t *testing.T, change func(*account.Checks)) (a, b *Service, atA, atB string) {
+	t.Helper()
+	routesA, serviceA := serverChecked(t, change)
 	routesB, serviceB := serverWith(t)
 	listenA, listenB := httptest.NewServer(routesA), httptest.NewServer(routesB)
 	t.Cleanup(listenA.Close)

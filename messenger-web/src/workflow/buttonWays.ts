@@ -1,8 +1,9 @@
-// The branch a message's button leads to ("브랜치 추가"): one of a branch step
-// after the message, whose one rule is that this button was the one pressed.
-// The message's window shows it as what the button does and keeps the two in step;
-// a step as it is kept says nothing of it.
-import { newID, through, type Branch, type Button, type Step } from "./model";
+// The branch a message's button leads to ("버튼마다 브랜치 추가"): one of a branch
+// step after the message, whose one rule is that this button was the one pressed.
+// The message's card makes one for each button; its window has each button know
+// its own, so the rule goes by the button's words as they change. A step as it
+// is kept says nothing of it.
+import { goesOn, newID, through, type Branch, type Button, type Step } from "./model";
 
 const buttonsOf = (step: Step) => (step.inputs?.buttons as Button[] | undefined) ?? [];
 const about = (step: Step) => `${step.id}.button`;
@@ -28,11 +29,21 @@ export function withWays(steps: Step[], step: Step): Step {
     return now;
   });
   const buttons = buttonsOf(step).map((button) => {
-    const branch = button.url === undefined ? branches.find((one) => leads(step, one) === button.label) : undefined;
+    const branch = goesOn(button) ? branches.find((one) => leads(step, one) === button.label) : undefined;
     return branch ? { ...button, branch: branch.id } : button;
   });
   return { ...step, inputs: { ...step.inputs, buttons } };
 }
+
+/** Whether a message's buttons could each lead to a branch of its own, and none does yet: there are several, by words of their own. */
+export function waysToMake(steps: Step[], step: Step): boolean {
+  const labels = buttonsOf(step).filter(goesOn).map((one) => one.label);
+  return labels.length > 1 && new Set(labels).size === labels.length && !buttonsOf(withWays(steps, step)).some((one) => one.branch);
+}
+
+/** The steps with a branch for each of a message's buttons, in the buttons' order. */
+export const withEachWay = (steps: Step[], step: Step): Step[] =>
+  keptWays(steps, { ...step, inputs: { ...step.inputs, buttons: buttonsOf(step).map((one) => (goesOn(one) ? { ...one, branch: newID("b") } : one)) } });
 
 /** The steps with a message as its window left it (shown, among them already): a branch step after it has a branch
  * for each button that leads to one, made right after it with the first. A branch no longer led to goes while there is
@@ -41,7 +52,7 @@ export function keptWays(steps: Step[], shown: Step): Step[] {
   if (!shown.inputs?.buttons) return steps;
   const buttons = buttonsOf(shown);
   const kept = buttons.map(({ branch: _, ...button }) => button);
-  const wanted = buttons.filter((one) => one.branch && one.url === undefined);
+  const wanted = buttons.filter((one) => one.branch && goesOn(one));
   return through(steps, (now) => {
     const at = now.findIndex((one) => one.id === shown.id);
     if (at < 0) return now;
@@ -57,7 +68,7 @@ export function keptWays(steps: Step[], shown: Step): Step[] {
     });
     const rest = branches.length > 0 && !branches.at(-1)!.conditions?.length ? branches.splice(-1) : [];
     for (const button of wanted) {
-      if (!branches.some((one) => one.id === button.branch)) branches.push({ id: button.branch!, name: button.label, color: "none", conditions: [rule(shown, button)], steps: [] });
+      if (!branches.some((one) => one.id === button.branch)) branches.push({ id: button.branch!, color: "none", conditions: [rule(shown, button)], steps: [] });
     }
     const next = [...now];
     next[at] = { ...now[at]!, inputs: { ...now[at]!.inputs, buttons: kept } };

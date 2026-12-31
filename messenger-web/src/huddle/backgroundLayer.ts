@@ -3,6 +3,7 @@
 // 2.0, its runtime and model carried with the messenger, never fetched from
 // elsewhere) says how sure it is each spot is the person; the frame is drawn
 // over the background through that, its edges soft as the model's are.
+import { mendAppFilesRead } from "@leafen/shared-web/appFiles";
 import { ImageSegmenter, type MPMask } from "@mediapipe/tasks-vision";
 import loader from "@mediapipe/tasks-vision/wasm/vision_wasm_internal.js?url&no-inline";
 import runtime from "@mediapipe/tasks-vision/wasm/vision_wasm_internal.wasm?url&no-inline";
@@ -11,16 +12,23 @@ import model from "./selfie_segmenter.tflite?url&no-inline";
 
 let made: Promise<ImageSegmenter> | null = null;
 // On the graphics card where it can be, on the processor where it can't.
+async function begun(): Promise<ImageSegmenter> {
+  const fileset = { wasmLoaderPath: loader, wasmBinaryPath: runtime };
+  const options = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetPath: model, delegate }, runningMode: "VIDEO" as const, outputConfidenceMasks: true, outputCategoryMask: false });
+  try {
+    return await ImageSegmenter.createFromOptions(fileset, options("GPU"));
+  } catch {
+    return await ImageSegmenter.createFromOptions(fileset, options("CPU"));
+  }
+}
+
+// One of its files that the browser kept cut short (shared-web/src/appFiles.ts)
+// failed it in that browser ever after: once it has come whole it begins again.
 const segmenter = () =>
-  (made ??= (async () => {
-    const fileset = { wasmLoaderPath: loader, wasmBinaryPath: runtime };
-    const options = (delegate: "GPU" | "CPU") => ({ baseOptions: { modelAssetPath: model, delegate }, runningMode: "VIDEO" as const, outputConfidenceMasks: true, outputCategoryMask: false });
-    try {
-      return await ImageSegmenter.createFromOptions(fileset, options("GPU"));
-    } catch {
-      return await ImageSegmenter.createFromOptions(fileset, options("CPU"));
-    }
-  })().catch((error) => {
+  (made ??= begun().catch(async (error: unknown) => {
+    if (await mendAppFilesRead().catch(() => false)) return begun();
+    throw error;
+  }).catch((error: unknown) => {
     made = null;
     throw error;
   }));

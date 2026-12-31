@@ -7,6 +7,7 @@ import { useState } from "react";
 import * as I from "./icons";
 import type { Words } from "./words";
 import { clockShape } from "./myPrefs";
+import { Menu } from "./Under";
 
 type While = "today" | "twoDays" | "week";
 
@@ -33,26 +34,23 @@ export function JoinSplit(props: { t: Words; label: string; green?: boolean; onJ
         <I.Caret size={14} />
       </button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={(event) => (event.stopPropagation(), setOpen(false))} />
-          <div className="m-menu m-join-menu" role="menu">
-            <div className="m-menu-group">{t("joinFor")}</div>
-            {(["today", "twoDays", "week"] as const).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                role="menuitem"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setOpen(false);
-                  props.onJoin(joinUntil(choice));
-                }}
-              >
-                {t(({ today: "joinToday", twoDays: "joinTwoDays", week: "joinWeek" } as const)[choice])}
-              </button>
-            ))}
-          </div>
-        </>
+        <Menu className="m-join-menu" onClose={() => setOpen(false)}>{() => <>
+          <div className="m-menu-group">{t("joinFor")}</div>
+          {(["today", "twoDays", "week"] as const).map((choice) => (
+            <button
+              key={choice}
+              type="button"
+              role="menuitem"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpen(false);
+                props.onJoin(joinUntil(choice));
+              }}
+            >
+              {t(({ today: "joinToday", twoDays: "joinTwoDays", week: "joinWeek" } as const)[choice])}
+            </button>
+          ))}
+        </>}</Menu>
       )}
     </div>
   );

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"leafen.org/leafen/internal/delivery"
 	"leafen.org/leafen/leafen-messenger/messenger/richtext"
@@ -31,8 +32,11 @@ func (w *web) originHead(ctx context.Context, account, origin string, ts int64) 
 	return fmt.Sprintf(originWords[w.writtenFor(ctx, account)].from, w.origin()+messageLink(origin, ts), origin)
 }
 
-// quotedText is a message's text as a quote.
-func quotedText(text string) string { return "> " + strings.ReplaceAll(text, "\n", "\n> ") }
+// quotedText is a message's text as a quote of at most so many letters: one that
+// is itself as long as a message may be goes with what is said of it all the same.
+func quotedText(text string, most int) string {
+	return cutTo("> "+strings.ReplaceAll(text, "\n", "\n> "), max(most, 0))
+}
 
 // markOrigin puts on the message a code channel was made from a line under
 // its words saying which agent has it and where (a context block), and the
@@ -92,10 +96,9 @@ func (w *web) markOrigin(ctx context.Context, me caller, origin store.Channel, a
 	return nil
 }
 
-// sayOrigin begins a code channel an agent made of a message: by the one who
-// asked, the message's link and its conversation, and what it said under
-// them.
-func (w *web) sayOrigin(ctx context.Context, me caller, origin store.Channel, asked store.Stored, channel store.Channel, asker store.Person) error {
+// originSaid is what a code channel an agent made of a message begins with, by the one
+// who asked: the message's link and its conversation, and what it said under them.
+func (w *web) originSaid(ctx context.Context, origin store.Channel, asked store.Stored, asker store.Person) (saying, error) {
 	head := w.originHead(ctx, asker.AccountID, origin.ID, asked.TS)
 	blocks := []map[string]any{{"type": "context", "block_id": "agent_channel_origin_context", "elements": []any{map[string]any{"type": "mrkdwn", "text": head, "verbatim": false}}}}
 	var said []map[string]any
@@ -109,9 +112,6 @@ func (w *web) sayOrigin(ctx context.Context, me caller, origin store.Channel, as
 		}
 	}
 	whole, err := json.Marshal(blocks)
-	if err != nil {
-		return err
-	}
-	_, _, err = w.say(ctx, me, channel, saying{text: head + ":\n" + quotedText(asked.Text), blocks: string(whole), author: store.User{PK: asker.PK, ID: asker.ID}}, nil)
-	return err
+	head += ":\n"
+	return saying{text: head + quotedText(asked.Text, maxText-utf8.RuneCountInString(head)), blocks: string(whole), author: store.User{PK: asker.PK, ID: asker.ID}}, err
 }

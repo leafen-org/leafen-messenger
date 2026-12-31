@@ -7,7 +7,9 @@
 // Whatever does something a refusal couldn't take back asks Acts right before:
 // the file's writes, which are then put back (store.Store.Write), what asks
 // another server, what the server does for the messenger (heldChecks), and what
-// is kept in memory alone.
+// is kept in memory alone. What isn't only tried is noted there as done by the
+// request it is for (nothingdone): one that then finds the file held isn't told
+// that it may be sent again.
 package trial
 
 import (
@@ -15,6 +17,8 @@ import (
 	"errors"
 	"net/http"
 	"sync/atomic"
+
+	"leafen.org/leafen/internal/nothingdone"
 )
 
 // Held is where what is only tried stops.
@@ -39,6 +43,7 @@ func (one *Trial) Came() bool { return one.came.Load() }
 func Acts(ctx context.Context) error {
 	one, tried := ctx.Value(key{}).(*Trial)
 	if !tried {
+		nothingdone.Did(ctx)
 		return nil
 	}
 	one.came.Store(true)

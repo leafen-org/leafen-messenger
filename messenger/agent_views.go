@@ -3,9 +3,11 @@ package messenger
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"regexp"
 	"slices"
+	"time"
 
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
@@ -42,15 +44,15 @@ type viewBody struct {
 }
 
 func (w *web) registerAgentViews(api *slackapi.API) {
-	api.Handle("agents.conversations.setView", changing(w.agentSetView))
-	api.Handle("agents.conversations.listViews", reading(w.agentListViews))
-	api.Handle("agents.conversations.removeView", changing(w.agentRemoveView))
+	api.Handle(agentsConversationsSetViewMethod, changing(w.agentSetView))
+	api.Handle(agentsConversationsListViewsMethod, reading(w.agentListViews))
+	api.Handle(agentsConversationsRemoveViewMethod, changing(w.agentRemoveView))
 	// The messenger's own, for its screens: a channel's tabs (Slack's
 	// listViews is its agent's alone) and what one shows.
-	api.Handle("agents.conversations.views", reading(w.agentListViews))
-	api.Handle("agents.conversations.getView", reading(w.agentGetView))
-	api.Handle("agents.conversations.getCanvas", reading(w.agentGetCanvas))
-	api.Handle("agents.conversations.setCanvasContent", changing(w.agentSetCanvasContent))
+	api.Handle(agentsConversationsViewsMethod, reading(w.agentListViews))
+	api.Handle(agentsConversationsGetViewMethod, reading(w.agentGetView))
+	api.Handle(agentsConversationsGetCanvasMethod, reading(w.agentGetCanvas))
+	api.Handle(agentsConversationsSetCanvasContentMethod, changing(w.agentSetCanvasContent))
 }
 
 var pullRequest = regexp.MustCompile(`^https://github\.com/[^/\s]+/[^/\s]+/pull/\d+/?$`)
@@ -216,7 +218,7 @@ func (w *web) agentSetView(ctx context.Context, call *slackapi.Call) (slackapi.R
 			body.CSP = was.CSP
 		}
 		if body.File != was.File {
-			told, gone, view.ID = true, before.ID, ""
+			told, gone, view.ID = true, before.ID, viewIDBeside(before.ID)
 		}
 	} else {
 		pulls := 0
@@ -233,7 +235,7 @@ func (w *web) agentSetView(ctx context.Context, call *slackapi.Call) (slackapi.R
 		}
 	}
 	if view.ID == "" {
-		view.ID = newSecret("Av", 10)
+		view.ID = newViewID(w.now())
 	}
 	if body.File != "" {
 		if err := attached(ctx, me, channel, views, cmpOr(gone, view.ID), body.File); err != nil {
@@ -272,35 +274,41 @@ func (w *web) agentSetView(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if told && body.File != "" {
 		w.tellFileShared(ctx, me, channel, body.File, me.user.ID)
 	}
-	answer := slackapi.Result{"channel_id": channel.ID, "view_id": view.ID, "type": kind, "content_version": view.Version}
-	if body.File != "" {
-		answer["file_id"] = body.File
-	}
-	if body.Canvas != "" {
-		// A canvas is a file of the same ID.
-		answer["canvas_id"], answer["file_id"] = body.Canvas, body.Canvas
-	}
-	if warning != "" {
-		answer["warning"] = warning
-	}
-	return answer, nil
+	// A canvas is a file of the same ID.
+	return slackapi.Answer(agentViewSetAnswer{ChannelID: channel.ID, ViewID: view.ID, Type: kind, ContentVersion: view.Version, FileID: cmpOr(body.Canvas, body.File),
+		CanvasID: body.Canvas, Warning: warning}), nil
+}
+
+// viewIDTime is how much of a tab's ID says when it was made.
+const viewIDTime = 15
+
+// newViewID is a new tab's ID. It begins with when the tab was made, to the
+// microsecond: a tab keeps the second it was added at alone, and tabs made one
+// after another within one stand by their IDs (store.AgentViews).
+func newViewID(at time.Time) string {
+	return fmt.Sprintf("Av%013x", at.UnixMicro()) + newSecret("", 4)
+}
+
+// viewIDBeside is an ID for the tab that takes another's place, and stands where
+// that one stood.
+func viewIDBeside(id string) string {
+	return id[:min(len(id), viewIDTime)] + newSecret("", 4)
 }
 
 // agentViewObject is a tab as listViews says it, to whoever asks (tabNamed).
-func (w *web) agentViewObject(ctx context.Context, me caller, view store.AgentView) map[string]any {
+func (w *web) agentViewObject(ctx context.Context, me caller, view store.AgentView) agentViewWire {
 	body := keptBody(view)
 	name, key := w.tabNamed(ctx, me, view, body)
-	object := map[string]any{"view_id": view.ID, "type": view.Type, "content_version": view.Version, "date_added": view.AddedAt}
-	for name, value := range map[string]string{"view_key": key, "name": name, "file_id": body.File, "pr_url": body.PR, "canvas_id": body.Canvas, "list_id": body.List} {
-		// One whose key isn't said has a file they don't read.
-		if value != "" && (name != "file_id" || key != "") {
-			object[name] = value
-		}
+	object := agentViewWire{ViewID: view.ID, Type: view.Type, ContentVersion: view.Version, DateAdded: view.AddedAt, ViewKey: key, Name: name, PRURL: body.PR,
+		CanvasID: body.Canvas, ListID: body.List}
+	// One whose key isn't said has a file they don't read.
+	if key != "" {
+		object.FileID = body.File
 	}
 	if view.OwnerBot != 0 {
 		if people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{view.OwnerBot}); err == nil {
 			if person, ok := people[view.OwnerBot]; ok {
-				object["owner_bot_user_id"] = person.ID
+				object.OwnerBotUserID = person.ID
 			}
 		}
 	}
@@ -333,17 +341,15 @@ func (w *web) agentListViews(ctx context.Context, call *slackapi.Call) (slackapi
 	if err != nil {
 		return nil, err
 	}
-	session, legacy := []map[string]any{}, []map[string]any{}
+	session, pages := []agentViewWire{}, []agentPageWire{}
 	for _, view := range views {
 		object := w.agentViewObject(ctx, me, view)
 		session = append(session, object)
 		if view.Type == "html" {
-			name, _ := object["name"].(string)
-			key, _ := object["view_key"].(string)
-			legacy = append(legacy, map[string]any{"view_id": view.ID, "view_key": key, "label": name, "content_version": view.Version})
+			pages = append(pages, agentPageWire{ViewID: view.ID, ViewKey: object.ViewKey, Label: object.Name, ContentVersion: view.Version})
 		}
 	}
-	return slackapi.Result{"session_views": session, "views": legacy}, nil
+	return slackapi.Answer(agentViewsAnswer{SessionViews: session, Views: pages}), nil
 }
 
 func (w *web) agentRemoveView(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -376,13 +382,13 @@ func (w *web) agentRemoveView(ctx context.Context, call *slackapi.Call) (slackap
 		return nil, slackapi.Refuse("view_remove_failed")
 	}
 	w.tellViews(ctx, me, channel)
-	return slackapi.Result{"channel_id": channel.ID, "view_id": matching[0].ID}, nil
+	return slackapi.Answer(agentViewRemovedAnswer{ChannelID: channel.ID, ViewID: matching[0].ID}), nil
 }
 
 // tellViews has a code channel's people see its tabs as they are.
 func (w *web) tellViews(ctx context.Context, me caller, channel store.Channel) {
 	if accounts, err := me.data.MemberAccounts(ctx, channel.PK); err == nil {
-		w.live.Send(accounts, realtime.Event{"type": "agent_views_changed", "channel_id": channel.ID})
+		w.live.Send(accounts, realtime.Event(slackapi.Fields(agentViewsChangedEventWire{Type: agentViewsChangedEvent, ChannelID: channel.ID})))
 	}
 }
 
@@ -393,17 +399,12 @@ func (w *web) agentGetView(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if err != nil {
 		return nil, err
 	}
-	views, err := me.data.AgentViews(ctx, channel.PK)
+	view, err := agentViewNamed(ctx, me, channel, arg(call, "view_id"))
 	if err != nil {
 		return nil, err
 	}
-	at := slices.IndexFunc(views, func(one store.AgentView) bool { return one.ID == arg(call, "view_id") })
-	if at < 0 {
-		return nil, slackapi.Refuse("view_not_found")
-	}
-	view := views[at]
 	body := keptBody(view)
-	object := w.agentViewObject(ctx, me, view)
+	of := w.agentViewObject(ctx, me, view)
 	if body.File != "" && body.Content == "" {
 		file, err := pageShown(ctx, me, view, body.File)
 		if err != nil {
@@ -413,9 +414,7 @@ func (w *web) agentGetView(ctx context.Context, call *slackapi.Call) (slackapi.R
 			return nil, err
 		}
 	}
-	object["content"], object["csp"], object["base_branch"], object["head_branch"] = body.Content, body.CSP, body.Base, body.Head
-	if body.Blocks != "" {
-		object["blocks"] = json.RawMessage(body.Blocks)
-	}
-	return slackapi.Result{"view": object}, nil
+	return slackapi.Answer(agentViewAnswer{View: agentViewShownWire{ViewID: of.ViewID, Type: of.Type, ContentVersion: of.ContentVersion, DateAdded: of.DateAdded,
+		ViewKey: of.ViewKey, Name: of.Name, FileID: of.FileID, PRURL: of.PRURL, CanvasID: of.CanvasID, ListID: of.ListID, OwnerBotUserID: of.OwnerBotUserID,
+		Content: body.Content, CSP: filled(body.CSP), BaseBranch: body.Base, HeadBranch: body.Head, Blocks: json.RawMessage(body.Blocks)}}), nil
 }

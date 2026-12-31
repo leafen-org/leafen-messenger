@@ -47,7 +47,8 @@
   gap: 16px;
 }
 .m-admin-people-band > input {
-  width: 200px;
+  flex: 0 1 max(200px, calc(var(--said, 0px) + 2px));
+  min-width: 0;
   height: 28px;
   margin-inline-start: auto;
   padding: 0 8px;

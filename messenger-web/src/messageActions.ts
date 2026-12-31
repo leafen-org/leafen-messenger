@@ -8,11 +8,14 @@ import { broadcast } from "./liveBus";
 import type { Conversation, Person, ShownMessage } from "./Frame";
 import { press, pressKeys } from "./inTurn";
 import type { MessageActions } from "./Message";
+import { toSlackText } from "./mrkdwn";
+import { sayAlone } from "./remind";
 import { picturesHere } from "./sendFiles";
 import type { useTodos } from "./useTodos";
 import { tellUnread } from "./leftMarks";
 import { threadWaits, unreadFrom } from "./unreadMarks";
 import { waitingArgs } from "./waitingFiles";
+import { words } from "./words";
 
 /** Changes a message where it shows; null takes it away. */
 export type Change = (ts: string, how: (message: ShownMessage) => ShownMessage | null) => void;
@@ -154,7 +157,7 @@ export function messageActions(scope: {
       const open = scope.open();
       if (open) void callMethod("chat.deleteAttachment", { channel: open.id, ts, link: url }).then((answer) => !answer.ok && scope.failed(answer.error));
     },
-    onPress: async (ts, value) => {
+    onPress: async (ts, value, label, thread) => {
       const open = scope.open();
       if (!open) return;
       // A request to invite someone, told an administrator by the messenger's bot: approved or denied as on the
@@ -185,9 +188,14 @@ export function messageActions(scope: {
       // The run a workflow's goes on with is said before it does: a form it comes to opens here (workflow/Runs.tsx).
       if (!value.startsWith("access|")) broadcast({ type: "workflow_pressed", run: value.split("|")[0] });
       const answer = await callMethod(value.startsWith("access|") ? "links.requests.decide" : "workflows.steps.press", { channel: open.id, ts, value });
-      if (!answer.ok) scope.failed(answer.error);
+      if (!answer.ok) {
+        // Which it was is said beside it, to the reader alone; one that was off says so to everyone, in its place.
+        if (answer.error === "button_not_yours") sayAlone(open.id, words()("buttonNotYours", { button: toSlackText(label, {}) }), undefined, thread);
+        else if (answer.error !== "button_off") scope.failed(answer.error);
+        return answer.error;
+      }
       // A button that stays goes on with a run of the reader's own, known by the answer.
-      else if ("run_id" in answer && answer.run_id && !value.startsWith(`${answer.run_id}|`)) broadcast({ type: "workflow_pressed", run: answer.run_id });
+      if ("run_id" in answer && answer.run_id && !value.startsWith(`${answer.run_id}|`)) broadcast({ type: "workflow_pressed", run: answer.run_id });
     },
     onPin: (ts, pin) => {
       const open = scope.open();

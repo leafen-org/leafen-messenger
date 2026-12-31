@@ -10,9 +10,12 @@ import { typedValues } from "@leafen/shared-web/typedValues";
 
 import { callMethod } from "./adminCalls";
 import type { ConversationObject } from "../conversationsWire.generated";
+import { ListPick } from "../ListPick";
 import type { Word, Words } from "../words";
 import type { AdminShared } from "./AdminPage";
-import { HistoryRow, RetentionRow, type Override, type Retention } from "./RetentionRow";
+import { AgentsRow } from "./AgentsRow";
+import { HistoryRow, RetentionRow, type AskFirst } from "./RetentionRow";
+import { PreviewRows } from "./PreviewRows";
 import { Choices, SettingLink, SettingRow, Tick } from "./SettingRow";
 import { clockShape } from "../myPrefs";
 import { channelsByName } from "../nameOrder";
@@ -21,44 +24,10 @@ import { useEvery } from "./adminCalls";
 import { OWN_LANGUAGE_NAMES } from "../ownLanguageNames";
 import { DEFAULT_THEME, themeOf } from "../palette";
 import { ThemeCards, themeWord } from "../Themes";
+import type { WorkspaceRules, WorkspaceSettings as Settings } from "../adminRulesWire.generated";
+import type { AdminTeamSettings as Team } from "../adminWorkspaceWire.generated";
 
-export type Settings = {
-  display_real_names: boolean;
-  display_real_names_in_mentions: boolean;
-  display_email_addresses: string;
-  slack_connect_profile: "" | "standard";
-  allow_display_pronouns: boolean;
-  display_phone_numbers: boolean;
-  custom_username_policy: string;
-  dnd_enabled: boolean;
-  dnd_start_hour: string;
-  dnd_end_hour: string;
-  show_join_leave: boolean;
-  workflow_export_enabled: boolean;
-  canvas_history_enabled: boolean;
-  canvas_printing_enabled: boolean;
-  canvas_restricted_sharing: boolean;
-  canvas_update_messages_disabled: boolean;
-  lists_enabled: boolean;
-  list_restricted_sharing: boolean;
-  start_channel: string;
-  blocked_previews: string[];
-  locale: string;
-  // The theme of those who chose none of their own, "" none chosen (gray, DEFAULT_THEME).
-  theme: string;
-  alt_text_reminder: string;
-  alt_text_policy_link: string;
-  retention: Retention | null;
-  files_keep_deleted: boolean;
-  canvas_retention_days: number;
-  canvas_keep_deleted: boolean;
-  retention_override: Override;
-  signup_by_domain: boolean;
-  signup_domains: string[];
-};
-
-export type Keeping = { keep_messages: number; keep_files: number };
-export type Team = { name: string; domain: string; url: string; default_channels: string[] };
+type Keeping = Pick<WorkspaceRules, "keep_messages" | "keep_files">;
 
 // Every half hour of a day, for the do-not-disturb hours.
 const HALF_HOURS = Array.from({ length: 48 }, (_, at) => `${String(Math.floor(at / 2)).padStart(2, "0")}:${at % 2 ? "30" : "00"}`);
@@ -69,7 +38,7 @@ export function SettingsTab(o: AdminShared & {
   team: Team | null;
   saveSettings: (change: Partial<Settings>) => Promise<boolean>;
   keep: (change: Partial<Keeping>) => Promise<boolean>;
-  askFirst: (help: string) => Promise<boolean>;
+  askFirst: AskFirst;
   saveDefaults: (channels: string[]) => Promise<boolean>;
 }) {
   const { t, settings: set, team } = o;
@@ -80,7 +49,7 @@ export function SettingsTab(o: AdminShared & {
   // Its primary owner alone deletes the workspace.
   const [owned, setOwned] = useState(false);
   useEffect(() => {
-    void callMethod("admin.workspace.deletion").then((answer) => setOwned(answer.ok && Boolean(answer.can_delete)));
+    void callMethod("admin.workspace.deletion").then((answer) => setOwned(answer.ok && answer.can_delete));
   }, []);
   const general = channels.find((one) => one.is_general)?.name ?? "…";
   // A line of one box to tick.
@@ -105,9 +74,9 @@ export function SettingsTab(o: AdminShared & {
         help={t("setLanguageHelp", { language: LANGUAGE_OPTIONS.find((one) => one.value === set?.locale)?.label ?? set?.locale ?? "" })}
         value={set ? set.locale : null} save={(locale) => o.saveSettings({ locale })}>
         {(locale, put) => (
-          <select aria-label={t("setLanguage")} value={locale} onChange={(event) => put(event.target.value)}>
+          <ListPick aria-label={t("setLanguage")} value={locale} onChange={(event) => put(event.target.value)}>
             {OWN_LANGUAGE_NAMES.map((one) => <option key={one.value} value={one.value} lang={one.value}>{one.label}</option>)}
-          </select>
+          </ListPick>
         )}
       </SettingRow>
       <SettingRow t={t} title={t("setTheme")} help={t("setThemeHelp", { theme: t(themeWord(set?.theme)) })}
@@ -123,10 +92,10 @@ export function SettingsTab(o: AdminShared & {
             <DefaultChannels t={t} channels={channels.filter((one) => !one.is_general)} chosen={given.chosen} choose={(chosen) => put({ ...given, chosen })} />
             <label className="m-setting-line">
               <span>{t("setStartChannel")}</span>
-              <select aria-label={t("setStartChannel")} value={given.chosen.includes(given.start) ? given.start : ""} onChange={(event) => put({ ...given, start: event.target.value })}>
+              <ListPick aria-label={t("setStartChannel")} value={given.chosen.includes(given.start) ? given.start : ""} onChange={(event) => put({ ...given, start: event.target.value })}>
                 <option value="">#{general}</option>
                 {given.chosen.map((id) => <option key={id} value={id}>#{channels.find((one) => one.id === id)?.name ?? id}</option>)}
-              </select>
+              </ListPick>
             </label>
           </>
         )}
@@ -200,13 +169,13 @@ export function SettingsTab(o: AdminShared & {
         {(dnd, put) => (
           <div className="m-setting-dnd">
             <Tick label={t("setDndTick")} value={dnd.on} set={(on) => put({ ...dnd, on })} />
-            <select aria-label={t("setDndStart")} value={dnd.start} disabled={!dnd.on} onChange={(event) => put({ ...dnd, start: event.target.value })}>
+            <ListPick aria-label={t("setDndStart")} value={dnd.start} disabled={!dnd.on} onChange={(event) => put({ ...dnd, start: event.target.value })}>
               {HALF_HOURS.map((hour) => <option key={hour} value={hour}>{clockOf(hour)}</option>)}
-            </select>
+            </ListPick>
             <span>{t("setDndFrom")}</span>
-            <select aria-label={t("setDndEnd")} value={dnd.end} disabled={!dnd.on} onChange={(event) => put({ ...dnd, end: event.target.value })}>
+            <ListPick aria-label={t("setDndEnd")} value={dnd.end} disabled={!dnd.on} onChange={(event) => put({ ...dnd, end: event.target.value })}>
               {HALF_HOURS.map((hour) => <option key={hour} value={hour}>{clockOf(hour)}</option>)}
-            </select>
+            </ListPick>
           </div>
         )}
       </SettingRow>
@@ -239,6 +208,8 @@ export function SettingsTab(o: AdminShared & {
         {(on, put) => <Choices name="lists" value={on} set={put} choices={[[true, t("setListsOn"), t("setListsOnHelp")], [false, t("setListsOff"), t("setListsOffHelp")]]} />}
       </SettingRow>
       {tick("list_restricted_sharing", "setListShare", "setListShareHelp", "setListShareTick")}
+      <AgentsRow t={t} settings={set} save={o.saveSettings} />
+      <PreviewRows t={t} settings={set} save={o.saveSettings} onApps={() => o.onPart("apps")} />
     </>
   );
 }
@@ -258,10 +229,10 @@ function DefaultChannels({ t, channels, chosen, choose }: { t: Words; channels: 
           <button type="button" className="m-plain" aria-label={t("remove")} onClick={() => choose(chosen.filter((one) => one !== id))}>×</button>
         </span>
       ))}
-      <select aria-label={t(word)} value="" onChange={(event) => event.target.value && choose([...chosen, event.target.value])}>
+      <ListPick aria-label={t(word)} value="" onChange={(event) => event.target.value && choose([...chosen, event.target.value])}>
         <option value="">{t(word)}</option>
         {channels.filter((one) => !chosen.includes(one.id)).map((one) => <option key={one.id} value={one.id}>#{one.name}</option>)}
-      </select>
+      </ListPick>
     </div>
   );
 }

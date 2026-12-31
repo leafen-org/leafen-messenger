@@ -88,18 +88,6 @@
   color: var(--m-text-bright);
   font: 700 13px var(--m-font);
 }
-.m-emoji-easy {
-  display: flex;
-  flex: none;
-  align-items: center;
-  padding: 4px 16px;
-  border-top: 1px solid var(--m-line);
-}
-.m-emoji-easy > span {
-  margin-inline-end: auto;
-  color: var(--m-text-dim);
-  font-size: 13px;
-}
 .m-emoji-grid {
   display: grid;
   grid-template-columns: repeat(9, 36px);
@@ -187,6 +175,26 @@
 .m-emoji-name span {
   color: var(--m-text-dim);
   font-size: 12px;
+}
+/* One that starts a workflow has the foot in the accent, as high as for any other. */
+.m-emoji-foot[data-starts] {
+  background: var(--m-accent-soft);
+}
+.m-emoji-foot[data-starts] .m-emoji-name {
+  flex: 1;
+  min-width: 0;
+}
+.m-emoji-foot[data-starts] .m-emoji-name :is(strong, .m-emoji-starts) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-emoji-foot[data-starts] .m-emoji-name span {
+  color: var(--m-text);
+}
+.m-emoji-foot[data-starts] .m-emoji-name > span {
+  display: flex;
+  white-space: pre;
 }
 .m-suggest-emoji {
   width: 20px;

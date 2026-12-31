@@ -5,6 +5,7 @@
 import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
 import { useContext, useState } from "react";
 
+import { sayWhy } from "./act";
 import { callMethod } from "./api";
 import type { Copied } from "./copy";
 import { whyWords } from "./FailedLine";
@@ -14,16 +15,35 @@ import { Over } from "./Confirm";
 import { PeopleContext } from "./usePeople";
 import type { Words } from "./words";
 import { namesStrong } from "./namesStrong";
+import { EVERY, usePlaceSeen, useRules } from "./workspaceRules";
 
-/** "멤버 이메일 주소 복사": the addresses the workspace shows, one after another. */
+// The most people asked of in one call (users.infos).
+const MOST_ASKED = 100;
+
+/** "멤버 이메일 주소 복사": the addresses shown in the workspace before the reader, one after another. */
 export function CopyEmails(o: { t: Words; ids: string[]; copied: Copied }) {
-  const { t } = o;
+  const { t } = o, place = usePlaceSeen();
   const users = useContext(PeopleContext).users;
-  // As they are shown: the server tells no other (personIn.ts).
-  const emails = o.ids.map((id) => users[id]?.profile?.email ?? "").filter(Boolean);
-  if (emails.length === 0) return null;
+  // As every workspace of the reader's shows them: the server tells no other (personIn.ts). Where this one shows
+  // more than that, those left out are asked of here as they are copied.
+  const known = (id: string) => users[id]?.profile?.email ?? "";
+  const shows = useRules().emails, more = shows !== "none" && shows !== useRules(EVERY).emails;
+  const [asking, setAsking] = useState(false);
+  if (!more && !o.ids.some(known)) return null;
+  const copy = async () => {
+    const theirs = new Map(o.ids.map((id) => [id, known(id)]));
+    const left = more ? o.ids.filter((id) => !known(id) && !users[id]?.is_bot && !users[id]?.is_external) : [];
+    setAsking(true);
+    for (let from = 0; from < left.length; from += MOST_ASKED) {
+      const answer = await callMethod("users.infos", { users: left.slice(from, from + MOST_ASKED).join(","), team_id: place });
+      if (!answer.ok) return setAsking(false), sayWhy(answer.error);
+      for (const user of answer.users) theirs.set(user.id, user.profile?.email ?? "");
+    }
+    setAsking(false);
+    await o.copied.copy("emails", [...theirs.values()].filter(Boolean).join(", "));
+  };
   return (
-    <button type="button" className="m-settings-row" onClick={() => void o.copied.copy("emails", emails.join(", "))}>
+    <button type="button" className="m-settings-row" disabled={asking} onClick={() => void copy()}>
       {t("copyMemberEmails")}
       {o.copied.said === "emails" && <span className="m-copied-note">{t("copied")}</span>}
     </button>

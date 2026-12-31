@@ -9,9 +9,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/livekit/livekit-server/pkg/config"
@@ -37,9 +39,20 @@ type Server struct {
 	// room, whatever word of LiveKit's they still have (Handler). Set it
 	// before the server answers; nil for whoever has a word.
 	In func(room, person string) bool
+	// Outside is what an administrator named at the server's start for its
+	// media to come by (outside.go). Set it before the server answers.
+	Outside Outside
 
 	mu      sync.Mutex
 	started *running
+	// taken is when the port Outside names was first seen taken since it last
+	// opened, refused when LiveKit last didn't start by it though it opened,
+	// shutPort why it can't be come by as it was last looked at.
+	taken, refused time.Time
+	shutPort       atomic.Pointer[error]
+	// found is what the addresses Outside names were as last asked for.
+	naming sync.Mutex
+	found  found
 	// asked is when someone was last given a place.
 	asked time.Time
 	// shut is how long after its last room its door closes, rest how long
@@ -66,9 +79,12 @@ func (server *Server) Stop() {
 
 type running struct {
 	// here says its media are at this computer's own address alone
-	// (OnlyHere), and media is the port of UDP they come and go by.
+	// (OnlyHere, or the port named couldn't be opened), and media is the port
+	// of UDP they come and go by.
 	here  bool
 	media int
+	// told is the addresses it was told are its own (nodeIP).
+	told string
 	// over is closed as it stops before its rest (Stop).
 	over        chan struct{}
 	key, secret string
@@ -133,13 +149,13 @@ const again = time.Minute
 func (server *Server) Ready() { _, _ = server.ready() }
 
 // ready starts LiveKit's server when it isn't; anew, once no huddle goes on,
-// where others reach the server since it started for this computer alone.
+// where people would come to it otherwise than they do since it started (stale).
 func (server *Server) ready() (*running, error) {
-	here := server.OnlyHere != nil && server.OnlyHere()
+	here := server.here()
 	server.mu.Lock()
 	defer server.mu.Unlock()
 	server.asked = time.Now()
-	if run := server.started; run != nil && run.here && !here {
+	if run := server.started; run != nil && !here && server.stale(run) {
 		if empty, err := run.empty(); err == nil && empty {
 			server.started = nil
 			close(run.over)
@@ -153,7 +169,7 @@ func (server *Server) ready() (*running, error) {
 	if server.failed != nil && time.Since(server.failedAt) < again {
 		return nil, server.failed
 	}
-	started, err := start(here)
+	started, err := server.start(here)
 	if err != nil {
 		server.failed, server.failedAt = err, time.Now()
 		return nil, err
@@ -220,16 +236,49 @@ func (run *running) stop() {
 
 var countersOnce sync.Once
 
-func start(here bool) (*running, error) {
+// start starts LiveKit's server: at this computer's own address alone where
+// it alone reaches the server (here), else as its administrator named, or by
+// any port that is free and the addresses this computer knows of itself. A
+// port named that can't be opened is never another one on the network unsaid:
+// whoever isn't on this computer then comes by the door alone.
+func (server *Server) start(here bool) (*running, error) {
+	port, told := 0, []netip.Addr(nil)
+	if !here {
+		port = server.Outside.port
+		told = server.find(context.Background()).addresses
+	}
+	if port == 0 {
+		return start(here, 0, told)
+	}
+	shut := server.awaitPort()
+	if shut == nil {
+		run, err := start(false, port, told)
+		if err == nil {
+			server.refused = time.Time{}
+			return run, nil
+		}
+		// Taken since, or not to be opened at one of its addresses.
+		server.refused, shut = time.Now(), err
+		server.shutPort.Store(&shut)
+	}
+	guard.Logged().Warn(portTrouble(port, shut).String(), "why", shut.Error())
+	return start(true, 0, nil)
+}
+
+// start starts it at a port of UDP (media, 0 for one that is free), telling
+// people the addresses told beside the ones this computer knows of itself.
+func start(here bool, media int, told []netip.Addr) (*running, error) {
 	port, err := free("tcp", true)
 	if err != nil {
 		return nil, err
 	}
-	udp, err := free("udp", here)
-	if err != nil {
-		return nil, err
+	udp := media
+	if udp == 0 {
+		if udp, err = free("udp", here); err != nil {
+			return nil, err
+		}
 	}
-	run := &running{here: here, media: udp, key: "leafen", secret: random(), turnSecret: random(), over: make(chan struct{})}
+	run := &running{here: here, media: udp, told: nodeIP(told), key: "leafen", secret: random(), turnSecret: random(), over: make(chan struct{})}
 	// Its address is this computer's own, said beside those of its network:
 	// told none, it would ask servers on the internet what its address is.
 	// It is the IPv6 one, for LiveKit says it of each of its ports of that
@@ -238,6 +287,9 @@ func start(here bool) (*running, error) {
 	// and answer nobody who comes by the door, where 127.0.0.1 is reached.
 	// Of TCP it opens no port of its own, whose number would be the same in
 	// every LiveKit: who can't reach the one for UDP comes by the door.
+	// The address an administrator named is said the same way, of its ports of
+	// that address's family; it is none of this computer's own (nodeIP), so
+	// whichever of them comes to have it, each still answers at its own.
 	addresses := ""
 	if here {
 		addresses = `ips: { includes: ["127.0.0.1/32", "::1/128"] }`
@@ -251,7 +303,7 @@ rtc:
   udp_port: %d
   tcp_port: 0
   use_external_ip: false
-  node_ip: "::1"
+  node_ip: %q
   advertise_internal_ip: true
   enable_loopback_candidate: true
   stun_servers: []
@@ -263,7 +315,7 @@ room:
   empty_timeout: 60
   departure_timeout: 20
   max_participants: %d
-`, port, run.key, run.secret, udp, addresses, most), true, nil, nil)
+`, port, run.key, run.secret, udp, run.told, addresses, most), true, nil, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -29,14 +29,9 @@ func (w *web) audit(writer *store.Writer, me caller, action string, entity, deta
 
 // auditAt is audit where the time of what was done is known already.
 func auditAt(writer *store.Writer, me caller, action string, entity, details map[string]any, at time.Time) error {
-	who := me.audited()
-	if who.Name == "" && me.user.PK != 0 {
-		// An app's bot, a workflow's, or someone it was done for.
-		found, err := writer.AuditedPerson(me.workspace.Org, me.user.PK)
-		if err != nil {
-			return err
-		}
-		who = found
+	who, err := me.doer(writer)
+	if err != nil {
+		return err
 	}
 	return auditAs(writer, me.workspace.Org, me.doneIn(), who, action, entity, details, at)
 }
@@ -44,6 +39,15 @@ func auditAt(writer *store.Writer, me caller, action string, entity, details map
 // audited is a caller as a record names who did something.
 func (me caller) audited() store.AuditedPerson {
 	return store.AuditedPerson{ID: me.user.ID, Name: me.account.Name, Email: me.account.Email}
+}
+
+// doer is audited, an app's bot, a workflow's or someone it was done for
+// among them.
+func (me caller) doer(writer *store.Writer) (store.AuditedPerson, error) {
+	if who := me.audited(); who.Name != "" || me.user.PK == 0 {
+		return who, nil
+	}
+	return writer.AuditedPerson(me.workspace.Org, me.user.PK)
 }
 
 // doneIn is the workspace something the caller does is done in, "" where only

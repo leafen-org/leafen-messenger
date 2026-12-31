@@ -12,6 +12,8 @@ import { useLive } from "./liveBus";
 import type { Words } from "./words";
 
 const SHOWN = 5;
+// The most of its words one read answers, in bytes (the server's fileTextMost): one longer has more after its first lines.
+const PART = 64 << 10;
 // Its first lines, how many it has in all where the server counts them (a
 // file one may edit, which is never long), and whether there are more.
 type Read = { lines: string[]; of?: number; more: boolean };
@@ -29,7 +31,8 @@ async function read(file: string): Promise<Read | null | { why: string }> {
   return { lines: lines.slice(0, SHOWN), of, more: Boolean(read.content_next) || lines.length > SHOWN };
 }
 
-export function WordsPreview({ t, file, onOpen }: { t: Words; file: string; onOpen: () => void }) {
+/** size and lines are what the file's record says of it, so that its card stands as high before its lines are read as after. */
+export function WordsPreview({ t, file, size, lines, onOpen }: { t: Words; file: string; size: number; lines?: number; onOpen: () => void }) {
   const [shown, setShown] = useState<Read | null | undefined>(known.get(file));
   const [why, setWhy] = useState("");
   const place = useRef<HTMLDivElement>(null);
@@ -52,10 +55,11 @@ export function WordsPreview({ t, file, onOpen }: { t: Words; file: string; onOp
   });
   if (why) return <ReadFailed t={t} why={why} words={t("filePreviewFailed")} onRetry={look} />;
   if (shown === null) return null;
+  const room = Array<string>(Math.min(lines ?? SHOWN, SHOWN)).fill(""), more = shown ? shown.more : (lines ?? 0) > SHOWN || size > PART, of = shown ? shown.of : lines;
   return (
     <div className="m-words-preview" ref={place} aria-busy={shown === undefined}>
-      <ol dir={readsFromRight() ? "auto" : undefined}>{(shown?.lines ?? Array<string>(SHOWN).fill("")).map((line, at) => <li key={at}>{line || "\u200b"}</li>)}</ol>
-      {shown?.more && <button type="button" onClick={onOpen}>{shown.of ? t("wordsMore", { count: shown.of }) : t("wordsMoreUncounted")}</button>}
+      <ol dir={readsFromRight() ? "auto" : undefined}>{(shown?.lines ?? room).map((line, at) => <li key={at}>{line || "\u200b"}</li>)}</ol>
+      {more && <button type="button" onClick={onOpen}>{of ? t("wordsMore", { count: of }) : t("wordsMoreUncounted")}</button>}
     </div>
   );
 }

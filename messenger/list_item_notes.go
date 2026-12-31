@@ -139,18 +139,23 @@ func (w *web) itemHistory(ctx context.Context, call *slackapi.Call) (slackapi.Re
 
 // keepItem keeps an item as it now stands, its people and files with it,
 // keeps what changed in its fields, tells those who hear of them, and tells
-// the people it was given to or taken from (before, those it named).
+// the people it was given to or taken from (before, those it named). One that
+// stands as it did isn't edited: neither it nor the list is anyone's since.
 func (w *web) keepItem(writer *store.Writer, open openList, item store.ListItem, before []string) (store.ListItem, error) {
 	now, made := w.now(), item.PK == 0
 	was := map[string]json.RawMessage{}
+	item.Done = done(open.list, item)
 	if !made {
 		kept, err := writer.ItemOf(item.List, item.ID)
 		if err != nil {
 			return item, err
 		}
+		if kept.Done == item.Done && kept.Parent == item.Parent && kept.Position == item.Position && maps.EqualFunc(kept.Cells, item.Cells, sameCell) {
+			return kept, nil
+		}
 		was = kept.Cells
 	}
-	item.Done, item.UpdatedBy, item.UpdatedAt = done(open.list, item), open.me.user.PK, now.Unix()
+	item.UpdatedBy, item.UpdatedAt = open.me.user.PK, now.Unix()
 	var err error
 	if item.PK == 0 {
 		item, err = writer.AddListItem(item)
@@ -171,6 +176,8 @@ func (w *web) keepItem(writer *store.Writer, open openList, item store.ListItem,
 	}
 	return item, writer.ListEdited(open.file.PK, open.me.user.PK, now)
 }
+
+func sameCell(one, other json.RawMessage) bool { return string(one) == string(other) }
 
 // tellGivenItems tells people just given a list of the items in it that name them:
 // those whoever named them was asked about, before the people could open it.

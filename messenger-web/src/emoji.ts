@@ -3,6 +3,7 @@
 // character, the picker's categories, finding by name, the ones the reader uses
 // most, and skin tones (the reader's, and an emoji's character and name in
 // one).
+import { soNamedFirst } from "@leafen/shared-web/soNamed";
 import { useSyncExternalStore } from "react";
 
 import { act } from "./act";
@@ -27,8 +28,6 @@ const called = (names: string[]) => names.flatMap((name) => BY_NAME.get(name) ??
 /** Those that say how work goes: done, seen, thanks, which one, how pressing. */
 export const WORK = called(["white_check_mark", "eyes", "raised_hands", "pray", "heavy_plus_sign", "clap", "bulb", "dart", "wave", "+1", "tada", "one", "two", "three",
   "mega", "white_circle", "large_blue_circle", "red_circle", "cool", "ok", "sos", "rotating_light", "rocket", "fire", "heart", "100"]);
-/** The reactions at hand for any message. */
-export const EASY = called(["slightly_smiling_face", "+1", "heavy_check_mark", "heart", "eyes"]);
 
 // The emoji the workspace's people added (emoji.list): each name's picture,
 // or the emoji it is another name of.
@@ -130,23 +129,24 @@ export function emojiCalled(name: string): Emoji | undefined {
   return found && emojiNamed(found[0]);
 }
 
-/** Emoji whose names hold the words: those a name starts with them first,
+/** Emoji whose names hold the words: the one named just them first, those a name of starts with them,
  * then those a word for them in the screen's language starts with, then the
  * rest holding them. */
 export function findEmoji(words: string, limit = 120): Emoji[] {
   const wanted = words.trim().toLowerCase().replace(/^:|:$/g, "");
   if (!wanted) return [];
   const tiers: Emoji[][] = [[], [], []];
+  const namesOf = (emoji: Emoji) => (local?.names[emoji.name] ? [...emoji.names, local.names[emoji.name]!] : emoji.names);
   for (const emojis of [ownEmojis(), ...CATEGORIES.map((category) => category.emojis)]) {
     for (const emoji of emojis) {
-      const named = local?.names[emoji.name] ? [...emoji.names, local.names[emoji.name]!] : emoji.names;
+      const named = namesOf(emoji);
       const found = foundBy(emoji);
       if (named.some((name) => name.startsWith(wanted))) tiers[0]!.push(emoji);
       else if (found.some((name) => name.startsWith(wanted))) tiers[1]!.push(emoji);
       else if (found.some((name) => name.includes(wanted))) tiers[2]!.push(emoji);
     }
   }
-  return tiers.flat().slice(0, limit);
+  return soNamedFirst(tiers.flat(), wanted, namesOf).slice(0, limit);
 }
 
 const USED = "emoji-used";

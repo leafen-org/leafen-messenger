@@ -16,11 +16,14 @@ import type { Section, SectionFilter, SectionSort } from "./useSections";
 import { Avatar } from "./ui";
 import type { Words } from "./words";
 import { sectionWordsOf } from "./SectionNotice";
+import { Menu } from "./Under";
 
 /** A sidebar row as a section arranges it. */
 export type SectionItem = {
   key: string;
   name: string;
+  // What tells a person from another of their name (peopleNames.ts).
+  apart?: string;
   unread: number;
   mentions: number;
   // What its row's badge counts.
@@ -152,7 +155,7 @@ export function SectionNameDialog(props: {
 }
 
 /** A conversation the reader may put in a section. */
-export type Pickable = { id: string; kind: "channel" | "group" | "person"; name: string; isPrivate?: boolean; count?: number };
+export type Pickable = { id: string; kind: "channel" | "group" | "person"; name: string; apart?: string; isPrivate?: boolean; count?: number };
 
 /** Those a shared section holds that its reader isn't told of: how many it lets them into, and how many not. */
 export type Unnamed = { invited: number; closed: number; onBack: () => void };
@@ -239,17 +242,14 @@ export function SectionConversationsDialog(props: {
               {t(kind === "all" ? "pickAll" : kind === "channels" ? "pickChannels" : "pickDirect")} <I.Caret size={12} />
             </button>
             {kinds && (
-              <>
-                <div className="m-menu-catch" role="presentation" onClick={() => setKinds(false)} />
-                <div className="m-menu m-move-menu" role="menu">
-                  {(["all", "channels", "direct"] as const).map((value) => (
-                    <button key={value} type="button" role="menuitemradio" aria-checked={kind === value} onClick={() => (setKind(value), setKinds(false))}>
-                      <span className="m-menu-check">{kind === value && <I.Check size={14} />}</span>
-                      <span>{t(value === "all" ? "pickAll" : value === "channels" ? "pickChannels" : "pickDirect")}</span>
-                    </button>
-                  ))}
-                </div>
-              </>
+              <Menu className="m-move-menu" onClose={() => setKinds(false)}>{() => <>
+                {(["all", "channels", "direct"] as const).map((value) => (
+                  <button key={value} type="button" role="menuitemradio" aria-checked={kind === value} onClick={() => (setKind(value), setKinds(false))}>
+                    <span className="m-menu-check">{kind === value && <I.Check size={14} />}</span>
+                    <span>{t(value === "all" ? "pickAll" : value === "channels" ? "pickChannels" : "pickDirect")}</span>
+                  </button>
+                ))}
+              </>}</Menu>
             )}
           </span>
           <button type="button" className={`m-outline${chosenOnly ? " m-pressed" : ""}`} aria-pressed={chosenOnly} onClick={() => setChosenOnly(!chosenOnly)}>
@@ -300,7 +300,7 @@ export function SectionConversationsDialog(props: {
               ) : (
                 <Avatar name={item.name} size={20} />
               )}
-              <strong>{item.name}</strong>
+              <strong>{item.name}{item.apart && <small className="m-namesake" dir="auto"> {item.apart}</small>}</strong>
               {where(item.id)}
             </label>
           ))}

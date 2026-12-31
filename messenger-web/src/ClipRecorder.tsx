@@ -10,9 +10,11 @@ import { Over } from "./Confirm";
 import { devicesClosed } from "./devicesHere";
 import { cameraWith, huddleBackdrop, type Backdrop } from "./huddle/background";
 import * as I from "./icons";
+import { ListPick } from "./ListPick";
 import { CLIP_MOST, clockOf, Recording, Stage, stillOf, type Recorded } from "./recorder";
 import { StillPicker } from "./StillPicker";
 import { initials } from "./ui";
+import { Menu } from "./Under";
 import type { ClipFacts } from "./useAttachments";
 import type { Words } from "./words";
 
@@ -196,7 +198,7 @@ export function ClipRecorder(props: { t: Words; me: { name: string; photo?: stri
   const picks = (kind: MediaDeviceKind, name: string, current: MediaStream | null) => (
     <label className="m-clip-device">
       <span>{t(kind === "videoinput" ? "cameraWord" : "microphoneWord")}</span>
-      <select
+      <ListPick
         value={current?.getTracks()[0]?.getSettings().deviceId ?? kept(name)}
         onChange={(event) => {
           try {
@@ -208,7 +210,7 @@ export function ClipRecorder(props: { t: Words; me: { name: string; photo?: stri
         }}
       >
         {devices.filter((one) => one.kind === kind).map((one) => <option key={one.deviceId} value={one.deviceId}>{one.label || t("deviceWord")}</option>)}
-      </select>
+      </ListPick>
     </label>
   );
   const ready = step === "ready";
@@ -256,13 +258,10 @@ export function ClipRecorder(props: { t: Words; me: { name: string; photo?: stri
                     <span className="m-menu-holder">
                       <button type="button" aria-label={t("settingsTab")} title={t("settingsTab")} aria-expanded={choosing} onClick={() => setChoosing(!choosing)}><I.Gear size={18} /></button>
                       {choosing && (
-                        <>
-                          <div className="m-menu-catch" role="presentation" onClick={() => setChoosing(false)} />
-                          <div className="m-menu m-clip-devices">
-                            {picks("videoinput", CAMERA_KEY, camera)}
-                            {picks("audioinput", MICROPHONE_KEY, sound)}
-                          </div>
-                        </>
+                        <Menu label={t("settingsTab")} role="group" className="m-clip-devices" onClose={() => setChoosing(false)}>{() => <>
+                          {picks("videoinput", CAMERA_KEY, camera)}
+                          {picks("audioinput", MICROPHONE_KEY, sound)}
+                        </>}</Menu>
                       )}
                     </span>
                   </div>

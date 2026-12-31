@@ -55,8 +55,11 @@ func (store *Store) Restorable(ctx context.Context, owner int64, since time.Time
 // where it was before but at the tops of conversations, and says whether it
 // was there to put back.
 func (w *Writer) RestoreFile(file File) (bool, error) {
-	result, err := w.exec(`UPDATE files AS f SET deleted_at = NULL, search_terms = ? WHERE f.pk = ? AND f.deleted_at IS NOT NULL AND `+hasContent,
-		searchTerms(file.Name+" "+file.Title), file.PK)
+	terms, err := w.fileTerms(file.PK, file.Name+" "+file.Title)
+	if err != nil {
+		return false, err
+	}
+	result, err := w.exec(`UPDATE files AS f SET deleted_at = NULL, search_terms = ? WHERE f.pk = ? AND f.deleted_at IS NOT NULL AND `+hasContent, terms, file.PK)
 	if err != nil {
 		return false, err
 	}

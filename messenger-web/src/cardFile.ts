@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 
 import { callMethod } from "./api";
 import type { FileObject } from "./filesWire.generated";
-import { useLive } from "./liveBus";
+import { staysChanged } from "./fileStays";
+import { listen, useLive } from "./liveBus";
 import { filesOf, type ShownFile } from "./MessageFiles";
 import { EARLY, ends } from "./useFresh";
 
@@ -12,6 +13,9 @@ export type CardFile = ShownFile & { canvas: boolean; list?: boolean; template?:
 const files = new Map<string, Promise<CardFile | null>>();
 // What a read found, to tell when its address ages.
 const found = new Map<string, CardFile | null>();
+
+// What is downloaded of a workspace's files changed: each is read anew, by those that show it too.
+listen((event) => void (staysChanged(event) && files.clear()));
 
 // The answers that say a file is gone for this reader; any other failure is
 // a failure, read again.
@@ -96,7 +100,7 @@ export function useCardFile(id: string | null, holder = "") {
   const [turn, setTurn] = useState(0);
   // Put back, or given to the reader, it is read again.
   useLive((event) => {
-    if (id && file === null && event.type === "file_change" && event.file_id === id) setTurn(turn + 1);
+    if (id && ((file === null && event.type === "file_change" && event.file_id === id) || staysChanged(event))) setTurn(turn + 1);
   });
   useEffect(() => {
     let timer = 0;

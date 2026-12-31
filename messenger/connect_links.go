@@ -124,6 +124,8 @@ func (w *web) disableSharedInviteLink(ctx context.Context, call *slackapi.Call) 
 		}
 	}
 	w.turnAway(ctx, me, let)
+	// Whoever made it has it before them to copy still.
+	w.connectChanged(ctx, me, link)
 	return slackapi.Result{}, nil
 }
 

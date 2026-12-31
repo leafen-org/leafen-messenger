@@ -4,15 +4,18 @@ import (
 	"net/http"
 	"strings"
 
+	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
-// fromDevice carries the kind of device a request came from — a phone's on
-// Android or iOS, else a computer's — to the day's use it writes: the analytics
-// count active days by desktop, Android and iOS.
-func fromDevice(next http.Handler) http.Handler {
+// fromWhere carries where a request came from: the kind of device — a phone's
+// on Android or iOS, else a computer's —, to the day's use it writes, as the
+// analytics count active days by desktop, Android and iOS; and that with its
+// address, to whether files may be downloaded there (files_staying.go).
+func (w *web) fromWhere(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		next.ServeHTTP(response, request.WithContext(store.WithClient(request.Context(), deviceOf(request.UserAgent()))))
+		ctx := store.WithClient(request.Context(), deviceOf(request.UserAgent()))
+		next.ServeHTTP(response, request.WithContext(slackapi.WithAddress(ctx, w.service.clientAddress(request))))
 	})
 }
 

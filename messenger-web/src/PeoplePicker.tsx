@@ -10,7 +10,7 @@ import { sidesOf } from "@leafen/shared-web/readingSides";
 import * as I from "./icons";
 import type { Words } from "./words";
 import { useChipPick } from "./chipPick";
-import { apartIn, calledBy } from "./peopleNames";
+import { apartIn, calledBy, soCalledFirst } from "./peopleNames";
 
 // place is the workspace a channel is of, or what tells a direct message's
 // person from another of the name, said after the name in the list and on its
@@ -44,7 +44,7 @@ export function PeoplePicker(props: {
   const wanted = words.trim().toLowerCase();
   // Two of one name are told apart, in the list and once picked.
   const apart = (one: Choice) => apartIn(one, choices);
-  const found = choices.filter((one) => !picked.includes(one.id) && calledBy(one, wanted)).slice(0, props.opens ? LISTED : 8);
+  const found = soCalledFirst(choices.filter((one) => !picked.includes(one.id) && calledBy(one, wanted)), words).slice(0, props.opens ? LISTED : 8);
   const at = Math.min(marked, Math.max(found.length - 1, 0));
   const [full, setFull] = useState(false);
   // Where the list stands: under the field, or over it where the screen has no room below.

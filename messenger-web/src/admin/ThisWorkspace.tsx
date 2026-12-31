@@ -11,6 +11,7 @@ import type { Word } from "../words";
 import { callMethod } from "./adminCalls";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import "./thisWorkspace.css";
+import { FindBox } from "./FindBox";
 
 type Admin = { id: string; name: string; email?: string; role: string };
 type Kept = { days: number; gone: boolean };
@@ -60,7 +61,7 @@ export default function ThisWorkspace({ t, language, place }: AdminShared) {
         <section className="m-this-workspace">
           <div className="m-admin-bar">
             <SelectField small label={t("twSort")} value={by} onChange={setBy} options={[{ value: "role", label: t("adminRole") }, { value: "name", label: t("adminName") }]} />
-            <input value={find} placeholder={t("twFind")} aria-label={t("twFind")} onChange={(event) => setFind(event.target.value)} />
+            <FindBox said={t("twFind")} value={find} onChange={setFind} />
           </div>
           <ul className="m-this-admins">
             {admins.map((one) => (

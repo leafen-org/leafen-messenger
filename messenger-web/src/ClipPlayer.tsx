@@ -11,6 +11,7 @@ import type { ShownFile } from "./MessageFiles";
 import { useMyPref } from "./myPrefs";
 import { clockOf } from "./recorder";
 import { sizeWords } from "./sizeWords";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 
@@ -156,18 +157,15 @@ export function SpeedMenu({ t, speed, onSpeed }: { t: Words; speed: number; onSp
     <span className="m-menu-holder">
       <button type="button" className="m-clip-speed" aria-label={t("playbackSpeed")} aria-expanded={open} onClick={() => setOpen(!open)}>{speed}x</button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setOpen(false)} />
-          <div className="m-menu m-clip-speeds" role="menu">
-            <div className="m-menu-group">{t("playbackSpeed")}</div>
-            {SPEEDS.map((one) => (
-              <button key={one} type="button" role="menuitemradio" aria-checked={one === speed} onClick={() => (setOpen(false), onSpeed(one))}>
-                <span className="m-pick-check">{one === speed && <I.Check size={14} />}</span>
-                <span>{one}x</span>
-              </button>
-            ))}
-          </div>
-        </>
+        <Menu className="m-clip-speeds" onClose={() => setOpen(false)}>{() => <>
+          <div className="m-menu-group">{t("playbackSpeed")}</div>
+          {SPEEDS.map((one) => (
+            <button key={one} type="button" role="menuitemradio" aria-checked={one === speed} onClick={() => (setOpen(false), onSpeed(one))}>
+              <span className="m-pick-check">{one === speed && <I.Check size={14} />}</span>
+              <span>{one}x</span>
+            </button>
+          ))}
+        </>}</Menu>
       )}
     </span>
   );

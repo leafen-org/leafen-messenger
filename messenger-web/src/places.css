@@ -168,6 +168,11 @@
   margin: 0 0 12px;
   padding-inline-start: 20px;
 }
+.m-places-dialog hr {
+  margin: 0 0 16px;
+  border: 0;
+  border-block-end: 1px solid var(--m-line);
+}
 .m-place-chips {
   position: relative;
   display: flex;

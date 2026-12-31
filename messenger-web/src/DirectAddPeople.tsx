@@ -12,7 +12,7 @@ import { DirectHistory } from "./DirectHistory";
 import { useChipPick } from "./chipPick";
 import { Namesake } from "./Namesake";
 import * as I from "./icons";
-import { calledBy } from "./peopleNames";
+import { calledBy, soCalledFirst } from "./peopleNames";
 import { Avatar } from "./ui";
 import type { Words } from "./words";
 
@@ -42,7 +42,7 @@ export function DirectAddPeople(props: {
   const wanted = query.trim().toLowerCase();
   const room = MOST - (props.members.length - 1) - chosen.length;
   const found = wanted
-    ? props.people.filter((person) => !props.members.includes(person.id) && !chosen.some((one) => one.id === person.id) && calledBy(person, wanted)).slice(0, 20)
+    ? soCalledFirst(props.people.filter((person) => !props.members.includes(person.id) && !chosen.some((one) => one.id === person.id) && calledBy(person, wanted)), query).slice(0, 20)
     : [];
   const take = (person: { id: string; name: string }) => {
     if (room <= 0) return;

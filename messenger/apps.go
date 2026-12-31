@@ -40,6 +40,7 @@ func (w *web) registerApps(api *slackapi.API) {
 	api.Handle(appsSecretsRenewMethod, changing(w.appsSecretsRenew))
 	w.registerAppLevelTokens(api)
 	api.Handle(appsWebhooksCreateMethod, changing(w.appsWebhooksCreate))
+	api.Handle(appsWebhooksListMethod, reading(w.appsWebhooksHere))
 	api.Handle(appsWebhooksDeleteMethod, changing(w.appsWebhooksDelete))
 	api.Handle(appsCollaboratorsListMethod, reading(w.appsCollaborators))
 	api.Handle(appsCollaboratorsAddMethod, changing(w.appsCollaborator(true)))

@@ -43,6 +43,9 @@ export type Forwarding = { card?: SharedOriginal; files?: boolean };
 const forwardID = ({ channel_id, ts }: WaitingForward) => `${channel_id}/${ts}`;
 const standsAt = (id: string): WaitingForward => ({ channel_id: id.split("/")[0] ?? "", ts: id.split("/")[1] ?? "" });
 
+/** How many files a message takes. */
+export const MOST_FILES = 10;
+
 /** What waits in a draft or a scheduled message, as the server answers it. */
 export const waitingIn = (raw: { files?: unknown[]; forwards?: WaitingForward[] }): WaitingFile[] => [
   ...((raw.files as WaitingFile[] | undefined) ?? []),
@@ -78,9 +81,10 @@ export const waitingArgs = (all: WaitingFile[]): { files?: string; forwards?: st
   };
 };
 
-/** All of them as a draft keeps them, in place of those it has. */
+/** All of them as a draft keeps them, in place of those it has: as many as a message takes, where two devices put in more
+ * between them — the rest stay in the box they were put in. */
 export const keptArgs = (all: WaitingFile[]): { files: string; forwards: string } => {
-  const { files, forwards } = partsOf(all);
+  const { files, forwards } = partsOf(all.slice(0, MOST_FILES));
   return { files: JSON.stringify(files), forwards: JSON.stringify(forwards) };
 };
 

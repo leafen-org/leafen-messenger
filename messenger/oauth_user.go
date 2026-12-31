@@ -16,7 +16,7 @@ import (
 // with its secret, or as a public client with PKCE (the S256 challenge given
 // when the person said yes, answered by its verifier). Its refresh token, when
 // it rotates, goes as oauth.v2.access's. It installs where the yes was for: the
-// person's workspace, or their whole organization (orgAccess).
+// person's workspace, or their whole organization (addToChosen).
 func (w *web) oauthUserAccess(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 	data := w.service.Data()
 	if data == nil {
@@ -83,13 +83,16 @@ func (w *web) oauthUserAccess(ctx context.Context, call *slackapi.Call) (slackap
 	if err != nil {
 		return nil, err
 	}
-	result := slackapi.Result{"access_token": tokens["user"], "token_type": "Bearer", "scope": scopes, "user_id": me.user.ID,
-		"app_id": app.ID, "team": map[string]any{"id": me.workspace.ID, "name": me.workspace.Name}, "enterprise": nil, "is_enterprise_install": false}
-	if err := w.orgAccess(ctx, me, installation, granted, result); err != nil {
+	answer := oauthUserAccessAnswer{AccessToken: tokens["user"], TokenType: "Bearer", Scope: scopes, UserID: me.user.ID,
+		AppID: app.ID, Team: tokenTeam(me.workspace, granted.Org), IsEnterpriseInstall: granted.Org}
+	if granted.Org {
+		answer.Enterprise = w.tokenEnterprise(ctx, me)
+	}
+	if err := w.addToChosen(ctx, me, installation, granted); err != nil {
 		return nil, err
 	}
 	if refresh := tokens["user_refresh"]; refresh != "" {
-		result["refresh_token"], result["expires_in"] = refresh, int(rotationLife.Seconds())
+		answer.RefreshToken, answer.ExpiresIn = refresh, int(rotationLife.Seconds())
 	}
-	return result, nil
+	return slackapi.Answer(answer), nil
 }

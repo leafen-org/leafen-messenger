@@ -17,7 +17,7 @@ export function EmojiName(props: {
   emoji: string;
   // Wanted and not there: the field stands out.
   wanting?: boolean;
-  // Emptied at its end.
+  // Emptied at its end, of its emoji too.
   clears?: boolean;
   // How many letters it may still take, at its end.
   counts?: boolean;
@@ -42,8 +42,8 @@ export function EmojiName(props: {
       <input id={props.id} ref={field} autoFocus value={props.name} maxLength={80} aria-label={props.label} aria-invalid={props.wanting || undefined}
         placeholder={props.placeholder} onChange={(event) => props.onName(event.target.value)} />
       {props.counts && <span className="m-name-left">{80 - [...props.name].length}</span>}
-      {props.clears && props.name && (
-        <button type="button" className="m-icon-button m-section-clear" aria-label={t("clearAll")} onClick={() => (props.onName(""), field.current?.focus())}>
+      {props.clears && (props.name || props.emoji) && (
+        <button type="button" className="m-icon-button m-section-clear" aria-label={t("clearAll")} onClick={() => (props.onName(""), props.onEmoji(""), field.current?.focus())}>
           <I.Clear size={16} />
         </button>
       )}

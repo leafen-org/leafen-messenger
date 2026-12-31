@@ -40,22 +40,19 @@ func (w *web) orgYes(ctx context.Context, call *slackapi.Call, me caller, manife
 	return ids, nil
 }
 
-// orgAccess finishes trading a yes to install over the organization: the
-// installation is added to the workspaces chosen (addToChosen), and the answer
-// says it is the organization's, of no one workspace.
-func (w *web) orgAccess(ctx context.Context, me caller, installation store.Installation, granted store.Grant, result slackapi.Result) error {
-	if !granted.Org {
+// tokenTeam is the workspace an answer with a token says it is of: none for
+// one of the whole organization's installation.
+func tokenTeam(place store.Workspace, org bool) *oauthTeamWire {
+	if org {
 		return nil
 	}
-	w.saysOrg(ctx, me, result)
-	return w.addToChosen(ctx, me, installation, granted)
+	return &oauthTeamWire{ID: place.ID, Name: place.Name}
 }
 
-// saysOrg has an answer with a token say it is of the caller's whole
-// organization's installation, of no one workspace.
-func (w *web) saysOrg(ctx context.Context, me caller, result slackapi.Result) {
-	result["team"], result["is_enterprise_install"] = nil, true
-	result["enterprise"] = map[string]any{"id": me.workspace.Org, "name": w.orgNamed(ctx, me)}
+// tokenEnterprise is the organization an answer with a token names.
+func (w *web) tokenEnterprise(ctx context.Context, me caller) *oauthEnterpriseWire {
+	name := w.orgNamed(ctx, me)
+	return &oauthEnterpriseWire{ID: me.workspace.Org, Name: &name}
 }
 
 // addToChosen adds what was installed over the organization to the workspaces its

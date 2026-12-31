@@ -22,10 +22,10 @@ import (
 // a menu asking what to offer (block_suggestion). The screens' own methods here
 // tell it to the app and show what it answers.
 func (w *web) registerInteractions(api *slackapi.API) {
-	api.Handle("views.open", changing(w.viewsOpen))
-	api.Handle("views.push", changing(w.viewsPush))
-	api.Handle("views.update", changing(w.viewsUpdate))
-	api.Handle("views.publish", changing(w.viewsPublish))
+	api.Handle(viewsOpenMethod, changing(w.viewsOpen))
+	api.Handle(viewsPushMethod, changing(w.viewsPush))
+	api.Handle(viewsUpdateMethod, changing(w.viewsUpdate))
+	api.Handle(viewsPublishMethod, changing(w.viewsPublish))
 	api.Handle(chatPostEphemeralMethod, changing(w.chatPostEphemeral))
 	api.Handle(chatMeMessageMethod, changing(w.chatMeMessage))
 	api.Handle(appsConnectionsOpenMethod, slackapi.Method{Authed: true, Effect: slackapi.Changing, Run: w.appsConnectionsOpen(api)})
@@ -37,15 +37,15 @@ func (w *web) registerInteractions(api *slackapi.API) {
 	api.Handle(appsShortcutsRunMethod, changing(w.shortcutsRun))
 	api.Handle(appsHomeOpenMethod, changing(w.homeOpen))
 	api.Handle(appsEventsVerifyMethod, changing(w.eventsVerify))
-	api.Handle("oauth.v2.access", slackapi.Method{Effect: slackapi.Changing, Run: w.oauthAccess})
-	api.Handle("oauth.v2.beginShortTokenRotation", slackapi.Method{Effect: slackapi.Changing, Run: w.beginShortRotation})
-	api.Handle("oauth.v2.exchange", slackapi.Method{Effect: slackapi.Changing, Run: w.oauthExchange})
-	api.Handle("oauth.v2.user.access", slackapi.Method{Effect: slackapi.Changing, Run: w.oauthUserAccess})
-	api.Handle("openid.connect.token", slackapi.Method{Effect: slackapi.Changing, Run: w.openidToken})
-	api.Handle("openid.connect.userInfo", reading(w.openidUserInfo))
-	api.Handle("oauth.v2.completeShortTokenRotation", slackapi.Method{Effect: slackapi.Changing, Run: w.completeShortRotation})
-	api.Handle("oauth.v2.ask", reading(w.oauthAsk))
-	api.Handle("oauth.v2.allow", changing(w.oauthAllow))
+	api.Handle(oauthV2AccessMethod, slackapi.Method{Effect: slackapi.Changing, Run: w.oauthAccess})
+	api.Handle(oauthV2BeginShortTokenRotationMethod, slackapi.Method{Effect: slackapi.Changing, Run: w.beginShortRotation})
+	api.Handle(oauthV2ExchangeMethod, slackapi.Method{Effect: slackapi.Changing, Run: w.oauthExchange})
+	api.Handle(oauthV2UserAccessMethod, slackapi.Method{Effect: slackapi.Changing, Run: w.oauthUserAccess})
+	api.Handle(openidConnectTokenMethod, slackapi.Method{Effect: slackapi.Changing, Run: w.openidToken})
+	api.Handle(openidConnectUserInfoMethod, reading(w.openidUserInfo))
+	api.Handle(oauthV2CompleteShortTokenRotationMethod, slackapi.Method{Effect: slackapi.Changing, Run: w.completeShortRotation})
+	api.Handle(oauthV2AskMethod, reading(w.oauthAsk))
+	api.Handle(oauthV2AllowMethod, changing(w.oauthAllow))
 	api.Handle("auth.revoke", changing(w.authRevoke))
 }
 
@@ -210,12 +210,7 @@ func (w *web) actionsRun(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	if _, err := structured(call, "state", &state); err != nil {
 		return nil, err
 	}
-	var what drawn
-	if hidden := arg(call, "ephemeral"); hidden != "" {
-		what, err = w.drawnForOne(ctx, me, hidden)
-	} else {
-		what, err = w.drawnBy(ctx, me, call)
-	}
+	what, err := w.pressedIn(ctx, me, call)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +249,7 @@ func (w *web) optionsLoad(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	what, err := w.drawnBy(ctx, me, call)
+	what, err := w.pressedIn(ctx, me, call)
 	if err != nil {
 		return nil, err
 	}
@@ -338,7 +333,7 @@ func (w *web) closeView(ctx context.Context, me caller, view store.View, whole b
 	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.CloseView(view.ID, view.Root, whole, w.now()) }); err != nil {
 		return err
 	}
-	w.live.Send([]string{me.account.UserID}, realtime.Event{"type": "view_closed", "view_id": view.ID, "root_view_id": view.Root, "whole": whole})
+	w.live.Send([]string{me.account.UserID}, realtime.Event(slackapi.Fields(viewClosedEventWire{Type: viewClosedEvent, ViewID: view.ID, RootViewID: view.Root, Whole: whole})))
 	return nil
 }
 
@@ -350,6 +345,9 @@ func (w *web) viewsClose(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	what, err := w.drawnBy(ctx, me, call)
 	if err != nil {
 		return nil, err
+	}
+	if what.view.ID == "" {
+		return nil, slackapi.Refuse("view_not_found")
 	}
 	object := what.more["view"].(map[string]any)
 	whole := flag(call, "whole") || object["clear_on_close"] == true

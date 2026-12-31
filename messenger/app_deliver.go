@@ -87,8 +87,8 @@ func (apps *apps) tellOne(ctx context.Context, data *store.Store, installation s
 }
 
 // tellDue tells an installation what is due until nothing is; it stops
-// before that, saying so, when the file can't be read or written, or the
-// messenger is to begin nothing more.
+// before that, saying so, when the file can't be read or written, the
+// messenger is to begin nothing more, or its work is held.
 func (apps *apps) tellDue(ctx context.Context, data *store.Store, installation string) (stopped bool) {
 	for {
 		due, err := data.DueDeliveries(ctx, installation, apps.web.now(), 50)
@@ -98,13 +98,17 @@ func (apps *apps) tellDue(ctx context.Context, data *store.Store, installation s
 		if len(due) == 0 {
 			return false
 		}
+		restored, err := apps.web.restoredAt(ctx)
+		if err != nil {
+			return true
+		}
 		for _, delivery := range due {
 			select {
 			case <-apps.web.loops.over():
 				return true
 			default:
 			}
-			if apps.settle(ctx, data, delivery) != nil {
+			if apps.web.held() || apps.settle(ctx, data, delivery, !time.UnixMilli(delivery.CreatedAt).After(restored)) != nil {
 				return true
 			}
 		}
@@ -112,15 +116,18 @@ func (apps *apps) tellDue(ctx context.Context, data *store.Store, installation s
 }
 
 // settle tells an app one thing and writes down how it went: told, to be
-// told again later, or given up.
-func (apps *apps) settle(ctx context.Context, data *store.Store, delivery store.Delivery) error {
+// told again later, or given up. One written down before the data came back
+// from a backup (restored) isn't told: it stays as given up, for that reason.
+func (apps *apps) settle(ctx context.Context, data *store.Store, delivery store.Delivery, restored bool) error {
 	installed, err := apps.installed(ctx)
 	if err != nil {
 		return err
 	}
 	at := slices.IndexFunc(installed, func(one heardBy) bool { return one.installation.ID == delivery.Installation })
 	why := "app_gone"
-	if delivery.Unread != nil {
+	if restored {
+		why = "restored"
+	} else if delivery.Unread != nil {
 		guard.Failed("app told with a token", delivery.Unread)
 		why = unreadable
 	} else if at >= 0 {
@@ -142,7 +149,7 @@ func (apps *apps) settle(ctx context.Context, data *store.Store, delivery store.
 		} else if at >= 0 {
 			delayed, _ = data.DelayedEvents(ctx, installed[at].app.ID)
 		}
-		if wait := retryAfter(delivery.Attempts, delayed); at >= 0 && wait > 0 {
+		if wait := retryAfter(delivery.Attempts, delayed); at >= 0 && wait > 0 && !restored {
 			next = apps.web.now().Add(wait).UnixMilli()
 		}
 	}

@@ -88,7 +88,7 @@ function FormPreview(props: { title: string; questions: Question[]; onClose: () 
           <h2>{title || t("wfPreviewForm")}</h2>
           <button type="button" className="m-icon-button" aria-label={t("close")} onClick={props.onClose}><I.Close size={18} /></button>
         </div>
-        <FormFields t={t} mustShown questions={props.questions} answers={answers} people={people} channels={channels} onAnswer={(id, value) => setAnswers((now) => ({ ...now, [id]: value }))} />
+        <FormFields t={t} questions={props.questions} answers={answers} people={people} channels={channels} onAnswer={(id, value) => setAnswers((now) => ({ ...now, [id]: value }))} />
         <div className="m-modal-buttons">
           <button type="button" className="m-plain" onClick={props.onClose}>{t("close")}</button>
           <button type="button" className="m-green" disabled title={t("wfPreviewSendsNone")}>{t("wfSubmit")}</button>

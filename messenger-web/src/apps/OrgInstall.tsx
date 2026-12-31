@@ -1,7 +1,8 @@
 // The workspaces an app installed over the whole organization is added to as it
 // is: up to five now, or none — then it is used nowhere until an administrator
 // adds it to some.
-import { callMethod, list, type SlackAnswer } from "../api";
+import type { AdminTeam } from "../adminWorkspaceWire.generated";
+import { callMethod } from "../api";
 import { PlacePicker } from "../PlacePicker";
 import * as I from "../icons";
 import { ReadEnd } from "../ReadEnd";
@@ -13,23 +14,16 @@ import { PlaceIcon } from "../WorkspaceMenu";
 /** How many workspaces it is added to as it is installed. */
 export const MOST_AT_INSTALL = 5;
 
-type ListedPlace = Omit<Place, "icon"> & { icon?: string | { image_68?: string; image_default?: boolean } };
-
-/** The organization's workspaces as admin.teams.list answers them: each with
- * its picture at one size, none where it has the default. */
-export function orgPlaces(answer: SlackAnswer): Place[] {
-  return (list<ListedPlace>(answer, "teams") ?? []).map((one) => ({
-    ...one,
-    icon: typeof one.icon === "string" ? one.icon : one.icon?.image_default ? undefined : one.icon?.image_68,
-  }));
-}
+/** The organization's workspaces as places: each with its picture at one
+ * size, none where it has the default. */
+const placesOf = (teams: AdminTeam[]): Place[] => teams.map((one) => ({ ...one, icon: one.icon.image_default ? undefined : one.icon.image_68 }));
 
 /** The organization's workspaces, as its administrators list them — those of
  * one workspace of it (team) too; none read while not asked for (on false). */
 export function useOrgPlaces(on = true, team = ""): Read<Place> {
   return useRead<Place>(on ? `org-places ${team}` : "", async () => {
     const answer = await callMethod("admin.teams.list", team ? { team_id: team } : {});
-    return answer.ok ? { items: orgPlaces(answer), next: "" } : { why: answer.error };
+    return answer.ok ? { items: placesOf(answer.teams), next: "" } : { why: answer.error };
   });
 }
 

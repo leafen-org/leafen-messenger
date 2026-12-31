@@ -18,6 +18,21 @@
   width: min(800px, calc(100% - 40px));
   height: min(600px, calc(100% - 40px));
 }
+/* Those of a start and of a step stand a tenth of the screen's height from its top, 80% of it high at most: what one is
+   picked from 600 of that, a message's window all of it. A narrow screen's keep to its middle, as tall as it lets. */
+@media (min-width: 768px) {
+  .m-modal:is(.m-wf-steps, .m-wf-step) {
+    align-self: start;
+    max-height: 80vh;
+    margin-block-start: 10vh;
+  }
+  .m-modal.m-wf-steps {
+    height: min(600px, 80vh);
+  }
+  .m-modal.m-wf-step[data-step="send_channel"] {
+    height: 80vh;
+  }
+}
 /* Where a step is picked the search stands at the window's top: its name is said, not drawn, and ✕ stands at its corner.
    A narrow window, its kinds in one row, keeps its head. */
 @media (min-width: 721px) {
@@ -128,7 +143,7 @@
   color: var(--m-danger);
 }
 .m-wf-field[aria-invalid] > input,
-.m-wf-field[aria-invalid] > select,
+.m-wf-field[aria-invalid] select,
 .m-wf-field[aria-invalid] > textarea,
 .m-wf-field[aria-invalid] .m-picker-box,
 .m-wf-field[aria-invalid] .m-pick-field,
@@ -445,7 +460,7 @@
 :is(.m-wf-when, .m-wf-ends) {
   flex-wrap: wrap;
 }
-:is(.m-wf-when, .m-wf-ends) > :is(.m-select, .m-date-field, .m-time-field) {
+:is(.m-wf-when, .m-wf-ends, .m-wf-off-from) > :is(.m-select, .m-date-field, .m-time-field) {
   flex: 1 1 160px;
   min-width: 0;
 }
@@ -464,13 +479,18 @@
   flex: none;
   width: 88px;
 }
+/* A day's short name is as long as "ചൊവ്വ" in some languages: its button widens, and the week goes on to a second line. */
 .m-wf-days {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .m-wf-days button {
-  width: 40px;
+  /* All seven stay on one line on a phone too, which has room for 39 and a half each. */
+  min-width: min(40px, calc((100% - 37px) / 7));
   height: 32px;
+  padding-inline: 2px;
+  white-space: nowrap;
   border: 1px solid var(--m-composer-border);
   border-radius: 8px;
   color: var(--m-text-bright);

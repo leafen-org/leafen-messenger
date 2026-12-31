@@ -114,7 +114,8 @@ function LabelField({ t, label, onChange }: { t: Words; label: string; onChange:
   );
 }
 
-function HintAndSearch(o: { t: Words; hint: string; onHint: (hint: string) => void; searched: boolean; onSearched: (searched: boolean) => void }) {
+// fixed: found by it always, a title.
+function HintAndSearch(o: { t: Words; hint: string; onHint: (hint: string) => void; searched: boolean; onSearched: (searched: boolean) => void; fixed?: boolean }) {
   const { t } = o;
   return (
     <>
@@ -124,8 +125,8 @@ function HintAndSearch(o: { t: Words; hint: string; onHint: (hint: string) => vo
       </label>
       <div className="m-profile-searched">
         <span><strong>{t("profileShowInSearch")}</strong>{t("profileShowInSearchAbout")}</span>
-        <label className="m-big-switch">
-          <input type="checkbox" role="switch" aria-label={t("profileSearchIndexed")} checked={o.searched} onChange={() => o.onSearched(!o.searched)} />
+        <label className="m-big-switch" title={o.fixed ? t("profileAlwaysOn") : undefined}>
+          <input type="checkbox" role="switch" aria-label={t("profileSearchIndexed")} checked={o.searched} disabled={o.fixed} onChange={() => o.onSearched(!o.searched)} />
         </label>
       </div>
     </>
@@ -149,7 +150,7 @@ export function EditPart({ t, part, field, names, onClose, onSave }: {
       <form className="m-modal m-edit-dialog" role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()} onSubmit={(event) => (event.preventDefault(), save())}>
         <div className="m-dialog-head"><h2>{title}</h2></div>
         <LabelField t={t} label={label} onChange={setLabel} />
-        {field && <HintAndSearch t={t} hint={hint} onHint={setHint} searched={searched} onSearched={setSearched} />}
+        {field && <HintAndSearch t={t} hint={hint} onHint={setHint} searched={searched} onSearched={setSearched} fixed={part === "title" && partSearched(names, part)} />}
         <div className="m-modal-buttons">
           <button type="button" className="m-plain" onClick={onClose}>{t("cancel")}</button>
           <button type="submit" className="m-green" disabled={!label.trim()}>{t("saveChanges")}</button>

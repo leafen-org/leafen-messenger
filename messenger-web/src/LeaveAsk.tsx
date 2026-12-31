@@ -10,7 +10,7 @@
 // (channelNames.ts).
 import { useEffect, useState } from "react";
 
-import { useChannelMay } from "./accountMay";
+import { accountMayNow } from "./accountMay";
 import { callMethod } from "./api";
 import { AT, ChannelWords, channelText } from "./channelMark";
 import { channelAloneNow, channelArchivedNow, channelLockedNow, channelNameNow } from "./channelNames";
@@ -25,10 +25,11 @@ export type WayOut = "conversations.leave" | "conversations.archive";
 
 // The answer the open window owes; "" keeps them in.
 let answer: ((way: WayOut | "") => void) | null = null;
-// Whether the reader archives channels, by their kind of account and the channel's rules: the last one in it who
-// doesn't is offered nothing in place of leaving, and the server says why they can't.
+// Whether the reader archives channels — no guest or frontline member does —, and this one, by their kind of account
+// where it is and the channel's rules: the last one in it who doesn't is offered nothing in place of leaving, and the
+// server says why they can't.
 let archives = true;
-const mayArchive = (id: string) => archives && actsNow(id, "can_archive");
+const mayArchive = (id: string) => archives && accountMayNow(id, "archive_channel") && actsNow(id, "can_archive");
 
 /** How the reader goes out of a channel, "" when they stay after all: leaving
  * it at once where it isn't private; for a private one, as its window is
@@ -60,8 +61,8 @@ export async function goOut(id: string, way: WayOut): Promise<{ went: WayOut | "
 /** The window, wherever the messenger is open. */
 export function LeaveAsk({ t }: { t: Words }) {
   const [asked, setAsked] = useState<{ id: string; last: boolean } | null>(null);
-  const guest = useGuest(), frontline = useFrontline(), may = useChannelMay()("archive_channel");
-  useEffect(() => void (archives = may), [may]);
+  const guest = useGuest(), frontline = useFrontline(), member = !guest && !frontline;
+  useEffect(() => void (archives = member), [member]);
   const close = (way: WayOut | "") => {
     const done = answer;
     answer = null;

@@ -5,8 +5,9 @@
 import { useState } from "react";
 
 import { fieldEnter } from "@leafen/shared-web/fieldKeyBoundary";
+import { foundByName } from "@leafen/shared-web/soNamed";
 import * as I from "./icons";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 export type FindChoice = { value: string; label: string; group?: string };
@@ -23,8 +24,7 @@ export function FindPick(props: {
   const { t } = props;
   const [open, setOpen] = useState(false);
   const [find, setFind] = useState("");
-  const wanted = find.trim().toLowerCase();
-  const shown = props.choices.filter((one) => !wanted || one.label.toLowerCase().includes(wanted));
+  const shown = foundByName(props.choices, find, (one) => one.label, (one) => one.group);
   const chosen = props.choices.find((one) => one.value === props.value && one.value !== "");
   const close = () => (setOpen(false), setFind(""));
   const pick = (value: string) => (close(), props.onPick(value));
@@ -34,9 +34,8 @@ export function FindPick(props: {
         {chosen?.label ?? props.label}
         <I.Caret size={14} />
       </button>
-      {open && <Catch onClose={close} />}
       {open && (
-        <div className="m-menu m-pick-menu m-find-pick" role="menu">
+        <Menu className="m-pick-menu m-find-pick" onClose={close}>{() => <>
           <label className="m-find-pick-field">
             <I.Search size={14} />
             <input
@@ -57,7 +56,7 @@ export function FindPick(props: {
               </button>
             </div>
           ))}
-        </div>
+        </>}</Menu>
       )}
     </span>
   );

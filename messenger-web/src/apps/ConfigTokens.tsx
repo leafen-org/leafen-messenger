@@ -12,6 +12,7 @@ import { Over } from "../Confirm";
 import { whyWords } from "../FailedLine";
 import { GuideLink } from "../guide";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import type { Words } from "../words";
 
 type Place = Pick<ClientTeam, "id" | "name" | "icon">;
@@ -54,10 +55,10 @@ function Generate({ t, onClose, onMade }: { t: Words; onClose: () => void; onMad
         </div>
         <label className="m-app-field">
           <span>{t("configWorkspace")}</span>
-          <select autoFocus value={picked} onChange={(event) => setPicked(event.target.value)}>
+          <ListPick autoFocus value={picked} onChange={(event) => setPicked(event.target.value)}>
             <option value="" disabled>{t("configPickWorkspace")}</option>
             {(places ?? []).map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
-          </select>
+          </ListPick>
         </label>
         {why && <p className="m-kit-wrong" role="alert">{whyWords(t, why)}</p>}
         <div className="m-modal-buttons">

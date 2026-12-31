@@ -36,14 +36,15 @@ func HasLink(text string) bool {
 // FileQuery picks files a person may see: in some conversations (none for
 // any they may read), by some people (none for anyone), of kinds whose
 // mimetypes start with one of Kinds (none for any), made between two times,
-// whose names, titles or a canvas's words hold every word and phrase and
-// none of Without; newest first, a page of them.
+// whose names, titles or a canvas's words hold every word and phrase, but
+// for those Without and WithoutPhrases find; newest first, a page of them.
 type FileQuery struct {
 	Viewer                  int64
 	Org                     string
 	In, By                  []int64
 	Kinds                   []string
-	Words, Phrases, Without []string
+	Words, Phrases          []string
+	Without, WithoutPhrases []string
 	Clauses                 [][]string
 	// Kept is what of a search's keeping-to a file has too: the kinds of
 	// conversation it is in, those the viewer is in, those not archived,
@@ -136,7 +137,8 @@ func (store *Store) Files(ctx context.Context, query FileQuery) (FilePage, error
 	}
 	const written = "name title"
 	// A file is found by the start of a word of its name.
-	asks := asks{words: folded(query.Words), clauses: Query{Clauses: query.Clauses}.clauses(), phrases: query.Phrases, without: query.Without,
+	asks := asks{words: folded(query.Words), clauses: Query{Clauses: query.Clauses}.clauses(), phrases: query.Phrases,
+		without: folded(query.Without), withoutPhrases: query.WithoutPhrases,
 		ends: func(string) ending { return endsAnywhere }}
 	read, err := asks.read(ctx, conn, "files_fts")
 	if err != nil {
@@ -181,7 +183,7 @@ func (store *Store) Files(ctx context.Context, query FileQuery) (FilePage, error
 func (query FileQuery) keeping(where *clauses) {
 	if len(query.In) > 0 {
 		list := numberList(query.In)
-		where.add(`f.pk IN (SELECT file FROM file_shares WHERE conversation IN (SELECT value FROM json_each(?))
+		where.add(`f.pk IN (SELECT s.file FROM `+shownOn+` WHERE s.conversation IN (SELECT value FROM json_each(?))
 			UNION SELECT file FROM file_access WHERE conversation IN (SELECT value FROM json_each(?))
 			UNION SELECT pk FROM files WHERE home IN (SELECT value FROM json_each(?)))`, list, list, list)
 	}

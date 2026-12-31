@@ -139,7 +139,22 @@ func (turn *turn) give(step workflowdoc.Step, name, kind string, is any) {
 // call makes one of the messenger's own methods' calls as who published the
 // workflow, refused what they would be (caller.step).
 func (turn *turn) call(ctx context.Context, method string, args map[string]any) (slackapi.Result, error) {
+	if err := turn.callReaches(ctx, method, args); err != nil {
+		return nil, err
+	}
 	return turn.web.api.Do(ctx, method, turn.me, turn.state.Origin, args)
+}
+
+// wrote has a canvas, a list or a channel this workflow put words in read as one
+// that came from outside, where the workflow did: its words are of whoever made
+// it there. One of another server's is in no list here.
+func (turn *turn) wrote(ctx context.Context, id string) error {
+	if turn.workflow.Brought == "" || id == "" {
+		return nil
+	}
+	return turn.me.data.Write(ctx, func(writer *store.Writer) error {
+		return writer.MarkBroughtThing(id, store.BroughtOf(turn.workflow.Brought).Of)
+	})
 }
 
 // may refuses what the rules in front of a method refuse whoever published the
@@ -205,7 +220,7 @@ func (turn *turn) do(ctx context.Context, step workflowdoc.Step) (*wait, error) 
 		turn.give(step, "number", workflowdoc.Number, float64(1))
 		return nil, nil
 	case "delay":
-		return turn.delay(step)
+		return turn.delay(step, turn.web.now())
 	case "collect":
 		return nil, turn.collect(ctx, step)
 	case "convert":
@@ -234,10 +249,9 @@ func (turn *turn) do(ctx context.Context, step workflowdoc.Step) (*wait, error) 
 // mostWeekdays is the most weekdays a step waits: a year's.
 const mostWeekdays = 261
 
-// delay waits for some seconds, for some weekdays, or until a time
+// delay waits from now for some seconds, for some weekdays, or until a time
 // ("2026-12-14T09:00", or a value that is one).
-func (turn *turn) delay(step workflowdoc.Step) (*wait, error) {
-	now := turn.web.now()
+func (turn *turn) delay(step workflowdoc.Step, now time.Time) (*wait, error) {
 	if seconds, err := strconv.ParseFloat(turn.word(step, "seconds"), 64); err == nil && seconds > 0 {
 		if seconds > 366*24*3600 {
 			return nil, slackapi.Refuse("invalid_time")
@@ -256,14 +270,8 @@ func (turn *turn) delay(step workflowdoc.Step) (*wait, error) {
 		}
 		return &wait{due: workflowdoc.AfterWeekdays(now.In(zone), days).Unix()}, nil
 	}
-	until := turn.value(step, "until")
-	if at, ok := until.Is.(float64); ok {
-		return &wait{due: max(int64(at), now.Unix())}, nil
-	}
-	for _, shape := range []string{"2006-01-02T15:04", time.DateOnly} {
-		if at, err := time.ParseInLocation(shape, until.Words(), zone); err == nil {
-			return &wait{due: max(at.Unix(), now.Unix())}, nil
-		}
+	if at, err := turn.value(step, "until").Moment(zone); err == nil && !at.IsZero() {
+		return &wait{due: max(at.Unix(), now.Unix())}, nil
 	}
 	return nil, slackapi.Refuse("invalid_time")
 }

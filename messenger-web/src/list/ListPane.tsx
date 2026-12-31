@@ -38,6 +38,7 @@ import type { ListWhat } from "./ListMenu";
 import { ListVersions } from "./ListVersions";
 import { ListTitle } from "./ListTitle";
 import { ListTable } from "./ListTable";
+import { ListPage } from "./ListPage";
 import { AddRound, ListStart, unwritten } from "./ListStart";
 import { startListWorkflow } from "./ListWorkflows";
 import { useToday } from "./days";
@@ -441,7 +442,7 @@ export default function ListPane(props: ListProps) {
     <ListContext.Provider value={list}>
       <div className="m-list-whole" data-view-page="" data-item-alone={only ? "" : undefined}>
       {alone && (!only || small) && <ListHead {...heads} />}
-      <div className="m-list-page">
+      <ListPage opened={item?.id ?? ""}>
         {!only && <TemplateFrame t={t} kind="list" on={alone && !props.onClose && writes && info.list_metadata.is_template}>
         <div className="m-list-main" ref={place}>
           {!alone && <ListHead {...heads} />}
@@ -528,7 +529,7 @@ export default function ListPane(props: ListProps) {
         {naming && !item && !history && <aside className="m-item-pane" aria-label={t("itemWord")} aria-busy="true"><div className="m-dialog-head"><h2>{t("itemWord")}</h2></div></aside>}
         {!item && !history && !naming && alone && details && <ListDetails {...heads} />}
         </div>
-      </div>
+      </ListPage>
       </div>
       {windows}
     </ListContext.Provider>

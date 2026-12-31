@@ -36,3 +36,16 @@ CREATE TRIGGER organizations_standard_fields AFTER INSERT ON organizations BEGIN
 		FROM profile_standard AS s;
 END;
 `
+
+// stepProfileContacts adds to the standard fields what the directory says of
+// how a person is reached — another address of theirs, their work and mobile
+// phones —, in the contact section, and what kind of employee they are, in
+// the header. They are off, as the others are, until turned on.
+const stepProfileContacts = `
+INSERT INTO profile_standard (name, type, section, source, attribute, position) VALUES
+	('employee_type', 'text', 'header', 'scim', 'userType', 10), ('alternate_email', 'text', 'contact', 'scim', 'emails', 11),
+	('work_phone', 'text', 'contact', 'scim', 'phoneNumbers.work', 12), ('mobile_phone', 'text', 'contact', 'scim', 'phoneNumbers.mobile', 13);
+INSERT INTO profile_fields (id, org, label, hint, type, options, position, hidden, directory_attribute, created_at, section, source, standard)
+	SELECT 'Xf' || upper(hex(randomblob(5))), o.id, '', '', s.type, '[]', s.position - 100, 1, s.attribute, o.created_at, s.section, s.source, s.name
+	FROM organizations AS o CROSS JOIN profile_standard AS s WHERE s.position > 9;
+`

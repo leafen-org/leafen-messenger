@@ -2,14 +2,16 @@
 // (turned and zoomed to look at it), its name and its description — its alt
 // text, what it shows in words — on the right, kept on `완료`. After a message
 // went with pictures that said nothing, the same window asks for each one's
-// description in turn (`다음`, then `완료`). Any other file's has its name
-// alone.
+// description in turn (`다음`, then `완료`); where the workspace always asks for
+// them it is before they go, says so, and its last button sends them. Any other
+// file's has its name alone.
 import { useState } from "react";
 
 import { AltPolicy } from "./AltWords";
 import { Over } from "./Confirm";
 import * as I from "./icons";
-import type { Words } from "./words";
+import type { Word, Words } from "./words";
+import { type Where } from "./workspaceRules";
 
 export function FileDetails(o: {
   t: Words;
@@ -20,20 +22,27 @@ export function FileDetails(o: {
   named?: boolean;
   // One more waits after this one.
   more?: boolean;
+  // Asked before it goes, as the workspace always does: what its button does then. Closed, nothing goes.
+  goes?: Word;
+  // The workspaces it goes to, whose words on it are linked to; none said, the one before the reader.
+  where?: Where;
   onDone: (details: { name: string; alt: string }) => void;
   onClose: () => void;
 }) {
-  const { t } = o;
+  const { t } = o, title = t(o.goes ? "altEdit" : "fileDetails"), named = o.named !== false && !o.goes;
   const [name, setName] = useState(o.name);
   const [alt, setAlt] = useState(o.alt);
   const [turn, setTurn] = useState(0);
   const [zoom, setZoom] = useState(100);
   return (
     <Over onClose={o.onClose}>
-      <form className="m-modal m-file-details" role="dialog" aria-label={t("fileDetails")} onClick={(event) => event.stopPropagation()}
+      <form className="m-modal m-file-details" role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => (event.preventDefault(), o.onDone({ name: name.trim() || o.name, alt: alt.trim() }))}>
         <div className="m-dialog-head">
-          <h2>{t("fileDetails")}</h2>
+          <div>
+            <h2>{title}</h2>
+            {o.goes && <p className="m-file-details-why">{t("altAsked")} <AltPolicy t={t} where={o.where} /></p>}
+          </div>
           <button type="button" className="m-icon-button" aria-label={t("close")} onClick={o.onClose}><I.Close size={18} /></button>
         </div>
         <div className="m-file-details-body">
@@ -51,7 +60,7 @@ export function FileDetails(o: {
             </div>
           </div>
           <div className="m-file-details-fields">
-            {o.named !== false && (
+            {named && (
               <label className="m-app-field">
                 <span>{t("fileName")}</span>
                 <input value={name} maxLength={255} autoFocus onChange={(event) => setName(event.target.value)} />
@@ -60,13 +69,13 @@ export function FileDetails(o: {
             <label className="m-app-field">
               <span>{t("fileDescription")}</span>
               <small className="m-dim">{t("fileDescriptionHelp")}</small>
-              <textarea value={alt} maxLength={1000} autoFocus={o.named === false} placeholder={t("fileDescriptionExample")} onChange={(event) => setAlt(event.target.value)} />
+              <textarea value={alt} maxLength={1000} autoFocus={!named} placeholder={t("fileDescriptionExample")} onChange={(event) => setAlt(event.target.value)} />
             </label>
-            <AltPolicy t={t} />
+            {!o.goes && <AltPolicy t={t} where={o.where} />}
           </div>
         </div>
         <div className="m-dialog-foot">
-          <button type="submit" className="m-green">{t(o.more ? "next" : "done")}</button>
+          <button type="submit" className="m-green">{t(o.goes ?? (o.more ? "next" : "done"))}</button>
         </div>
       </form>
     </Over>

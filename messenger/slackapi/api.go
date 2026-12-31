@@ -18,6 +18,8 @@ import (
 	"strings"
 
 	"leafen.org/leafen/internal/account"
+	"leafen.org/leafen/internal/keptroom"
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
 )
 
@@ -37,11 +39,15 @@ type Error struct {
 	Messages []string
 	// Errors are what is wrong where, as blocks.validate answers them.
 	Errors []map[string]any
+	// why is the failure it stands for, where the file wasn't free (Handle).
+	why error
 }
 
 func (err *Error) Error() string {
 	return err.Code
 }
+
+func (err *Error) Unwrap() error { return err.why }
 
 // Refuse is the refusal a method answers with.
 func Refuse(code string) error {
@@ -145,14 +151,29 @@ func (api *API) Handle(name string, method Method) {
 	}
 	effects.Store(name, method.Effect)
 	run := method.Run
+	deletes := deletesByName(name)
 	method.Run = func(ctx context.Context, call *Call) (Result, error) {
+		if deletes {
+			defer keptroom.MakingRoom()()
+		}
+		if method.Effect == Changing {
+			searchengine.LoadKoreanFor(call.Args)
+		}
 		result, err := run(ctx, call)
 		if err != nil && api.Busy != nil && api.Busy(err) {
-			return nil, &Error{Code: "service_unavailable"}
+			return nil, &Error{Code: "service_unavailable", why: err}
 		}
 		return result, err
 	}
 	api.methods[name] = method
+}
+
+// deletesByName says whether a method deletes something, as its name's last
+// word says (chat.delete, bookmarks.folders.remove, admin.conversations.bulkDelete):
+// on a full disk it has the room the server keeps for that (keptroom).
+func deletesByName(name string) bool {
+	last := name[strings.LastIndexByte(name, '.')+1:]
+	return strings.HasPrefix(last, "delete") || strings.HasPrefix(last, "remove") || strings.HasSuffix(last, "Delete")
 }
 
 // Around puts before in front of a method already handled: it answers in the

@@ -13,6 +13,7 @@ import { keepCodeStates } from "./codeStates";
 import { keepOrg } from "./orgHere";
 import { keepNamesShown } from "./peopleNames";
 import { inviteesGone, withWhoCame } from "./invitees";
+import { accountsChanged } from "./accountMay";
 import { useLive } from "./liveBus";
 import type { RawChannel } from "./raw";
 import { findRenumbered } from "./renumbered";
@@ -73,6 +74,17 @@ export function useWorkspace(o: {
   const speaks = useRef(language);
   speaks.current = language;
 
+  // home: the reader's own.
+  const readPlaces = useCallback(async (home: string) => {
+    const teams = await callMethod("client.teams", { include_icon: "true" });
+    // quiet: they stay as they were known.
+    if (!teams.ok) return;
+    setPlaces(teams.teams.map((one) => ({
+      id: one.id, name: one.name, domain: one.domain, icon: one.icon?.image_132, home: one.id === home, admin: one.is_admin, owner: one.is_owner, analytics: one.sees_analytics,
+      customizes: one.customizes,
+    })));
+  }, []);
+
   const readOnce = useRef(false);
   const retry = useRef(() => {});
   const load = useCallback(async () => {
@@ -94,12 +106,9 @@ export function useWorkspace(o: {
     setTeamID(info.id ?? "");
     setOrg({ name: info.enterprise_name ?? "", language: asked });
     setOrgID(info.enterprise_id ?? "");
-    const teams = await callMethod("client.teams", { include_icon: "true" });
-    if (teams.ok) {
-      setPlaces(teams.teams.map((one) => ({ id: one.id, name: one.name, domain: one.domain, icon: one.icon?.image_132 })));
-    }
+    await readPlaces(info.id ?? "");
     const counted = counts.begin();
-    const read = await readWorkspace();
+    const read = await readWorkspace(info.id ?? "");
     if (!read) {
       counted();
       again();
@@ -166,10 +175,15 @@ export function useWorkspace(o: {
     });
   }, []);
 
+  // Everyone called anew, as the workspace before the reader calls them.
+  const renamed = useCallback((called: Record<string, string>) => setNames((now) => ({ ...now, ...called })), []);
+
   // Someone only invited is there no more: their direct messages are with who
   // came in their place, whom usePeople names. Taken back, they left: their
   // direct messages and what names them call them by the name they had.
   useLive((event) => {
+    // What members may there was changed: an administrator's stays.
+    if (accountsChanged(event) && places.some((one) => !one.admin)) void readPlaces(teamID);
     const gone = inviteesGone(event);
     if (!gone) return;
     const isGone = (id: string) => gone.ids.includes(id);
@@ -180,6 +194,6 @@ export function useWorkspace(o: {
 
   return {
     phase, setPhase, people, workspace, icon, ownDomain, teamID, org: org.name, places, channels, channelsRef, names, gone,
-    unread, mentioned, putBack, counts, load, recount, recountSoon, refresh, rename,
+    unread, mentioned, putBack, counts, load, recount, recountSoon, refresh, rename, renamed,
   };
 }

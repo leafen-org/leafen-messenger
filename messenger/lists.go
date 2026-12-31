@@ -62,7 +62,7 @@ func (w *web) registerLists(api *slackapi.API) {
 			err = slackapi.Refuse("no_permission")
 		}
 		if err == nil {
-			err = w.listsAllowed(ctx, open.me)
+			err = w.listChanged(ctx, open.me, open.file)
 		}
 		if err != nil {
 			return nil, err
@@ -111,7 +111,7 @@ func (w *web) list(ctx context.Context, call *slackapi.Call, name, least string)
 		err = readOnlyFor(ctx, me, open.file, "no_permission")
 	}
 	if err == nil && least == "write" {
-		err = w.listsAllowed(ctx, me)
+		err = w.listChanged(ctx, me, open.file)
 	}
 	return open, err
 }
@@ -253,7 +253,8 @@ func (w *web) writeList(ctx context.Context, open openList, write func(*store.Wr
 }
 
 // changeList changes a list itself — its columns, views, words — as it
-// stands in one write, and tells whoever it reaches.
+// stands in one write, its items too (after), and tells whoever it reaches. One
+// left as it was, its items not changed with it, isn't edited.
 func (w *web) changeList(ctx context.Context, open openList, change func(writer *store.Writer, list *store.List, title *string) error, after func(*store.Writer, store.List) error) error {
 	title := open.file.Title
 	err := w.writeList(ctx, open, func(writer *store.Writer) error {
@@ -264,32 +265,36 @@ func (w *web) changeList(ctx context.Context, open openList, change func(writer 
 		if err := change(writer, &list, &title); err != nil {
 			return err
 		}
-		if err := writer.SaveList(list, title, open.me.user.PK, w.now()); err != nil || after == nil {
+		changed, err := writer.SaveList(list, title)
+		if err == nil && after != nil {
+			changed, err = true, after(writer, list)
+		}
+		if err != nil || !changed {
 			return err
 		}
-		return after(writer, list)
+		return writer.ListEdited(list.File, open.me.user.PK, w.now())
 	})
 	if err != nil {
 		return badList(err)
 	}
 	w.lists.settleSoon(open.file.ID)
-	w.tellWatching(ctx, open.me, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID}))
+	w.tellWatching(ctx, open.me.data, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID}))
 	if title != open.file.Title {
 		w.announceGiven(ctx, open.me, open.file)
 	}
 	return nil
 }
 
-// tellWatching sends an event to whoever has a canvas or a list open and
-// may open it still.
-func (w *web) tellWatching(ctx context.Context, me caller, file store.File, event realtime.Event) {
+// tellWatching sends an event to whoever has a canvas or a list, or a card of
+// it, on their screen and may open it still.
+func (w *web) tellWatching(ctx context.Context, data *store.Store, file store.File, event realtime.Event) {
 	if watching := w.live.Watchers(file.ID); len(watching) > 0 {
-		if readers, err := me.data.ReadersAmong(ctx, file.PK, watching); err == nil {
+		if readers, err := data.ReadersAmong(ctx, file.PK, watching); err == nil {
 			w.live.SendWatching(file.ID, readers, event)
 		}
 	}
 	// A shared channel's tab: the servers it is shared with tell theirs.
-	w.tellServers(ctx, me.data, file.ID, event)
+	w.tellServers(ctx, data, file.ID, event)
 }
 
 // listsInfo is what a list's screen shows around its items: its columns and
@@ -323,8 +328,16 @@ func (w *web) listsInfo(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	if facts.Held, err = heldOf(ctx, open.me, open.file); err != nil {
 		return nil, err
 	}
+	kept, err := fileKept(ctx, open.me, open.file, ownersShare(open.file.Filetype))
+	if err != nil {
+		return nil, err
+	}
+	stay, err := stays(ctx, open.me.data, open.me, open.file)
+	if err != nil {
+		return nil, err
+	}
 	return slackapi.Answer(listsInfoAnswer{List: w.listObject(ctx, open, people, facts), Users: users, Channels: channels, Everyone: open.file.Everyone,
-		OwnerShares: open.file.OwnerShares}), nil
+		OwnerShares: open.file.OwnerShares, KeptToOwner: kept, DownloadsOff: stay != staysNot}), nil
 }
 
 // listsDelete deletes a list, as its owner or a workspace admin may; its

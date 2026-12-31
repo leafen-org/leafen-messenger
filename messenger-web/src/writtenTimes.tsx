@@ -4,7 +4,7 @@
 // can't be taken — it reads as no time, or as one gone by — is never let go of
 // unsaid: it stays in its field, marked, the window says why, and its button
 // keeps nothing until it is put right.
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useEffect, useId, useRef, useState } from "react";
 
 export type WrittenTimes = {
   // Why what one of the fields holds can't be taken; "" where none holds any.
@@ -13,6 +13,9 @@ export type WrittenTimes = {
   stops: () => boolean;
   hold: (field: string, why: string) => void;
 };
+
+/** Those of the window a field is in, where it is told of none. */
+export const Times = createContext<WrittenTimes>({ why: "", stops: () => false, hold: () => {} });
 
 /** A window's own, given to each of its fields. */
 export function useWrittenTimes(): WrittenTimes {

@@ -15,14 +15,11 @@ import (
 var accessWords = map[string]meant.Line{"read": meant.MessengerCanView, "comment": meant.MessengerCanCommentCanvas, "write": meant.MessengerCanEdit, "owner": meant.MessengerOwns}
 
 func (asked *question) shared() error {
-	id := arg(asked.call, "canvas_id")
-	if id == "" {
-		id = arg(asked.call, "list_id")
+	field := "canvas_id"
+	if strings.HasPrefix(asked.call.Method, "slackLists.") {
+		field = "list_id"
 	}
-	if id == "" {
-		id = arg(asked.call, "id")
-	}
-	file, _, err := asked.web.givenByID(asked.ctx, asked.me, id)
+	file, _, err := asked.web.givenByID(asked.ctx, asked.me, arg(asked.call, field))
 	if err != nil {
 		return err
 	}
@@ -45,9 +42,22 @@ func (asked *question) shared() error {
 		}
 		whom = append(whom, place)
 	}
+	sets, everyone := strings.HasSuffix(asked.call.Method, ".access.set"), flag(asked.call, "everyone")
+	if everyone {
+		// Everyone's is set by itself: whoever else it names isn't given it.
+		whom = []meant.Value{meant.Said(meant.PagesKindWorkspace)}
+	}
 	asked.tell(meant.Field(meant.MessengerLabelWho, meant.List(whom)))
-	if level, named := accessWords[arg(asked.call, "access_level")]; named {
+	if level, named := accessWords[arg(asked.call, "access_level")]; named && sets {
 		asked.tell(meant.Field(meant.MessengerLabelCanDo, meant.Said(level)))
+	}
+	// Opening it to everyone, or giving its ownership away, isn't sharing it
+	// with someone.
+	switch {
+	case sets && everyone:
+		asked.named = &meant.PagesSharesWithWorkspace
+	case sets && arg(asked.call, "access_level") == "owner":
+		asked.named = &meant.DriveGivesAway
 	}
 	return nil
 }
@@ -57,7 +67,8 @@ var linkWords = map[string]meant.Line{"reader": meant.MessengerCanView, "comment
 
 // linkShared names what a link names as the person sees it, the
 // conversation it was put in, who of its people get access — those asked,
-// else all who can't open it — and what they can then do.
+// else all who can't open it —, who of them comes in as a guest, and what
+// they can then do.
 func (asked *question) linkShared() error {
 	channel, err := asked.web.conversation(asked.ctx, asked.me, asked.call)
 	if err != nil {
@@ -74,7 +85,11 @@ func (asked *question) linkShared() error {
 		return err
 	}
 	chosen := listArg(asked.call, "users")
-	whom := []store.Person{}
+	come, err := asked.web.comeAsGuests(asked.ctx, asked.me, link, found)
+	if err != nil {
+		return err
+	}
+	whom, guests := []store.Person{}, []store.Person{}
 	for _, at := range found.cant {
 		if len(chosen) > 0 && !slices.Contains(chosen, found.users[at]) {
 			continue
@@ -83,13 +98,24 @@ func (asked *question) linkShared() error {
 		if err != nil {
 			return err
 		}
-		whom = append(whom, person)
+		if whom = append(whom, person); slices.Contains(come, person.ID) {
+			guests = append(guests, person)
+		}
 	}
 	named, err := asked.calledIn(whom...)
+	if err == nil {
+		err = asked.withPlaces(whom, named)
+	}
 	if err != nil {
 		return err
 	}
 	asked.tell(meant.Field(meant.MessengerLabelConversation, place), meant.Field(meant.MessengerLabelWho, meant.List(named)))
+	if len(guests) > 0 {
+		if named, err = asked.calledIn(guests...); err != nil {
+			return err
+		}
+		asked.tell(meant.Field(meant.PagesRoleGuest, meant.List(named)))
+	}
 	if level, ok := linkWords[arg(asked.call, "role")]; ok {
 		asked.tell(meant.Field(meant.MessengerLabelCanDo, meant.Said(level)))
 	}

@@ -17,10 +17,10 @@ import (
 // but the administrators.
 
 func (w *web) registerHolds(api *slackapi.API) {
-	api.Handle("admin.legalHolds.list", reading(w.holdsList))
-	api.Handle("admin.legalHolds.create", changing(w.holdsKeep))
-	api.Handle("admin.legalHolds.update", changing(w.holdsKeep))
-	api.Handle("admin.legalHolds.release", changing(w.holdsRelease))
+	api.Handle(adminLegalHoldsListMethod, reading(w.holdsList))
+	api.Handle(adminLegalHoldsCreateMethod, changing(w.holdsKeep))
+	api.Handle(adminLegalHoldsUpdateMethod, changing(w.holdsKeep))
+	api.Handle(adminLegalHoldsReleaseMethod, changing(w.holdsRelease))
 }
 
 func (w *web) holdsList(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -32,13 +32,13 @@ func (w *web) holdsList(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	if err != nil {
 		return nil, err
 	}
-	objects := []map[string]any{}
+	objects := []legalHoldWire{}
 	for _, one := range holds {
 		people, err := me.data.PeopleByPK(ctx, me.workspace, append([]int64{one.CreatedBy}, one.People...))
 		if err != nil {
 			return nil, err
 		}
-		users, channels := []string{}, []map[string]any{}
+		users, channels := []string{}, []legalHoldChannelWire{}
 		for _, pk := range one.People {
 			users = append(users, people[pk].ID)
 		}
@@ -47,12 +47,12 @@ func (w *web) holdsList(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 			if err != nil {
 				return nil, err
 			}
-			channels = append(channels, map[string]any{"id": channel.ID, "name": channel.Name, "is_private": channel.Kind == "private"})
+			channels = append(channels, legalHoldChannelWire{ID: channel.ID, Name: channel.Name, IsPrivate: channel.Kind == "private"})
 		}
-		objects = append(objects, map[string]any{"id": one.ID, "name": one.Name, "description": one.About, "start_date": one.From, "end_date": one.Until, "users": users, "channels": channels,
-			"created_by": people[one.CreatedBy].ID, "date_created": one.CreatedAt, "date_released": one.ReleasedAt})
+		objects = append(objects, legalHoldWire{ID: one.ID, Name: one.Name, Description: one.About, StartDate: one.From, EndDate: one.Until, Users: users, Channels: channels,
+			CreatedBy: people[one.CreatedBy].ID, CreatedAt: one.CreatedAt, ReleasedAt: one.ReleasedAt})
 	}
-	return slackapi.Result{"holds": objects}, nil
+	return slackapi.Answer(legalHoldsAnswer{Holds: objects}), nil
 }
 
 // holdsKeep makes a hold, or changes one named by hold_id.
@@ -122,7 +122,7 @@ func (w *web) holdsKeep(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	}); err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"hold_id": one.ID}, nil
+	return slackapi.Answer(legalHoldKeptAnswer{HoldID: one.ID}), nil
 }
 
 func (w *web) holdsRelease(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {

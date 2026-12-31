@@ -8,7 +8,7 @@ import (
 
 // adminChannels are channels as the admin methods list them, each with what the
 // channel management counts of it.
-func (w *web) adminChannels(ctx context.Context, me caller, channels []store.Channel) ([]map[string]any, error) {
+func (w *web) adminChannels(ctx context.Context, me caller, channels []store.Channel) ([]adminChannelWire, error) {
 	keys := make([]int64, 0, len(channels))
 	for _, channel := range channels {
 		keys = append(keys, channel.PK)
@@ -17,7 +17,7 @@ func (w *web) adminChannels(ctx context.Context, me caller, channels []store.Cha
 	if err != nil {
 		return nil, err
 	}
-	objects := []map[string]any{}
+	objects := []adminChannelWire{}
 	// Whether the administrator reading them makes one of a kind the other: it
 	// goes by the kind alone, asked once for each.
 	turns := map[string]bool{}
@@ -28,22 +28,21 @@ func (w *web) adminChannels(ctx context.Context, me caller, channels []store.Cha
 			}
 		}
 		object := adminChannel(channel, counts[channel.PK])
-		object["can_change_privacy"] = turns[channel.Kind]
+		object.CanChangePrivacy = turns[channel.Kind]
 		objects = append(objects, object)
 	}
 	return objects, nil
 }
 
 // adminChannel is a channel as these methods list it.
-func adminChannel(channel store.Channel, counts store.ChannelCounts) map[string]any {
+func adminChannel(channel store.Channel, counts store.ChannelCounts) adminChannelWire {
 	// Beyond the Web API's own fields, what the channel management shows of
 	// each: those from other servers and their servers, managers, canvases,
 	// lists.
-	servers := append([]string{}, counts.Servers...)
-	return map[string]any{"external_user_count": counts.Outside, "external_server_names": servers, "channel_manager_count": counts.Managers,
-		"canvas_count": counts.Canvases, "list_count": counts.Lists,
-		"id": channel.ID, "name": channel.Name, "purpose": channel.Purpose, "topic": channel.Topic, "member_count": channel.Members, "created": channel.CreatedAt, "creator_id": channel.Creator,
-		"is_private": channel.Kind == "private", "is_archived": channel.Archived, "is_general": channel.General, "is_member": channel.IsMember, "last_activity_ts": channel.Latest / 1_000_000,
-		"is_ext_shared": channel.ExtShared, "nobody_more_by_host": channel.NobodyMore && !channel.Frozen,
-		"is_org_shared": channel.OrgWide || len(channel.Workspaces) > 1, "internal_team_ids": channel.Workspaces, "is_org_wide": channel.OrgWide, "is_frozen": false, "is_global_shared": false, "is_pending_ext_shared": false, "is_disconnect_in_progress": false}
+	return adminChannelWire{ExternalUserCount: counts.Outside, ExternalServerNames: filled(counts.Servers), ChannelManagerCount: counts.Managers,
+		CanvasCount: counts.Canvases, ListCount: counts.Lists,
+		ID: channel.ID, Name: channel.Name, Purpose: channel.Purpose, Topic: channel.Topic, MemberCount: channel.Members, Created: channel.CreatedAt, CreatorID: channel.Creator,
+		IsPrivate: channel.Kind == "private", IsArchived: channel.Archived, IsGeneral: channel.General, IsMember: channel.IsMember, LastActivityTS: channel.Latest / 1_000_000,
+		IsExtShared: channel.ExtShared, NobodyMoreByHost: channel.NobodyMore && !channel.Frozen,
+		IsOrgShared: channel.OrgWide || len(channel.Workspaces) > 1, InternalTeamIDs: filled(channel.Workspaces), IsOrgWide: channel.OrgWide}
 }

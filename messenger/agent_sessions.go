@@ -25,15 +25,15 @@ var sessionStatuses = map[string]int{"suspended": 4, "processing": 3, "active": 
 const processingLasts = 3600
 
 func (w *web) registerAgentSessions(api *slackapi.API) {
-	api.Handle("agents.sessions.setStatus", changing(w.sessionSetStatus))
-	api.Handle("agents.sessions.rename", changing(w.sessionRename))
+	api.Handle(agentsSessionsSetStatusMethod, changing(w.sessionSetStatus))
+	api.Handle(agentsSessionsRenameMethod, changing(w.sessionRename))
 	// The messenger's own, for its screens: what a session is, a page of them
 	// (agent_session_list.go), a person's renaming of one (the Web API's method
 	// is the agent's alone), and their stop.
-	api.Handle("agents.sessions.info", reading(w.sessionInfo))
-	api.Handle("agents.sessions.list", reading(w.sessionsAll))
-	api.Handle("agents.sessions.setTitle", changing(w.sessionRename))
-	api.Handle("agents.sessions.stop", changing(w.sessionStop))
+	api.Handle(agentsSessionsInfoMethod, reading(w.sessionInfo))
+	api.Handle(agentsSessionsListMethod, reading(w.sessionsAll))
+	api.Handle(agentsSessionsSetTitleMethod, changing(w.sessionRename))
+	api.Handle(agentsSessionsStopMethod, changing(w.sessionStop))
 }
 
 // sessionPlace is the session a call names: a thread by channel_id and
@@ -63,10 +63,17 @@ func (w *web) sessionPlace(ctx context.Context, me caller, call *slackapi.Call) 
 	return channel, thread, nil
 }
 
+// sessionLooks is what an agent goes by in a session, as it is kept.
+type sessionLooks struct {
+	IconEmoji string `json:"icon_emoji,omitempty"`
+	IconURL   string `json:"icon_url,omitempty"`
+	Username  string `json:"username,omitempty"`
+}
+
 // sessionStatus is a session's own status: the weightiest of its agents',
 // processing counting for an hour.
-func (w *web) sessionStatus(one store.AgentSession) (string, []map[string]any) {
-	best, agents := "", []map[string]any{}
+func (w *web) sessionStatus(one store.AgentSession) (string, []sessionAgentWire) {
+	best, agents := "", []sessionAgentWire{}
 	for _, state := range one.Agents {
 		status := state.Status
 		if status == "processing" && state.Until < w.now().Unix() {
@@ -75,15 +82,11 @@ func (w *web) sessionStatus(one store.AgentSession) (string, []map[string]any) {
 		if sessionStatuses[status] > sessionStatuses[best] {
 			best = status
 		}
-		agent := map[string]any{"app_id": state.App, "status": status}
+		var looks sessionLooks
+		_ = json.Unmarshal([]byte(state.Looks), &looks)
+		agent := sessionAgentWire{AppID: state.App, Status: status, IconEmoji: looks.IconEmoji, IconURL: looks.IconURL, Username: looks.Username}
 		if status == "processing" {
-			agent["until"] = state.Until
-		}
-		var looks map[string]any
-		if json.Unmarshal([]byte(state.Looks), &looks) == nil {
-			for name, value := range looks {
-				agent[name] = value
-			}
+			agent.Until = state.Until
 		}
 		agents = append(agents, agent)
 	}
@@ -94,33 +97,33 @@ func (w *web) sessionStatus(one store.AgentSession) (string, []map[string]any) {
 }
 
 // sessionObject is a session as the screens are told of it.
-func (w *web) sessionObject(ctx context.Context, me caller, channel store.Channel, one store.AgentSession) map[string]any {
+func (w *web) sessionObject(ctx context.Context, me caller, channel store.Channel, one store.AgentSession) sessionWire {
 	status, agents := w.sessionStatus(one)
 	installed, _ := w.apps.installed(ctx)
 	stoppable := false
-	for _, agent := range agents {
+	for at := range agents {
+		agent := &agents[at]
 		for _, app := range installed {
-			if app.app.ID == agent["app_id"] {
-				agent["user"] = app.bot.ID
-				if asBot, _ := app.manifest.Hears("agent_session_stopped"); asBot && agent["status"] == "processing" {
+			if app.app.ID == agent.AppID {
+				agent.User = app.bot.ID
+				if asBot, _ := app.manifest.Hears("agent_session_stopped"); asBot && agent.Status == "processing" {
 					stoppable = true
 				}
 			}
 		}
 	}
-	object := map[string]any{"channel": channel.ID, "title": one.Title, "status": status, "agents": agents, "stoppable": stoppable}
+	object := sessionWire{Channel: channel.ID, Title: one.Title, Status: status, Agents: agents, Stoppable: stoppable}
 	for _, state := range one.Agents {
 		if status == "processing" && state.Status == status {
-			until, _ := object["date_status_processing_expire"].(int64)
-			object["date_status_processing_expire"] = max(until, state.Until)
+			object.DateStatusProcessingExpire = max(object.DateStatusProcessingExpire, state.Until)
 		}
 	}
 	if one.Thread != 0 {
-		object["thread_ts"] = store.TS(one.Thread)
+		object.ThreadTS = store.TS(one.Thread)
 	}
 	if people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{one.Initiator}); err == nil {
 		if person, ok := people[one.Initiator]; ok {
-			object["initiator_user_id"] = person.ID
+			object.InitiatorUserID = person.ID
 		}
 	}
 	return object
@@ -133,12 +136,11 @@ func (w *web) tellSession(ctx context.Context, me caller, channel store.Channel,
 	if err != nil {
 		return
 	}
-	event := realtime.Event{"type": "agent_session"}
-	for name, value := range w.sessionObject(ctx, me, channel, one) {
-		event[name] = value
-	}
+	now := w.sessionObject(ctx, me, channel, one)
 	coded, _ := me.data.AgentChannelOf(ctx, channel.PK)
-	w.tellCodeWatchers(ctx, me, channel, coded, event)
+	w.tellCodeWatchers(ctx, me, channel, coded, realtime.Event(slackapi.Fields(sessionEventWire{Type: agentSessionEvent, Channel: now.Channel, ThreadTS: now.ThreadTS,
+		Title: now.Title, Status: now.Status, Agents: now.Agents, Stoppable: now.Stoppable, DateStatusProcessingExpire: now.DateStatusProcessingExpire,
+		InitiatorUserID: now.InitiatorUserID})))
 }
 
 func (w *web) sessionSetStatus(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -173,10 +175,10 @@ func (w *web) sessionSetStatus(ctx context.Context, call *slackapi.Call) (slacka
 			initiator = parent.User
 		}
 	}
-	looks := map[string]any{}
-	for _, name := range []string{"icon_emoji", "icon_url", "username"} {
-		if word := arg(call, name); word != "" && word != "null" {
-			looks[name] = word
+	looks := sessionLooks{}
+	for name, look := range map[string]*string{"icon_emoji": &looks.IconEmoji, "icon_url": &looks.IconURL, "username": &looks.Username} {
+		if word := arg(call, name); word != "null" {
+			*look = word
 		}
 	}
 	state := store.AgentState{App: me.app, Bot: me.user.PK, Status: status}
@@ -200,15 +202,15 @@ func (w *web) sessionSetStatus(ctx context.Context, call *slackapi.Call) (slacka
 		return nil, err
 	}
 	whole, _ := w.sessionStatus(one)
-	answer := slackapi.Result{"status": whole, "agent_status": status, "title": one.Title}
+	answer := sessionStatusAnswer{Status: whole, AgentStatus: status, Title: one.Title}
 	if installed, err := w.apps.installed(ctx); err == nil && status == "processing" {
 		for _, app := range installed {
 			if asBot, _ := app.manifest.Hears("agent_session_stopped"); app.app.ID == me.app && !asBot {
-				answer["warning"] = "missing_agent_session_stopped_event_subscription"
+				answer.Warning = "missing_agent_session_stopped_event_subscription"
 			}
 		}
 	}
-	return answer, nil
+	return slackapi.Answer(answer), nil
 }
 
 // sessionRename titles a session: an agent's, or a person's from the
@@ -252,7 +254,7 @@ func (w *web) sessionRename(ctx context.Context, call *slackapi.Call) (slackapi.
 		}
 		w.tellAgents(ctx, me.workspace.ID, before, event)
 	}
-	return slackapi.Result{"title": title}, nil
+	return slackapi.Answer(sessionTitleAnswer{Title: title}), nil
 }
 
 // tellAgents tells each agent of a session something of it, once: an app
@@ -289,7 +291,7 @@ func (w *web) sessionInfo(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, found(err, "session_not_found")
 	}
-	return slackapi.Result{"session": w.sessionObject(ctx, me, channel, one)}, nil
+	return slackapi.Answer(sessionInfoAnswer{Session: w.sessionObject(ctx, me, channel, one)}), nil
 }
 
 // sessionStop is a person's stop: the agents processing there hear of it. In

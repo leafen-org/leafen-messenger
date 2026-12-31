@@ -335,7 +335,7 @@ func unmended(err error) {
 // mendAll mends every conversation that no server may keep, once this server
 // starts and, those whose server can't be asked, again after a while.
 func (f *federation) mendAll() {
-	for wait := time.Minute; ; wait = min(2*wait, time.Hour) {
+	for wait := time.Minute; f.web.unheld(); wait = min(2*wait, time.Hour) {
 		ctx := f.web.loops.ctx()
 		data := f.web.service.Data()
 		if data == nil {

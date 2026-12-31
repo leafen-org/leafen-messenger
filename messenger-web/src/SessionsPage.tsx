@@ -11,7 +11,8 @@ import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 
 import { AT, ChannelWordsOf, MarkOf } from "./channelMark";
 import { ArchiveAsk } from "./ArchiveAsk";
-import { callMethod, list } from "./api";
+import type { SessionListed } from "./agentsWire.generated";
+import { callMethod } from "./api";
 import { channelNameNow } from "./channelNames";
 import { CodeBoxMark, CodeStateLabel } from "./CodeStateMark";
 import type { CodeState } from "./codeStates";
@@ -32,11 +33,6 @@ import type { Word, Words } from "./words";
 import "./sessionsPage.css";
 
 type Kind = "" | "code" | "thread";
-type Listed = {
-  channel: string; channel_type: string; is_private: boolean; is_member: boolean; thread_ts?: string;
-  title: string; status: string; pr_status?: string; date_status_processing_expire?: number; is_archived?: boolean; origin_channel?: string;
-  latest: string; initiator_user_id: string; agent_user_id: string; faces: string[]; num_people: number;
-};
 type Asked = { query: string; user: string; channel: string; agent: string; kind: Kind };
 
 const KINDS: [Kind, Word][] = [["", "sessionsEvery"], ["code", "codeSection"], ["thread", "threads"]];
@@ -44,8 +40,8 @@ const none: Asked = { query: "", user: "", channel: "", agent: "", kind: "" };
 // How soon after something changed in one the list is read again, and after the last letter typed, in milliseconds.
 const READ_AGAIN = 1000, TYPED = 250;
 
-const keyOf = (one: Listed) => `${one.channel}|${one.thread_ts ?? ""}`;
-const stateOf = (one: Listed): CodeState => ({ session: one.status, until: one.date_status_processing_expire ?? 0, pr: one.pr_status ?? "", archived: Boolean(one.is_archived) });
+const keyOf = (one: SessionListed) => `${one.channel}|${one.thread_ts ?? ""}`;
+const stateOf = (one: SessionListed): CodeState => ({ session: one.status, until: one.date_status_processing_expire ?? 0, pr: one.pr_status ?? "", archived: Boolean(one.is_archived) });
 
 export function SessionsPage(props: {
   t: Words;
@@ -62,7 +58,7 @@ export function SessionsPage(props: {
   const { t, language, me, names, tab } = props;
   const [asked, setAsked] = useState<Asked>({ ...none, kind: props.only ?? "" });
   const [typed, setTyped] = useState("");
-  const [found, setFound] = useState<{ rows: Listed[]; next: string; users: string[]; agents: string[] } | null>(null);
+  const [found, setFound] = useState<{ rows: SessionListed[]; next: string; users: string[]; agents: string[] } | null>(null);
   const [why, setWhy] = useState("");
   const [archiving, setArchiving] = useState("");
   const { said, copy } = useCopied();
@@ -76,11 +72,11 @@ export function SessionsPage(props: {
     const answer = await callMethod("agents.sessions.list", { ...rest, ...(tab === "browse" ? { browse: "true" } : { kind }), cursor: after });
     // An answer to what was asked for before isn't the list's.
     if (turn !== reading.current) return;
-    if (!answer.ok) return setWhy(String(answer.error));
+    if (!answer.ok) return setWhy(answer.error);
     setWhy("");
-    const rows = list<Listed>(answer, "sessions") ?? [];
-    const next = (answer.response_metadata as { next_cursor?: string } | undefined)?.next_cursor ?? "";
-    setFound((now) => ({ rows: after && now ? [...now.rows, ...rows] : rows, next, users: (answer.users as string[]) ?? [], agents: (answer.agents as string[]) ?? [] }));
+    const rows = answer.sessions;
+    const next = answer.response_metadata.next_cursor;
+    setFound((now) => ({ rows: after && now ? [...now.rows, ...rows] : rows, next, users: answer.users, agents: answer.agents }));
   };
   useEffect(() => {
     setFound(null);
@@ -102,10 +98,10 @@ export function SessionsPage(props: {
       || (event.type === "message" && codes.some((one) => one.id === channel));
     if (about) soon(() => void read(), READ_AGAIN);
   });
-  const person = (id: string): Pickable => ({ id, name: names[id] ?? id, mark: <Avatar id={id} name={names[id] ?? ""} size={20} /> });
+  const person = (id: string): Pickable => ({ id, name: names[id] ?? id, who: id, mark: <Avatar id={id} name={names[id] ?? ""} size={20} /> });
   const places: Pickable[] = props.sidebar.channels.map((one) => ({ id: one.id, name: one.name, mark: one.agent ? <I.Code size={16} /> : <MarkOf id={one.id} known={one.isPrivate} size={16} /> }));
   const narrowed = Boolean(asked.query || asked.user || asked.channel || asked.agent || asked.kind);
-  const open = (one: Listed) => {
+  const open = (one: SessionListed) => {
     const place = props.placeOf(one.channel);
     if (one.thread_ts && (simpleNow() || !place)) return broadcast({ type: "open_message", channel: one.channel, ts: one.thread_ts, thread: one.thread_ts });
     if (!place) return;
@@ -113,8 +109,8 @@ export function SessionsPage(props: {
     if (simpleNow() || tab === "browse") return props.onOpen(place);
     openInSplit(one.thread_ts ? { kind: "thread", id: one.channel, ts: one.thread_ts } : { kind: "place", place });
   };
-  const linkTo = (one: Listed) => `${linkOrigin()}/messenger/archives/${one.channel}${one.thread_ts ? `/p${one.thread_ts.replace(".", "")}?thread_ts=${one.thread_ts}` : ""}`;
-  const row = (one: Listed) => (
+  const linkTo = (one: SessionListed) => `${linkOrigin()}/messenger/archives/${one.channel}${one.thread_ts ? `/p${one.thread_ts.replace(".", "")}?thread_ts=${one.thread_ts}` : ""}`;
+  const row = (one: SessionListed) => (
     <SessionRow key={keyOf(one)} t={t} language={language} me={me} names={names} one={one} browse={tab === "browse"} place={props.placeOf(one.channel)}
       unread={!one.thread_ts && (codes.find((each) => each.id === one.channel)?.unread ?? 0) > 0}
       onOpen={() => open(one)}
@@ -184,7 +180,7 @@ export function SessionsPage(props: {
 }
 
 function SessionRow(props: {
-  t: Words; language: string; me: string; names: Record<string, string>; one: Listed; browse: boolean; place: Conversation | null; unread: boolean;
+  t: Words; language: string; me: string; names: Record<string, string>; one: SessionListed; browse: boolean; place: Conversation | null; unread: boolean;
   onOpen: () => void; onMain?: () => void; onCopy: () => void; onArchive?: () => void;
 }) {
   const { t, names, one, place } = props;

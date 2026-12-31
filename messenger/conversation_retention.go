@@ -39,7 +39,7 @@ func retentionEditor(override, role, kind string) bool {
 // retentionOf is a conversation the caller is in and may set the message
 // history of, with whether they may.
 func (w *web) retentionOf(ctx context.Context, call *slackapi.Call) (caller, store.Channel, bool, error) {
-	me, role, err := w.withRole(ctx, call)
+	me, _, err := w.withRole(ctx, call)
 	if err != nil {
 		return me, store.Channel{}, false, err
 	}
@@ -49,6 +49,10 @@ func (w *web) retentionOf(ctx context.Context, call *slackapi.Call) (caller, sto
 	}
 	if !channel.IsMember && channel.Kind != "im" && channel.Kind != "mpim" {
 		return me, channel, false, slackapi.Refuse("not_in_channel")
+	}
+	me, role, err := asIn(ctx, me, channel)
+	if err != nil {
+		return me, channel, false, err
 	}
 	set, err := settingsOf(ctx, me.data, me.workspace.ID)
 	if err != nil {
@@ -64,20 +68,25 @@ func (w *web) conversationRetention(ctx context.Context, call *slackapi.Call) (s
 	if err != nil {
 		return nil, err
 	}
-	days, own, err := me.data.Retention(ctx, channel.PK)
+	days, own, workspaces, err := messageHistory(ctx, me, channel)
 	if err != nil {
 		return nil, err
+	}
+	return slackapi.Answer(conversationsRetentionAnswer{CanEdit: may, IsCustom: own, DurationDays: days, WorkspaceDurationDays: workspaces}), nil
+}
+
+// messageHistory is for how many days a conversation keeps its messages by
+// its own setting, whether it has one, and by its workspace's; 0 for good.
+func messageHistory(ctx context.Context, me caller, channel store.Channel) (days int, own bool, workspaces int, err error) {
+	if days, own, err = me.data.Retention(ctx, channel.PK); err != nil {
+		return 0, false, 0, err
 	}
 	rules, err := rulesOf(ctx, me.data, me.workspace.ID)
 	if err != nil {
-		return nil, err
+		return 0, false, 0, err
 	}
 	set, err := settingsOf(ctx, me.data, me.workspace.ID)
-	if err != nil {
-		return nil, err
-	}
-	return slackapi.Answer(conversationsRetentionAnswer{CanEdit: may, IsCustom: own, DurationDays: days,
-		WorkspaceDurationDays: keeps{rules: rules, settings: set}.messageDays(channel.Kind)}), nil
+	return days, own, keeps{rules: rules, settings: set}.messageDays(channel.Kind), err
 }
 
 // setConversationRetention sets a conversation's message history — the

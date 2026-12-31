@@ -32,6 +32,7 @@ func TestWritesUseIndexes(t *testing.T) {
 			WHERE t.kind = 'canvas' AND t.target = 'F'`,
 		`SELECT d.clients FROM daily_clients AS d WHERE d.user = 1 ORDER BY d.day DESC LIMIT 1`,
 		`SELECT id FROM workflow_runs ` + strings.ReplaceAll(runsToDo, "?", "1"),
+		strings.ReplaceAll(endUnstood, "?", "1"),
 	} {
 		rows, err := store.db.QueryContext(ctx, `EXPLAIN QUERY PLAN `+query)
 		if err != nil {

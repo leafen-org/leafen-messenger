@@ -34,6 +34,12 @@ func (keeper canvasKeeper) StoreUpdate(room string, update []byte) error {
 // them with who made it; before one person's changes come after another's,
 // the version the other was making is settled, so the history names both.
 func (keeper canvasKeeper) StoreUpdateBatchContext(ctx context.Context, room string, updates []ygowebsocket.PersistenceUpdate) error {
+	err := keeper.keep(ctx, room, updates)
+	keeper.rooms.noteStore(room, err)
+	return err
+}
+
+func (keeper canvasKeeper) keep(ctx context.Context, room string, updates []ygowebsocket.PersistenceUpdate) error {
 	data := keeper.rooms.web.service.Data()
 	if data == nil {
 		return errNotOpen

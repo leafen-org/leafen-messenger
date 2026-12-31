@@ -27,7 +27,7 @@ function put(channel: string, lines: Alone[]) {
 export function keepAlone(channel: string, message: ShownMessage, thread?: string) {
   const before = kept.get(channel) ?? NONE;
   if (before.some((one) => one.message.ts === message.ts)) return put(channel, before.map((one) => (one.message.ts === message.ts ? { ...one, message } : one)));
-  // After the newest message there, however this computer's clock runs.
+  // After the newest message there, were it a little behind the server's clock (remind.ts).
   const place = Math.max(Number(message.ts), thread ? 0 : Number(keptPage(channel).at(-1)?.ts ?? 0));
   put(channel, [...before, { message, thread, place }].slice(-MOST));
 }
@@ -36,6 +36,10 @@ export function keepAlone(channel: string, message: ShownMessage, thread?: strin
 export function dropAlone(ts: string) {
   for (const [channel, lines] of kept) if (lines.some((one) => one.message.ts === ts)) put(channel, lines.filter((one) => one.message.ts !== ts));
 }
+
+/** Whether a line is the messenger's word on what the reader just sent there — nobody else to read it, someone named who
+ * isn't in it (AloneNote.tsx, OutsideNote.tsx) —, which stands with that message and is no message come to them. */
+export const saidOfOwn = ({ note }: ShownMessage): boolean => note?.kind === "alone" || note?.kind === "outside" || note?.kind === "outsideApp";
 
 /** What is kept of a conversation. */
 export function useAlone(channel: string): Alone[] {

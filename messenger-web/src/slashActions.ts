@@ -9,10 +9,10 @@
 // whole, those still run as commands. What the reader may not do is offered
 // nowhere: a guest's and a frontline member's lines are as their screens'
 // menus have them (guest.ts, useSlashMay).
-import { useChannelMay } from "./accountMay";
+import { accountMayNow } from "./accountMay";
 import { act, acted } from "./act";
 import { actsNow, renamesNow, takesOutNow } from "./channelRules";
-import { mayAddAndLeave, useChannelMaking, useFrontline, useGuest, type Guest } from "./guest";
+import { mayAddAndLeave, useMakesChannels, useFrontline, useGuest, type Guest } from "./guest";
 import { useHuddles } from "./huddle/Huddles";
 import { broadcast } from "./liveBus";
 import { setColorMode } from "./palette";
@@ -28,20 +28,20 @@ export type SlashAction = { word: Word; keys: string; run: () => void };
  * where a huddle may be had (a frontline member joins one going on and
  * begins none), and which channels they archive and take people out of. */
 export type SlashMay = {
-  guest: Guest; frontline: boolean; making: "any" | "private" | ""; huddle: (channel: string) => boolean;
+  guest: Guest; frontline: boolean; making: boolean; huddle: (channel: string) => boolean;
   archives: (channel: string) => boolean; takesOut: (channel: string) => boolean;
 };
 
 /** The member's — everything offered —, where none is told. */
-export const ANYONE: SlashMay = { guest: "", frontline: false, making: "any", huddle: () => true, archives: () => true, takesOut: () => true };
+export const ANYONE: SlashMay = { guest: "", frontline: false, making: true, huddle: () => true, archives: () => true, takesOut: () => true };
 
 /** The reader's, read where the box is. */
 export function useSlashMay(): SlashMay {
-  const guest = useGuest(), frontline = useFrontline(), making = useChannelMaking();
-  const { rooms, call } = useHuddles(), may = useChannelMay();
+  const guest = useGuest(), frontline = useFrontline(), making = useMakesChannels()();
+  const { rooms, call } = useHuddles(), member = !guest && !frontline;
   return {
     guest, frontline, making, huddle: (channel) => !frontline || Boolean(rooms[channel]) || call?.channel === channel,
-    archives: (channel) => may("archive_channel") && actsNow(channel, "can_archive"), takesOut: takesOutNow,
+    archives: (channel) => member && accountMayNow(channel, "archive_channel") && actsNow(channel, "can_archive"), takesOut: takesOutNow,
   };
 }
 
@@ -76,7 +76,7 @@ export function slashActions(t: Words, current: Conversation | null, run: (comma
     ),
     line("slashNewMessage", "send a new message dm direct msg", () => broadcast({ type: "open_compose" })),
     line("slashStatus", "update your status", () => broadcast({ type: "open_status" })),
-    ...only(may.making !== "", line("slashCreateChannel", "create a channel new", () => broadcast({ type: "new_channel" }))),
+    ...only(may.making, line("slashCreateChannel", "create a channel new", () => broadcast({ type: "new_channel" }))),
     line("slashShortcuts", "view keyboard shortcuts keys", () => broadcast({ type: "open_shortcuts" })),
     line("slashAway", "set yourself as away", () => run("/away")),
     ...only(!guest, line("slashInviteWorkspace", "invite someone new to join this workspace people", () => broadcast({ type: "open_invite" }))),

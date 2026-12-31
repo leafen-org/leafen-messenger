@@ -2,10 +2,12 @@
 // field says today, tomorrow or the date, in use the whole date to type over,
 // a month beside it to pick from. The month opens at a press, or at ↓ or
 // Enter: come to by Tab, the field alone is there to type in, nothing of the
-// window covered. What is typed is taken at Enter and as the field is left
+// window covered. ↓ goes into the month, to its day, for the arrows to go from
+// day to day and Enter to pick; Esc there closes the month alone and gives the
+// field the keys back. What is typed is taken at Enter and as the field is left
 // (writtenTimes.tsx); Esc goes back to the day before. Nothing lies under the
 // month, so a press beside it is what it is on.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 import { fieldEnter, fieldGivesUp, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 
 import { MonthPicker, sayDay, startOfDay } from "./Calendar";
@@ -30,6 +32,8 @@ export function DayField(props: {
 }) {
   const { t, language, min, max } = props;
   const [open, setOpen] = useState(false);
+  // Whether the month was gone into by the keys.
+  const [inside, setInside] = useState(false);
   const box = useRef<HTMLInputElement>(null);
   const whole = new Intl.DateTimeFormat(language, { dateStyle: "long" });
   const value = startOfDay(props.value);
@@ -52,12 +56,31 @@ export function DayField(props: {
     if (!words.trim() || words === whole.format(value)) written.drop();
     else written.take(words);
   };
-  const leave = () => {
-    setUsing(false);
+  const shut = () => {
+    setInside(false);
     setOpen(false);
   };
+  const leave = () => {
+    setUsing(false);
+    shut();
+  };
+  // Left for its own month, or for the field from there, it is in use still.
+  const left = (event: FocusEvent) => {
+    if (!wasLeft(event.target) || event.currentTarget.contains(event.relatedTarget)) return;
+    leave();
+    if (!picked.current) take(box.current?.value ?? "");
+    picked.current = false;
+  };
+  // A day picked by the keys leaves them in the field, all its words there to type over.
+  const again = useRef(false);
+  useLayoutEffect(() => {
+    if (!again.current) return;
+    again.current = false;
+    box.current?.focus();
+    box.current?.select();
+  });
   return (
-    <span className="m-date-field">
+    <span className="m-date-field" onBlur={left}>
       <span className={`m-pick-field m-date-typed${written.wrong ? " m-wanting" : ""}`}>
         <I.Calendar size={16} />
         <input
@@ -70,6 +93,7 @@ export function DayField(props: {
           onFocus={() => {
             pressed.current = true;
             setUsing(true);
+            setInside(false);
           }}
           onClick={(event) => {
             if (pressed.current) event.currentTarget.select();
@@ -80,9 +104,13 @@ export function DayField(props: {
           onKeyDown={(event) => {
             // An input method's own keys, words still in the making.
             if (imeComposing(event)) return;
-            if (!open && (event.key === "ArrowDown" || (written.words === null && fieldEnter(event)))) {
+            if (event.key === "ArrowDown" || (!open && written.words === null && fieldEnter(event))) {
               event.preventDefault();
               setOpen(true);
+              if (event.key !== "ArrowDown") return;
+              // The month begins at the day typed.
+              if (written.words !== null) take(event.currentTarget.value);
+              setInside(true);
             } else if (fieldEnter(event)) {
               event.preventDefault();
               take(event.currentTarget.value);
@@ -93,12 +121,6 @@ export function DayField(props: {
               written.drop();
             }
           }}
-          onBlur={(event) => {
-            if (!wasLeft(event.currentTarget)) return;
-            leave();
-            if (!picked.current) take(event.currentTarget.value);
-            picked.current = false;
-          }}
         />
         <I.Caret size={14} />
       </span>
@@ -106,6 +128,9 @@ export function DayField(props: {
         // A press in the month keeps the field in use.
         <HungMonth by={() => box.current?.parentElement} toEnd keepFocus>
           <MonthPicker
+            key={String(inside)}
+            takesKeys={inside}
+            onLeave={() => (shut(), box.current?.focus())}
             t={t}
             language={language}
             value={value}
@@ -115,6 +140,10 @@ export function DayField(props: {
             onPick={(day) => {
               written.drop();
               props.onPick(day);
+              if (inside && document.activeElement !== box.current) {
+                again.current = true;
+                return shut();
+              }
               // Picked, the field is done with, and says the day as out of use.
               leave();
               picked.current = document.activeElement === box.current;

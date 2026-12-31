@@ -7,6 +7,7 @@ import * as I from "../icons";
 import { shortcutCode } from "../keyboardLayout";
 import { MAC } from "../shortcutRows";
 import type { Word, Words } from "../words";
+import { Times, useWrittenTimes } from "../writtenTimes";
 import { DiscardBand } from "./DiscardBand";
 import { useKnown } from "./context";
 import { StepField } from "./fields";
@@ -94,9 +95,10 @@ export function StepDialog(props: {
   const altered = step !== null && said(step) !== said(first ?? begun(t, step.type, props.form));
   const lacks = !step ? [] : step.type === "branch" ? (whenSaid(step, props.branch) ? [] : ["conditions"]) : missingIn(step);
   const need = useRequired(step?.type ?? "", lacks, Boolean(props.step) && !over, { changed: altered, open: step?.type === "form" && !props.step });
+  const times = useWrittenTimes();
   const gather = (type: string) => (setOver(step), setStep(begun(t, type)));
   const save = () => {
-    if (!step || !need.press()) return;
+    if (!step || times.stops() || !need.press()) return;
     // Lines left empty are none.
     const kept = step.type === "collect" ? { ...step, inputs: { ...step.inputs, values: ((step.inputs?.values as string[] | undefined) ?? []).filter((one) => one.trim()) } } : step;
     if (!over) return props.onSave(kept);
@@ -122,7 +124,7 @@ export function StepDialog(props: {
   return (
     <Values.Provider value={{ t, values: props.values, nameOf: props.nameOf }}>
       <Over onClose={close}>
-        <div className={step ? "m-modal m-wf-step" : "m-modal m-wf-steps"} role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()}>
+        <div className={step ? "m-modal m-wf-step" : "m-modal m-wf-steps"} data-step={step?.type} role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()}>
           <div className="m-dialog-head">
             {(over || (step && !props.step && !props.begin)) && <button type="button" className="m-icon-button" aria-label={t("stepBack")} title={t("stepBack")} onClick={() => (setStep(over), setOver(null))}><I.CaretLeft size={20} /></button>}
             <h2>{title}</h2>
@@ -146,15 +148,15 @@ export function StepDialog(props: {
                     {Object.keys(GATHERS).map((type) => row({ ...kindOf(type)!, type }, stepIcon(type), gather))}
                   </div>
                 )}
-                <RequiredHere marks={need.marks}>
+                <Times.Provider value={times}><RequiredHere marks={need.marks}>
                   {step.type === "branch" ? <BranchField step={step} branch={props.branch} onChange={setStep} /> : kind.fields.map((field) => (
                     <StepField key={field.name} field={field} inputs={step.inputs ?? {}} onChange={(next) => setStep((now) => now && { ...now, inputs: clean({ ...now.inputs, ...next }) })} />
                   ))}
-                </RequiredHere>
+                </RequiredHere></Times.Provider>
               </div>
               <div className="m-modal-buttons">
                 <button type="button" className="m-plain" onClick={close}>{t("cancel")}</button>
-                <button type="button" className="m-green" aria-disabled={need.dim || undefined} onClick={save}>{t("save")}</button>
+                <button type="button" className="m-green" aria-disabled={need.dim || Boolean(times.why) || undefined} onClick={save}>{t("save")}</button>
               </div>
             </>
           ) : (

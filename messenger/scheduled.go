@@ -88,7 +88,7 @@ func (w *web) scheduleMessage(ctx context.Context, call *slackapi.Call) (slackap
 	if err := w.mayWait(ctx, me, channel, &said); err != nil {
 		return nil, err
 	}
-	kept, err := keptOfCall(ctx, me, call)
+	kept, err := w.keptOfCall(ctx, me, call)
 	if err != nil {
 		return nil, err
 	}
@@ -253,6 +253,9 @@ func ownThread(thread int64, broadcast bool) int64 {
 	return thread
 }
 
+// scheduleEvery is how often the schedule looks what is due.
+var scheduleEvery = 5 * time.Second
+
 const (
 	// uploadLife is how long an upload waits to be completed: its address
 	// takes its bytes for an hour, and its box may be open a while after.
@@ -286,20 +289,27 @@ func (w *web) forgetUploads(ctx context.Context) {
 // runSchedule sends due messages every few seconds for as long as the
 // messenger's file is open.
 func (w *web) runSchedule() {
-	ctx, ticker := w.loops.ctx(), time.NewTicker(5*time.Second)
+	ctx, ticker := w.loops.ctx(), time.NewTicker(scheduleEvery)
 	defer ticker.Stop()
-	lasting, told := false, false
+	lasting, told, placed := false, false, false
 	for tick := 0; ; tick++ {
 		select {
 		case <-ticker.C:
 		case <-w.loops.over():
 			return
 		}
+		if w.held() {
+			w.live.Settle()
+			continue
+		}
 		if !lasting {
 			lasting = w.longInvites(ctx)
 		}
 		if !told {
 			told = w.tellRights(ctx)
+		}
+		if !placed {
+			placed = w.workflows.buttonsLeft(ctx)
 		}
 		if tick%uploadsEvery == 0 {
 			w.forgetUploads(ctx)

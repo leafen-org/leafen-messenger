@@ -1,6 +1,8 @@
 // The box's commands ("/"): each with what it takes and what it does, and the
 // workflows of the workspace before them. A command the messenger doesn't know
 // is said to be none, its words staying in the box.
+import { soNamedFirst } from "@leafen/shared-web/soNamed";
+
 import { callMethod } from "./api";
 import type { ConversationObject } from "./conversationsWire.generated";
 import { readEvery } from "./every";
@@ -69,6 +71,15 @@ const here = (at: Where) => at.current?.id ?? "";
 const channelNamed = (rest: string, at: Where) => at.channels.find((one) => one.name === rest.trim().replace(/^#/, "").toLowerCase());
 const write = (at: Where, text: string, channel = here(at)) => asked("chat.postMessage", { channel, text });
 
+// A stretch of time as it is written after a command, in minutes: "90", "2h", "1 hour 30 min", "1시간 30분"; 0 for none.
+const UNITS: [RegExp, number][] = [[/^(m|mins?|minutes?|분)?$/, 1], [/^(h|hrs?|hours?|시간)$/, 60], [/^(d|days?|일)$/, 24 * 60]];
+function minutesSaid(said: string): number {
+  const parts = [...said.matchAll(/(\d+)\s*([^\d\s]*)\s*/g)];
+  if (parts.map(([whole]) => whole).join("") !== said) return 0;
+  const each = parts.map(([, count, unit]) => Number(count) * (UNITS.find(([names]) => names.test(unit!))?.[1] ?? 0));
+  return each.every(Boolean) ? each.reduce((sum, one) => sum + one, 0) : 0;
+}
+
 export const COMMANDS: Command[] = [
   { name: "active", about: "cmdActive", run: (_, at) => (at.away(false), null) },
   { name: "archive", about: "cmdArchive", run: async (_, at) => (await asked("conversations.archive", { channel: here(at) })) ?? (at.reload(), null) },
@@ -88,9 +99,11 @@ export const COMMANDS: Command[] = [
   {
     name: "dnd", about: "cmdDnd", takes: "cmdDndTakes",
     run: (rest) => {
-      const found = /^(\d+)\s*(h|시간|m|분)?/.exec(rest.trim());
-      const minutes = found ? Number(found[1]) * (/^(h|시간)$/.test(found[2] ?? "") ? 60 : 1) : 60;
-      return rest.trim() === "off" ? asked("dnd.endSnooze", {}) : asked("dnd.setSnooze", { num_minutes: String(minutes) });
+      const said = rest.trim().toLowerCase();
+      if (said === "off") return asked("dnd.endSnooze", {});
+      // No time said is an hour; one that can't be read is told so.
+      const minutes = said ? minutesSaid(said.replace(/^for\s+|\s*동안$/g, "")) : 60;
+      return minutes ? asked("dnd.setSnooze", { num_minutes: String(minutes) }) : "invalid_time";
     },
   },
   {
@@ -152,7 +165,7 @@ export const COMMANDS: Command[] = [
       const ticket = rest.trim();
       const answer = await callMethod("apps.hosted.authTicket.ask", { ticket });
       if (!answer.ok) return answer.error;
-      broadcast({ type: "cli_sign_in", ticket, org: String(answer.org_name ?? "") });
+      broadcast({ type: "cli_sign_in", ticket, org: answer.org_name ?? "" });
       return null;
     },
   },
@@ -216,7 +229,7 @@ const HANGUL = /[\u3131-\u318e\uac00-\ud7a3]/;
  * the messenger's commands listed by name, the apps' commands, then what can be done that is no
  * command — 25 lines at most, none the reader may not do (may). Letters find a line by a word that
  * begins with them, of its name or of what it does (Korean's anywhere in them); one whose name
- * begins with them comes first, a command written whole before any. Several words find a line whose
+ * begins with them comes first, and before any the one whose whole name they are, a command first of those. Several words find a line whose
  * name has each of them; after a command's own name they are what it takes, and nothing is listed. */
 export function slashes(t: Words, workflows: Slash[], offers: Offers, typed: string, actions: SlashAction[], language: string, may: SlashMay = ANYONE, here = ""): Slash[] {
   const wanted = typed.toLowerCase().replace(/\s+/g, " ").trimEnd();
@@ -257,8 +270,9 @@ export function slashes(t: Words, workflows: Slash[], offers: Offers, typed: str
     });
   };
   const all = (one: Slash) => [one.name, one.about, one.app ?? "", command(one) ? (ALSO[one.name] ?? []).join(" ") : "", keys.get(one.key ?? "") ?? ""].join(" ");
-  return lines.filter((one) => (parts.length > 1 ? !command(one) && named(one.name) : found(all(one))))
-    .map((one, at) => ({ one, at, rank: rank(one) })).sort((a, b) => a.rank - b.rank || a.at - b.at).map(({ one }) => one).slice(0, 25);
+  const ranked = lines.filter((one) => (parts.length > 1 ? !command(one) && named(one.name) : found(all(one))))
+    .map((one, at) => ({ one, at, rank: rank(one) })).sort((a, b) => a.rank - b.rank || a.at - b.at).map(({ one }) => one);
+  return soNamedFirst(ranked, typed, (one) => one.name).slice(0, 25);
 }
 
 // A text read as a command: its name, as written, and what comes after it.

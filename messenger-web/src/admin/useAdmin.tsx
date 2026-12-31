@@ -3,8 +3,11 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 
 import type { Address } from "../address";
+import { looksAfter, pageOf } from "../adminPlaces";
 import { useLive } from "../liveBus";
+import { useOrgStandingKept } from "../orgAdmin";
 import { ScreenBoundary } from "../ScreenBoundary";
+import type { Place } from "../sidebar";
 import { useStanding } from "../standing";
 import type { Words } from "../words";
 import type { AdminPart } from "./AdminPage";
@@ -22,7 +25,7 @@ export function useAdmin(o: {
   // The reader's own workspace (teamID), the one these pages look after
   // unless they are opened for another of the reader's (places, where the
   // organization has several).
-  ws: { teamID: string; places: { id: string; name: string }[] };
+  ws: { teamID: string; places: Place[] };
   // The one the sidebar keeps to ("" for all of them), which they open on.
   view: string;
   me?: { id: string } | null;
@@ -42,7 +45,8 @@ export function useAdmin(o: {
   // The tab a part opens on, where it was asked for one (the rail's admin tools).
   const [tab, setTab] = useState("");
   // The workspace the pages are of, by their own address: one of the reader's,
-  // else the one kept to as they were opened, else their own.
+  // else, as they were opened, one they look after (adminPlaces.ts), the one
+  // kept to or their own.
   const [chosen, setChosen] = useState("");
   const place = o.ws.places.find((one) => one.id === chosen) ?? null;
   const team = place?.id ?? o.ws.teamID;
@@ -52,7 +56,7 @@ export function useAdmin(o: {
   const show = (next: AdminPart | "", at?: string, on = "") => {
     setPart(next);
     setTab(on);
-    if (next) setChosen(at ?? o.view);
+    if (next) setChosen(at ?? pageOf(o.ws.places, looksAfter, o.view)[0]?.id ?? o.view);
   };
   // What the pages are headed by, the tab's title too: the organization's pages
   // by its name, a workspace's by the workspace's.
@@ -66,6 +70,7 @@ export function useAdmin(o: {
     setPart("");
     o.go.current({ kind: "none" });
   };
+  useOrgStandingKept();
   useLive((event) => {
     if (event.type === "open_admin") show((event.part as AdminPart) ?? "members", event.own ? o.ws.teamID : event.place ? String(event.place) : undefined, event.tab ? String(event.tab) : "");
     // A profile or a group asked for (the reader's own menu, a member's

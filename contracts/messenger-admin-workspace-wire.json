@@ -1,0 +1,148 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-workspace",
+  "methods": [
+    { "goName": "adminTeamsList", "tsName": "list", "name": "admin.teams.list", "answer": "AdminTeamsAnswer" },
+    { "goName": "adminTeamsAdminsList", "tsName": "admins", "name": "admin.teams.admins.list", "answer": "AdminTeamAdminsAnswer" },
+    { "goName": "adminTeamsOwnersList", "tsName": "owners", "name": "admin.teams.owners.list", "answer": "AdminTeamOwnersAnswer" },
+    { "goName": "adminTeamsCreate", "tsName": "create", "name": "admin.teams.create", "answer": "AdminTeamMadeAnswer" },
+    { "goName": "adminTeamsSettingsInfo", "tsName": "settingsInfo", "name": "admin.teams.settings.info", "answer": "AdminTeamSettingsAnswer" },
+    { "goName": "adminTeamsSettingsSetName", "tsName": "setName", "name": "admin.teams.settings.setName" },
+    { "goName": "adminTeamsSettingsSetDescription", "tsName": "setDescription", "name": "admin.teams.settings.setDescription" },
+    { "goName": "adminTeamsSettingsSetDiscoverability", "tsName": "setDiscoverability", "name": "admin.teams.settings.setDiscoverability" },
+    { "goName": "adminTeamsSettingsSetDefaultChannels", "tsName": "setDefaultChannels", "name": "admin.teams.settings.setDefaultChannels" },
+    { "goName": "adminWorkspaceDeletion", "tsName": "deletion", "name": "admin.workspace.deletion", "answer": "WorkspaceDeletionAnswer" },
+    { "goName": "adminWorkspaceDelete", "tsName": "delete", "name": "admin.workspace.delete", "answer": "WorkspaceDeletedAnswer" },
+    { "goName": "adminWorkspaceOwnership", "tsName": "ownership", "name": "admin.workspace.ownership", "answer": "WorkspaceOwnershipAnswer" },
+    { "goName": "adminWorkspaceTransferOwnership", "tsName": "transferOwnership", "name": "admin.workspace.transferOwnership" },
+    { "goName": "adminCustomizeSet", "tsName": "customize", "name": "admin.customize.set" },
+    { "goName": "adminAdvisorList", "tsName": "advice", "name": "admin.advisor.list", "answer": "AdviceAnswer" },
+    { "goName": "adminAdvisorArchive", "tsName": "archiveAdvice", "name": "admin.advisor.archive" },
+    { "goName": "adminAdvisorRestore", "tsName": "restoreAdvice", "name": "admin.advisor.restore" }
+  ],
+  "records": [
+    {
+      "goName": "adminTeamOwnerWire",
+      "tsName": "AdminTeamOwner",
+      "about": "A workspace's primary owner.",
+      "fields": [
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminTeamWire",
+      "tsName": "AdminTeam",
+      "about": "A workspace of the organization, as its administrators list it. Its\nfields in the order their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Discoverability", "jsonName": "discoverability", "goType": "string", "tsType": "\"open\" | \"closed\" | \"invite_only\" | \"unlisted\"" },
+        { "goName": "Icon", "jsonName": "icon", "goType": "teamIconWire", "tsType": "TeamIcon" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "PrimaryOwner", "jsonName": "primary_owner", "goType": "*adminTeamOwnerWire", "tsType": "AdminTeamOwner", "optional": true },
+        { "goName": "TeamURL", "jsonName": "team_url", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminTeamsAnswer",
+      "tsName": "AdminTeamsAnswer",
+      "about": "The organization's workspaces.",
+      "fields": [
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "Teams", "jsonName": "teams", "goType": "[]adminTeamWire", "tsType": "AdminTeam[]" }
+      ]
+    },
+    {
+      "goName": "adminTeamAdminsAnswer",
+      "tsName": "AdminTeamAdminsAnswer",
+      "about": "Those who look after a workspace, its owners among them.",
+      "fields": [
+        { "goName": "AdminIDs", "jsonName": "admin_ids", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "adminTeamOwnersAnswer",
+      "tsName": "AdminTeamOwnersAnswer",
+      "fields": [
+        { "goName": "OwnerIDs", "jsonName": "owner_ids", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "adminTeamMadeAnswer",
+      "tsName": "AdminTeamMadeAnswer",
+      "fields": [
+        { "goName": "Team", "jsonName": "team", "goType": "string", "tsType": "string", "about": "The new workspace's ID." }
+      ]
+    },
+    {
+      "goName": "adminTeamSettingsWire",
+      "tsName": "AdminTeamSettings",
+      "about": "A workspace, as its settings say it. Its fields in the order their names\nsort, as the answer writes them.",
+      "fields": [
+        { "goName": "DefaultChannels", "jsonName": "default_channels", "goType": "[]string", "tsType": "string[]", "about": "Those a new member comes into besides the general one." },
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "Domain", "jsonName": "domain", "goType": "string", "tsType": "string" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "Icon", "jsonName": "icon", "goType": "teamIconWire", "tsType": "TeamIcon" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "URL", "jsonName": "url", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminTeamSettingsAnswer",
+      "tsName": "AdminTeamSettingsAnswer",
+      "fields": [
+        { "goName": "Team", "jsonName": "team", "goType": "adminTeamSettingsWire", "tsType": "AdminTeamSettings" }
+      ]
+    },
+    {
+      "goName": "workspaceDeletionAnswer",
+      "tsName": "WorkspaceDeletionAnswer",
+      "about": "Whether the caller may delete the workspace; where they may, how many\napps go with it and what they confirm themselves for.",
+      "fields": [
+        { "goName": "Action", "jsonName": "action", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Apps", "jsonName": "apps", "goType": "*int", "tsType": "number", "optional": true },
+        { "goName": "CanDelete", "jsonName": "can_delete", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "workspaceDeletedAnswer",
+      "tsName": "WorkspaceDeletedAnswer",
+      "fields": [
+        { "goName": "Last", "jsonName": "last", "goType": "bool", "tsType": "boolean", "about": "Whether it was the server's last." }
+      ]
+    },
+    {
+      "goName": "workspaceOwnershipAnswer",
+      "tsName": "WorkspaceOwnershipAnswer",
+      "about": "Whether the caller may hand the workspace on, and what they confirm\nthemselves for.",
+      "fields": [
+        { "goName": "Action", "jsonName": "action", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "CanTransfer", "jsonName": "can_transfer", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "adviceWire",
+      "tsName": "Advice",
+      "about": "A card of the security advisor: what is so now, by a word the screens\nknow (state), with whether that is good.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "State", "jsonName": "state", "goType": "string", "tsType": "string" },
+        { "goName": "Good", "jsonName": "good", "goType": "bool", "tsType": "boolean" },
+        { "goName": "At", "jsonName": "at", "goType": "int64", "tsType": "number", "optional": true, "about": "When, where the state has a time." },
+        { "goName": "Archived", "jsonName": "date_archived", "goType": "int64", "tsType": "number", "optional": true, "about": "When it was put away." }
+      ]
+    },
+    {
+      "goName": "adviceAnswer",
+      "tsName": "AdviceAnswer",
+      "fields": [
+        { "goName": "Attention", "jsonName": "attention", "goType": "int", "tsType": "number", "about": "How many want a look: neither good nor put away." },
+        { "goName": "Cards", "jsonName": "cards", "goType": "[]adviceWire", "tsType": "Advice[]" }
+      ]
+    }
+  ]
+}

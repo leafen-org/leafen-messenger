@@ -60,7 +60,16 @@ type entityShape struct {
 			ID      string `json:"display_id"`
 			Type    string `json:"display_type"`
 			Product string `json:"product_name"`
-			Icon    struct {
+			Full    struct {
+				Supported bool   `json:"is_supported"`
+				Type      string `json:"mime_type"`
+				URL       string `json:"preview_url"`
+				Error     struct {
+					Code    string `json:"code"`
+					Message string `json:"message"`
+				} `json:"error"`
+			} `json:"full_size_preview"`
+			Icon struct {
 				URL     string `json:"url"`
 				AltText string `json:"alt_text"`
 			} `json:"product_icon"`

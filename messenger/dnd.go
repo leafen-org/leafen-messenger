@@ -156,6 +156,11 @@ func (w *web) setDND(ctx context.Context, me caller, set map[string]string) (dnd
 // announceDND tells a person's windows (dnd_updated) and their workspace
 // (dnd_updated_user) where their Do Not Disturb stands.
 func (w *web) announceDND(ctx context.Context, me caller) (dndState, error) {
+	ctx, done, err := w.inTurn(ctx, "dnd", me.user.ID)
+	if err != nil {
+		return dndState{}, err
+	}
+	defer done()
 	prefs, err := me.data.Prefs(ctx, me.user.PK)
 	if err != nil {
 		return dndState{}, err

@@ -1,5 +1,6 @@
 // A Work Object's details in a pane beside the conversation: its product and
-// title, tabs Details · Conversations · Comments, what the app says of it
+// title, tabs Details · Conversations · Comments, its full-size preview
+// (EntityPreview.tsx), what the app says of it
 // (asked as it opens — entity_details_requested — the card's own until it
 // answers), its fields edited with the pencil, its actions at the foot (two,
 // the rest under More actions with Copy link and View in app), where it was
@@ -8,7 +9,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { acted } from "./act";
 import { callMethod } from "./api";
+import { askedAgain, useBefore, useTurn } from "./besidePane";
 import { EntityComments } from "./EntityComments";
+import { EntityFailed, type EntityFailure } from "./EntityFailed";
+import { EntityPreview, type Preview } from "./EntityPreview";
 import { ReadFailed, whyWords } from "./FailedLine";
 import { copyText } from "@leafen/shared-web/copyText";
 import * as I from "./icons";
@@ -18,7 +22,7 @@ import { linkTarget } from "./mrkdwn";
 import { wordsSaid } from "./wordsSaid";
 import { ScreenBoundary } from "./ScreenBoundary";
 import type { SearchMessageMatch } from "./searchWire.generated";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import { ActionButton, fieldLabel, fieldsOf, FieldValue, pressAction, Product, type Entity, type EntityPlace } from "./WorkObject";
 import { useRead } from "./useRead";
 import type { Words } from "./words";
@@ -35,21 +39,25 @@ const wordsOf = (value: unknown) => String(value ?? "");
 export function EntityPane({ t, names, me }: { t: Words; names: Record<string, string>; me: string }) {
   const [open, setOpen] = useState<{ place: EntityPlace; tab: Tab } | null>(null);
   useLive((event) => {
-    if (event.type === "open_entity") setOpen({ place: event.place as EntityPlace, tab: (event.tab as Tab) ?? "details" });
+    if (event.type === "open_entity") (setOpen({ place: event.place as EntityPlace, tab: (event.tab as Tab) ?? "details" }), askedAgain("entity"));
   });
+  const at = open ? `${open.place.channel}${open.place.ts}${open.place.url}` : undefined;
+  useTurn("entity", at);
+  const before = useBefore("entity");
   if (!open) return null;
   return (
-    <ScreenBoundary key={`${open.place.channel}${open.place.ts}${open.place.url}`} t={t} card>
-      <Pane t={t} names={names} me={me} place={open.place} first={open.tab} onClose={() => setOpen(null)} />
+    <ScreenBoundary key={at} t={t} card>
+      <Pane t={t} names={names} me={me} place={open.place} first={open.tab} behind={!before} onClose={() => setOpen(null)} />
     </ScreenBoundary>
   );
 }
 
-function Pane(props: { t: Words; names: Record<string, string>; me: string; place: EntityPlace; first: Tab; onClose: () => void }) {
+function Pane(props: { t: Words; names: Record<string, string>; me: string; place: EntityPlace; first: Tab; behind: boolean; onClose: () => void }) {
   const { t, place } = props;
   const [tab, setTab] = useState<Tab>(props.first);
   const [entity, setEntity] = useState<Entity>(place.entity);
-  const [failed, setFailed] = useState<{ custom_title?: string; custom_message?: string } | null>(null);
+  const [failed, setFailed] = useState<EntityFailure | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [signIn, setSignIn] = useState("");
   const [editing, setEditing] = useState<Record<string, string> | null>(null);
   // Its fields' words as the pencil was pressed: what the app answers since is nothing typed here.
@@ -67,6 +75,8 @@ function Pane(props: { t: Words; names: Record<string, string>; me: string; plac
     // Refused, it says why; the app not asked, the card's own stays.
     void callMethod("entities.open", { ...where, request: asked.current }).then((answer) => {
       if (!answer.ok) setFailed({ custom_message: whyWords(t, answer.error) });
+      // The app's own answer, where it came before this one, says more of it.
+      else setPreview((now) => now ?? ((answer.preview as Preview | undefined) ?? null));
     });
   };
   useEffect(askDetails, []);
@@ -80,7 +90,7 @@ function Pane(props: { t: Words; names: Record<string, string>; me: string; plac
   useLive((event) => {
     if (event.type === "entity_details" && event.request === asked.current) {
       const given = event.metadata as Entity | undefined;
-      if (given?.entity_payload) setEntity((now) => ({ ...now, ...given }));
+      if (given?.entity_payload) (setEntity((now) => ({ ...now, ...given })), setPreview((event.preview as Preview | undefined) ?? null));
       setFailed((event.error as typeof failed) ?? null);
       setSignIn(String(event.user_auth_url ?? ""));
     }
@@ -104,7 +114,7 @@ function Pane(props: { t: Words; names: Record<string, string>; me: string; plac
   };
   const target = linkTarget(entity.url ?? place.url);
   return (
-    <aside className="m-wo-pane" aria-label={attributes?.title?.text} style={{ top }}>
+    <aside className="m-wo-pane" aria-label={attributes?.title?.text} style={{ top }} hidden={props.behind}>
       <header>
         <Product entity={entity} app={place.app} />
         {editable.length > 0 && !editing && (
@@ -125,13 +135,9 @@ function Pane(props: { t: Words; names: Record<string, string>; me: string; plac
         ))}
       </nav>
       <div className="m-wo-body">
-        {failed && (
-          <div className="m-wo-failed" role="alert">
-            <strong>{failed.custom_title || t("woFailed")}</strong>
-            {failed.custom_message && <p>{failed.custom_message}</p>}
-          </div>
-        )}
+        {failed && <EntityFailed t={t} failed={failed} words={t("woFailed")} />}
         {signIn && linkTarget(signIn) && <a className="m-green" href={linkTarget(signIn)!} target="_blank" rel="noreferrer noopener">{t("woSignIn")}</a>}
+        {tab === "details" && preview && <EntityPreview t={t} preview={preview} title={attributes?.title?.text ?? ""} />}
         {tab === "details" && (
           <dl className="m-wo-fields m-wo-all">
             {fields.map((field) => (
@@ -178,15 +184,14 @@ function Pane(props: { t: Words; names: Record<string, string>; me: string; plac
         {(actions?.primary_actions ?? []).slice(0, 2).map((action) => <ActionButton key={action.action_id} place={{ ...place, entity }} action={action} inDetails />)}
         <span className="m-menu-holder">
           <button type="button" className="m-block-button" aria-expanded={more} onClick={() => setMore(!more)}>{t("woMoreActions")} <I.Caret size={12} /></button>
-          {more && <Catch onClose={() => setMore(false)} />}
           {more && (
-            <div className="m-menu" role="menu">
+            <Menu onClose={() => setMore(false)}>{() => <>
               {(actions?.overflow_actions ?? []).slice(0, 5).map((action) => (
                 <button key={action.action_id} type="button" role="menuitem" onClick={() => (setMore(false), pressAction({ ...place, entity }, action, true))}>{action.text}</button>
               ))}
               <button type="button" role="menuitem" onClick={() => (setMore(false), void copyText(entity.url ?? place.url))}>{t("copyLink")}</button>
               {target && <a role="menuitem" href={target} target="_blank" rel="noreferrer noopener" onClick={() => setMore(false)}>{t("woViewInApp")}</a>}
-            </div>
+            </>}</Menu>
           )}
         </span>
       </footer>

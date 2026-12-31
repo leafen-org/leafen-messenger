@@ -23,9 +23,9 @@ import (
 // for a year, for all who look after the workspace.
 
 func (w *web) registerAdvisor(api *slackapi.API) {
-	api.Handle("admin.advisor.list", reading(w.advisorList))
-	api.Handle("admin.advisor.archive", changing(w.advisorKeeps(true)))
-	api.Handle("admin.advisor.restore", changing(w.advisorKeeps(false)))
+	api.Handle(adminAdvisorListMethod, reading(w.advisorList))
+	api.Handle(adminAdvisorArchiveMethod, changing(w.advisorKeeps(true)))
+	api.Handle(adminAdvisorRestoreMethod, changing(w.advisorKeeps(false)))
 }
 
 const (
@@ -43,20 +43,10 @@ const (
 	auditWatched = 30 * 24 * time.Hour
 )
 
-// advice is one card: what is so now by a word the screens know (State), with
-// when, where the state has a time, and whether it is as it should be.
-type advice struct {
-	ID       string `json:"id"`
-	State    string `json:"state"`
-	Good     bool   `json:"good"`
-	At       int64  `json:"at,omitempty"`
-	Archived int64  `json:"date_archived,omitempty"`
-}
-
 // advised are the cards of a workspace its administrator reads, in their
 // order.
-func (w *web) advised(ctx context.Context, me caller) ([]advice, error) {
-	cards := []advice{}
+func (w *web) advised(ctx context.Context, me caller) ([]adviceWire, error) {
+	cards := []adviceWire{}
 	people, accounts, err := workspaceAccounts(ctx, me)
 	if err != nil {
 		return nil, err
@@ -74,7 +64,7 @@ func (w *web) advised(ctx context.Context, me caller) ([]advice, error) {
 		} else if posture.SSO {
 			state = "held"
 		}
-		cards = append(cards, advice{ID: adviceSSO, State: state, Good: state == "held"})
+		cards = append(cards, adviceWire{ID: adviceSSO, State: state, Good: state == "held"})
 	}
 	set, err := rulesOf(ctx, me.data, me.workspace.ID)
 	if err != nil {
@@ -84,7 +74,7 @@ func (w *web) advised(ctx context.Context, me caller) ([]advice, error) {
 	if set.SecondFactor {
 		state = "required"
 	}
-	cards = append(cards, advice{ID: adviceTwoFactor, State: state, Good: set.SecondFactor})
+	cards = append(cards, adviceWire{ID: adviceTwoFactor, State: state, Good: set.SecondFactor})
 	if w.checks.SessionLimits != nil {
 		endless, err := w.sessionsEndless(ctx, me.workspace.ID, accounts)
 		if err != nil {
@@ -94,10 +84,10 @@ func (w *web) advised(ctx context.Context, me caller) ([]advice, error) {
 		if endless {
 			state = "endless"
 		}
-		cards = append(cards, advice{ID: adviceDesktop, State: state, Good: !endless}, advice{ID: adviceMobile, State: state, Good: !endless})
+		cards = append(cards, adviceWire{ID: adviceDesktop, State: state, Good: !endless}, adviceWire{ID: adviceMobile, State: state, Good: !endless})
 	}
 	if server {
-		card := advice{ID: adviceSCIM, State: "off"}
+		card := adviceWire{ID: adviceSCIM, State: "off"}
 		if posture.SCIM {
 			card.State = "silent"
 		}
@@ -113,7 +103,7 @@ func (w *web) advised(ctx context.Context, me caller) ([]advice, error) {
 		if err != nil {
 			return nil, err
 		}
-		card := advice{ID: adviceAuditAPI, State: "silent", At: last}
+		card := adviceWire{ID: adviceAuditAPI, State: "silent", At: last}
 		if last != 0 {
 			card.State = "stopped"
 		}
@@ -198,7 +188,7 @@ func (w *web) advisorList(ctx context.Context, call *slackapi.Call) (slackapi.Re
 			attention++
 		}
 	}
-	return slackapi.Result{"cards": cards, "attention": attention}, nil
+	return slackapi.Answer(adviceAnswer{Cards: cards, Attention: attention}), nil
 }
 
 // advisorKeeps puts a card away (card, its ID), or brings it back: one the
@@ -214,7 +204,7 @@ func (w *web) advisorKeeps(away bool) func(context.Context, *slackapi.Call) (sla
 			return nil, err
 		}
 		id := arg(call, "card")
-		if !slices.ContainsFunc(cards, func(card advice) bool { return card.ID == id }) {
+		if !slices.ContainsFunc(cards, func(card adviceWire) bool { return card.ID == id }) {
 			return nil, slackapi.Refuse("card_not_found")
 		}
 		var at int64

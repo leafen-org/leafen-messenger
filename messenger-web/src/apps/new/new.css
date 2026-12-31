@@ -51,11 +51,11 @@
 }
 .m-app-begin-agent {
   background: var(--m-card-purple);
-  color: var(--m-on-accent);
+  color: var(--m-text);
 }
 .m-app-begin-starter {
   background: var(--m-card-green);
-  color: var(--m-on-accent);
+  color: var(--m-text);
 }
 .m-app-coding {
   flex: 0 0 272px;

@@ -33,20 +33,20 @@ type profileTold struct {
 }
 
 // profileOutside is what other organizations see of someone here, as far as
-// their workspace lets.
-func (w *web) profileOutside(ctx context.Context, data *store.Store, workspace store.Workspace, person store.Person) map[string]any {
+// the workspaces they are in let.
+func (w *web) profileOutside(ctx context.Context, data *store.Store, shown shownOutside, person store.Person) map[string]any {
 	profile := map[string]any{"real_name": person.RealName, "photo": photoShownOutside(person.Profile)}
 	prefs, err := data.Prefs(ctx, person.PK)
 	if err != nil {
 		return profile
 	}
 	profile[contactPref] = prefs[contactPref]
-	set, err := settingsOf(ctx, data, workspace.ID)
-	if err != nil || set.ConnectProfile != "standard" {
+	told, off, err := shown.of(ctx, person.PK)
+	if err != nil || !told {
 		return profile
 	}
-	// No more than it shows its own (profiles_shown.go).
-	person = set.hides().from(person)
+	// No more than they show their own (profiles_shown.go).
+	person = off.from(person)
 	profile["display_name"], profile["title"], profile["pronouns"] = person.DisplayName, person.Profile.Title, person.Profile.Pronouns
 	profile["name_pronunciation"], profile["tz"] = person.Profile.NamePronunciation, person.Profile.TZ
 	if text, canonical, emoji, expires := statusNow(person.Profile, w.now()); text != "" || emoji != "" {
@@ -63,8 +63,39 @@ func (w *web) profileOutside(ctx context.Context, data *store.Store, workspace s
 	return profile
 }
 
+// profileSeenOutside is the caller's own profile as another organization's server is
+// told it (takeProfile), for them to see what they are seen by there: nothing
+// else says what is let out of it. The messenger's own, for its screens.
+func (w *web) profileSeenOutside(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
+	me, err := w.people.member(ctx, call)
+	if err != nil {
+		return nil, err
+	}
+	workspace, ok := w.personWorkspace(ctx, me.data, me.user.ID)
+	if !ok {
+		return nil, slackapi.Refuse("user_not_found")
+	}
+	person, err := me.data.PersonByID(ctx, workspace, me.user.ID)
+	if err != nil {
+		return nil, err
+	}
+	shown, err := outsideShown(ctx, me.data)
+	if err != nil {
+		return nil, err
+	}
+	told, err := json.Marshal(w.profileOutside(ctx, me.data, shown, person))
+	if err != nil {
+		return nil, err
+	}
+	seen := profileOutsideWire{}
+	if err := json.Unmarshal(told, &seen); err != nil {
+		return nil, err
+	}
+	return slackapi.Answer(userProfileOutsideAnswer{Profile: seen}), nil
+}
+
 // profileMoved tells the servers of those someone here works with what of
-// their profile or Do Not Disturb changed, where their workspace lets them
+// their profile or Do Not Disturb changed, where their workspaces let them
 // see it.
 func (w *web) profileMoved(ctx context.Context, data *store.Store, user store.User) {
 	if w.federation == nil {
@@ -78,14 +109,18 @@ func (w *web) profileMoved(ctx context.Context, data *store.Store, user store.Us
 	if !ok {
 		return
 	}
-	if set, err := settingsOf(ctx, data, workspace.ID); err != nil || set.ConnectProfile != "standard" {
+	shown, err := outsideShown(ctx, data)
+	if err != nil {
+		return
+	}
+	if told, _, err := shown.of(ctx, user.PK); err != nil || !told {
 		return
 	}
 	person, err := data.PersonByID(ctx, workspace, user.ID)
 	if err != nil {
 		return
 	}
-	told := profileTold{User: user.ID, Profile: w.profileOutside(ctx, data, workspace, person)}
+	told := profileTold{User: user.ID, Profile: w.profileOutside(ctx, data, shown, person)}
 	for _, server := range servers {
 		w.tellProfiles(ctx, data, server, []profileTold{told})
 	}
@@ -101,23 +136,23 @@ func (w *web) profilesLetOut(ctx context.Context, me caller) {
 	if err != nil {
 		return
 	}
+	shown, err := outsideShown(ctx, me.data)
+	if err != nil {
+		return
+	}
 	told := map[string][]profileTold{}
 	for _, one := range people {
-		// As takeProfile finds them: someone in several goes by the first.
-		if workspace, ok := w.personWorkspace(ctx, me.data, one.ID); !ok || workspace.ID != me.workspace.ID {
-			continue
-		}
 		person, err := me.data.PersonByID(ctx, me.workspace, one.ID)
-		if err != nil {
+		if err != nil || !person.Here() || person.Deactivated {
 			continue
 		}
 		servers, err := me.data.MetServers(ctx, one.PK)
 		if err != nil || len(servers) == 0 {
 			continue
 		}
-		shown := profileTold{User: one.ID, Profile: w.profileOutside(ctx, me.data, me.workspace, person)}
+		seen := profileTold{User: one.ID, Profile: w.profileOutside(ctx, me.data, shown, person)}
 		for _, server := range servers {
-			told[server] = append(told[server], shown)
+			told[server] = append(told[server], seen)
 		}
 	}
 	for server, them := range told {

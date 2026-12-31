@@ -1,6 +1,7 @@
 package canvasdoc
 
 import (
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -19,6 +20,24 @@ func unplaced(settings map[string]any) map[string]any {
 		}
 	}
 	return left
+}
+
+// headAttr says of a cell that it is a header, or none, where it was made the
+// other: a screen that made it anew would lose what someone else writes in it.
+const headAttr = "head"
+
+// asCell is a table's cell as it was read: a header, or none, as it is said to be.
+func asCell(node Node) Node {
+	said, ok := node.Attrs[headAttr].(bool)
+	if !ok || node.Type != TableCell && node.Type != TableHeader {
+		return node
+	}
+	node.Type, node.Attrs = TableCell, maps.Clone(node.Attrs)
+	if said {
+		node.Type = TableHeader
+	}
+	delete(node.Attrs, headAttr)
+	return node
 }
 
 // mostSquares is how large a table is written with an empty cell wherever a
@@ -78,6 +97,14 @@ func spread(table Node) (rows [][]*Node, ok bool) {
 	return rows, true
 }
 
+// lineBreak is what parts a cell's lines, where it is but words of them.
+var lineBreak = regexp.MustCompile(`(?i)(\\<br\s*/?)>`)
+
+// InCell is Markdown as a table's cell has it, but for its lines' ends.
+func InCell(words string) string {
+	return strings.ReplaceAll(lineBreak.ReplaceAllString(words, `$1\>`), "|", `\|`)
+}
+
 // tableText writes a table as Markdown, whose cells are all of one column and
 // one row: where a wider or a higher one reaches stand empty ones, so that
 // each is under its column.
@@ -89,14 +116,10 @@ func tableText(table Node) string {
 			parts := []string{}
 			if cell != nil {
 				for _, block := range cell.Content {
-					if lists[block.Type] {
-						parts = append(parts, listText(block, "<br>"))
-					} else {
-						parts = append(parts, strings.ReplaceAll(blockText(block), "\n", "<br>"))
-					}
+					parts = append(parts, strings.ReplaceAll(InCell(blockText(block)), "\n", "<br>"))
 				}
 			}
-			cells = append(cells, strings.ReplaceAll(strings.Join(parts, "<br>"), "|", `\|`))
+			cells = append(cells, strings.Join(parts, "<br>"))
 		}
 		lines = append(lines, "| "+strings.Join(cells, " | ")+" |")
 		if i == 0 {
@@ -104,6 +127,68 @@ func tableText(table Node) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+var (
+	cellBreak = regexp.MustCompile(`(?i)(\\*)<br\s*/?>`)
+	// A list's line with nothing in it, and the blank line after it, which
+	// would end the list before what stands under it.
+	emptyItem = regexp.MustCompile(`(?m)^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]*\n)\n`)
+)
+
+// cellLines has a cell's text on lines: a <br> parts blocks, but one after a backslash the lines of one — and in code it
+// is the code's.
+func cellLines(source string) string {
+	parted := func(words string) string {
+		return cellBreak.ReplaceAllStringFunc(words, func(found string) string {
+			slashes := found[:strings.IndexByte(found, '<')]
+			if len(slashes)%2 == 1 {
+				return slashes + "\n"
+			}
+			return slashes + "\n\n"
+		})
+	}
+	// Code ends at as many backquotes as it begins with: where such a run is
+	// last.
+	run := func(at int) (end int) {
+		for end = at; end < len(source) && source[end] == '`'; end++ {
+		}
+		return end
+	}
+	last := map[int]int{}
+	for at := 0; at < len(source); at++ {
+		if end := run(at); end > at {
+			last[end-at] = at
+			at = end
+		}
+	}
+	var lines strings.Builder
+	from := 0
+	for at := 0; at < len(source); {
+		end := run(at)
+		switch signs := end - at; {
+		case source[at] == '\\':
+			at += 2
+		case signs == 0:
+			at++
+		case last[signs] <= at:
+			at = end
+		default:
+			lines.WriteString(parted(source[from:at]))
+			from, at = at, end
+			for close := 0; close != signs; {
+				for source[at] != '`' {
+					at++
+				}
+				end = run(at)
+				close, at = end-at, end
+			}
+			lines.WriteString(source[from:at])
+			from = at
+		}
+	}
+	lines.WriteString(parted(source[from:]))
+	return emptyItem.ReplaceAllString(lines.String(), "$1")
 }
 
 // apartAt stands around the number of what a page has apart from its Markdown,
@@ -187,6 +272,20 @@ func cellHTML(cell Node, page func(markdown string) (string, error)) (string, er
 		}
 	}
 	return "<" + kind + spans + ">" + inside + "</" + kind + ">\n", nil
+}
+
+// SetHeaders makes a table's first row, and its first column, headers or none:
+// its other cells are none.
+func SetHeaders(table Node, row, column bool) {
+	for top := range table.Content {
+		cells := table.Content[top].Content
+		for left := range cells {
+			cells[left].Type = TableCell
+			if row && top == 0 || column && left == 0 {
+				cells[left].Type = TableHeader
+			}
+		}
+	}
 }
 
 // headed is whether a table's first row is its header, with none of its cells

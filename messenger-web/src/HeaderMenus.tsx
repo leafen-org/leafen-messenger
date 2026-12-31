@@ -18,6 +18,7 @@ import { useLive } from "./liveBus";
 import { MenuParts } from "./MenuParts";
 import { Submenu, SubmenuRow } from "./Submenu";
 import { NotifyLines, NotifyMore } from "./NotifyMenu";
+import { InPlace, Menu } from "./Under";
 
 /** The reader's own sections a conversation can move to, which one holds it,
  * and making one (the first, or another). */
@@ -123,10 +124,9 @@ export function StarButton({ t, starred, onStar, move, pill, bare, dm, named, ne
         </IconButton>
       )}
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setOpen(false)} />
-          <MoveMenu t={t} starred={starred} onStar={onStar} onDone={() => setOpen(false)} move={move} newWord={newWord} starredWord={starredWord} removable={!named} />
-        </>
+        <InPlace onClose={() => setOpen(false)}>
+          {() => <MoveMenu t={t} starred={starred} onStar={onStar} onDone={() => setOpen(false)} move={move} newWord={newWord} starredWord={starredWord} removable={!named} />}
+        </InPlace>
       )}
     </div>
   );
@@ -142,10 +142,7 @@ export function MoveButton({ t, className, starred, onStar, move, children }: {
     <span className="m-menu-holder">
       <button type="button" className={className} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{children}</button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setOpen(false)} />
-          <MoveMenu t={t} starred={starred} onStar={onStar} onDone={() => setOpen(false)} move={move} removable />
-        </>
+        <InPlace onClose={() => setOpen(false)}>{() => <MoveMenu t={t} starred={starred} onStar={onStar} onDone={() => setOpen(false)} move={move} removable />}</InPlace>
       )}
     </span>
   );
@@ -206,43 +203,40 @@ export function ChannelMenu(props: {
         <I.Kebab size={18} />
       </IconButton>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={done} />
-          <div className="m-menu m-channel-menu" role="menu">
-            <MenuParts t={t} menu="conversation" rows={{
-              details: holder("details", t(props.dm ? "dmDetailsMenu" : "detailsMenu"),
-                <Submenu>
-                  {item(t(props.dm ? "dmOpenDetails" : "openDetails"), props.onDetails)}
-                  {!props.narrow && props.onSearch && item(t(props.dm ? "searchInConversation" : "searchInChannel"), props.onSearch)}
-                </Submenu>),
-              copy: holder("copy", t("copyMenu"),
-                <Submenu className="m-submenu-short">
-                  {item(t("copyName"), props.onCopyName)}
-                  {item(t("copyLink"), props.onCopyLink)}
-                  {props.onCall && item(t("huddleCopyLink"), props.onCall.copy)}
-                </Submenu>),
-              split: props.onSplit && (
-                <button type="button" role="menuitem" onClick={() => (done(), props.onSplit?.())}><I.SidePane size={16} /><span>{t("openInSplit")}</span></button>
-              ),
-              profile: props.onProfile && item(t("viewFullProfile"), props.onProfile),
-              search: props.narrow && props.onSearch && item(t(props.dm ? "searchInConversation" : "searchInChannel"), props.onSearch),
-              call: props.onCall && item(t("huddleStart"), props.onCall.begin),
-              settings: props.onSettings && item(t("editSettings"), props.onSettings),
-              template: props.onTemplate && item(t("ctAddToChannelMenu"), props.onTemplate),
-              workflow: props.onWorkflow && item(t("wfAddHere"), props.onWorkflow),
-              star: !props.archived && !props.outside && item(t(props.dm ? (props.starred ? "dmRemoveFromStarred" : "dmAddToStarred") : props.starred ? "removeFromStarred" : "addToStarred"), () => props.onStar(!props.starred)),
-              move: !props.archived && !props.outside && holder("move", t(props.dm ? "dmMove" : "starChannel"),
-                <div className="m-submenu-left-holder"><MoveMenu t={t} starred={props.starred} onStar={props.onStar} onDone={done} move={props.move} removable /></div>),
-              vip: props.vip && item(t(props.vip.on ? "vipRemove" : "vipAdd"), () => props.vip?.set(!props.vip.on)),
-              notify: props.notify && <NotifyLines t={t} chosen={props.notify.chosen} onSet={props.notify.onSet} close={done} plain talk={props.dm} />,
-              "notify-more": props.notify && (
-                <NotifyMore t={t} of={props.notify.of} open={sub === "more"} onOpen={() => setSub("more")} onClose={() => setSub("")} onSet={props.notify.onSet} close={done} />
-              ),
-              hide: props.onHide && item(t("hidePerson"), props.onHide, true),
-              leave: props.onLeave && item(t("leaveChannel"), props.onLeave, true),
-            }} />
-          </div>
-        </>
+        <Menu className="m-channel-menu" onClose={done}>{() => <>
+          <MenuParts t={t} menu="conversation" rows={{
+            details: holder("details", t(props.dm ? "dmDetailsMenu" : "detailsMenu"),
+              <Submenu>
+                {item(t(props.dm ? "dmOpenDetails" : "openDetails"), props.onDetails)}
+                {!props.narrow && props.onSearch && item(t(props.dm ? "searchInConversation" : "searchInChannel"), props.onSearch)}
+              </Submenu>),
+            copy: holder("copy", t("copyMenu"),
+              <Submenu className="m-submenu-short">
+                {item(t("copyName"), props.onCopyName)}
+                {item(t("copyLink"), props.onCopyLink)}
+                {props.onCall && item(t("huddleCopyLink"), props.onCall.copy)}
+              </Submenu>),
+            split: props.onSplit && (
+              <button type="button" role="menuitem" onClick={() => (done(), props.onSplit?.())}><I.SidePane size={16} /><span>{t("openInSplit")}</span></button>
+            ),
+            profile: props.onProfile && item(t("viewFullProfile"), props.onProfile),
+            search: props.narrow && props.onSearch && item(t(props.dm ? "searchInConversation" : "searchInChannel"), props.onSearch),
+            call: props.onCall && item(t("huddleStart"), props.onCall.begin),
+            settings: props.onSettings && item(t("editSettings"), props.onSettings),
+            template: props.onTemplate && item(t("ctAddToChannelMenu"), props.onTemplate),
+            workflow: props.onWorkflow && item(t("wfAddHere"), props.onWorkflow),
+            star: !props.archived && !props.outside && item(t(props.dm ? (props.starred ? "dmRemoveFromStarred" : "dmAddToStarred") : props.starred ? "removeFromStarred" : "addToStarred"), () => props.onStar(!props.starred)),
+            move: !props.archived && !props.outside && holder("move", t(props.dm ? "dmMove" : "starChannel"),
+              <div className="m-submenu-left-holder"><MoveMenu t={t} starred={props.starred} onStar={props.onStar} onDone={done} move={props.move} removable /></div>),
+            vip: props.vip && item(t(props.vip.on ? "vipRemove" : "vipAdd"), () => props.vip?.set(!props.vip.on)),
+            notify: props.notify && <NotifyLines t={t} chosen={props.notify.chosen} onSet={props.notify.onSet} close={done} plain talk={props.dm} />,
+            "notify-more": props.notify && (
+              <NotifyMore t={t} of={props.notify.of} open={sub === "more"} onOpen={() => setSub("more")} onClose={() => setSub("")} onSet={props.notify.onSet} close={done} />
+            ),
+            hide: props.onHide && item(t("hidePerson"), props.onHide, true),
+            leave: props.onLeave && item(t("leaveChannel"), props.onLeave, true),
+          }} />
+        </>}</Menu>
       )}
     </div>
   );

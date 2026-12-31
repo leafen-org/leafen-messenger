@@ -19,16 +19,16 @@ import (
 // messages reach the agent as message.session.
 
 func (w *web) registerAgentChannels(api *slackapi.API) {
-	api.Handle("agents.conversations.create", changing(w.agentChannelCreate))
-	api.Handle("agents.conversations.archive", changing(w.agentChannelArchive))
-	api.Handle("agents.conversations.setProperties", changing(w.agentChannelProperties))
-	api.Handle("agents.conversations.setCommands", changing(w.agentChannelCommands))
+	api.Handle(agentsConversationsCreateMethod, changing(w.agentChannelCreate))
+	api.Handle(agentsConversationsArchiveMethod, changing(w.agentChannelArchive))
+	api.Handle(agentsConversationsSetPropertiesMethod, changing(w.agentChannelProperties))
+	api.Handle(agentsConversationsSetCommandsMethod, changing(w.agentChannelCommands))
 	// The messenger's own, for its screens: what a code channel shows, a
 	// person's press of an action in its bar, and a person's own code
 	// channel from a message (agent_channel_made.go).
-	api.Handle("agents.conversations.info", reading(w.agentChannelInfo))
-	api.Handle("agents.conversations.act", changing(w.agentChannelAct))
-	api.Handle("agents.conversations.start", changing(w.agentChannelStart))
+	api.Handle(agentsConversationsInfoMethod, reading(w.agentChannelInfo))
+	api.Handle(agentsConversationsActMethod, changing(w.agentChannelAct))
+	api.Handle(agentsConversationsStartMethod, changing(w.agentChannelStart))
 }
 
 // codeAgent is the app a call comes from, when it works in code channels.
@@ -45,7 +45,7 @@ func (w *web) codeAgent(ctx context.Context, call *slackapi.Call) (caller, heard
 	// channel's agent to change one (not_authorized), as the Web API's methods
 	// say.
 	if code := one.manifest.Features.CodeChannels; code == nil || !code.Enabled {
-		if call.Method == "agents.conversations.create" {
+		if call.Method == agentsConversationsCreateMethod {
 			return me, one, slackapi.Refuse("feature_disabled")
 		}
 		return me, one, slackapi.Refuse("not_authorized")
@@ -75,41 +75,47 @@ func (w *web) agentChannelCreate(ctx context.Context, call *slackapi.Call) (slac
 	if session != "" {
 		if made, err := me.data.AgentChannelBySession(ctx, me.app, session); err == nil {
 			if channel, err := me.data.ChannelByPK(ctx, me.user.PK, made.Conversation); err == nil {
-				return slackapi.Result{"channel_id": channel.ID}, nil
+				return slackapi.Answer(codeChannelMadeAnswer{ChannelID: channel.ID}), nil
 			}
 		}
 	}
 	_, given := call.Args["is_private"]
-	made, err := w.makeAgentChannel(ctx, call, me, codeChannelAsked{app: me.app, bot: me.user.PK, session: session, name: arg(call, "name"),
+	made, err := w.codeChannelOf(ctx, call, me, codeChannelAsked{app: me.app, bot: me.user.PK, session: session, name: arg(call, "name"),
 		private: flag(call, "is_private"), privateGiven: given, from: arg(call, "origin_channel_id"), at: arg(call, "origin_message_ts")})
 	if err != nil {
 		return nil, err
 	}
-	// The one who asked comes along, and begins it with what they asked. Its
-	// card on their message is told once they are in, by its name to them too;
-	// it is there all the same where they couldn't come.
+	// The one who asked comes along, and begins it with what they asked: all of it
+	// or none.
 	var asker store.Person
-	if made.asked.User != 0 && made.asked.User != me.user.PK {
-		if people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{made.asked.User}); err == nil && people[made.asked.User].Here() {
-			asker = people[made.asked.User]
+	if made.message.User != 0 && made.message.User != me.user.PK {
+		if people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{made.message.User}); err == nil && people[made.message.User].Here() {
+			asker = people[made.message.User]
 		}
 	}
-	var kept error
-	if asker.PK != 0 {
-		_, kept = w.bringIn(ctx, me, made.channel, []store.Person{asker}, false)
-	}
-	if err := w.markMade(ctx, me, made); err != nil {
-		return nil, err
-	}
-	if kept != nil {
-		return nil, errors.Join(kept, slackapi.Refuse("invite_failed"))
-	}
-	if asker.PK != 0 {
-		if err := w.sayOrigin(ctx, me, made.origin, made.asked, made.channel, asker); err != nil {
+	if asker.PK == 0 {
+		if err := w.makeCodeChannel(ctx, made); err != nil {
 			return nil, err
 		}
+		return slackapi.Answer(codeChannelMadeAnswer{ChannelID: made.channel.ID}), nil
 	}
-	return slackapi.Result{"channel_id": made.channel.ID}, nil
+	said, err := w.originSaid(ctx, made.origin, made.message, asker)
+	if err != nil {
+		return nil, err
+	}
+	made.with = []store.Person{asker}
+	if _, err = w.beginCodeChannel(ctx, made, said, nil); errors.Is(err, errNotBrought) {
+		// It is there all the same where they can't come, with its card on their
+		// message.
+		made.with = nil
+		if err := w.makeCodeChannel(ctx, made); err != nil {
+			return nil, err
+		}
+		return nil, errors.Join(err, slackapi.Refuse("invite_failed"))
+	} else if err != nil {
+		return nil, err
+	}
+	return slackapi.Answer(codeChannelMadeAnswer{ChannelID: made.channel.ID}), nil
 }
 
 func (w *web) agentChannelArchive(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -163,13 +169,13 @@ var builtinCommands = []string{"/archive", "/collapse", "/expand", "/feed", "/in
 	"/rename", "/search", "/shrug", "/status", "/topic", "/who", "/dnd", "/away", "/active", "/apps", "/call", "/huddle"}
 
 // agentChannelObject is what a code channel shows, as its screens are told.
-func (w *web) agentChannelObject(ctx context.Context, me caller, channel store.Channel, coded store.AgentChannel) map[string]any {
-	var items []map[string]any
+func (w *web) agentChannelObject(ctx context.Context, me caller, channel store.Channel, coded store.AgentChannel) codeChannelWire {
+	var items []contextBarItemWire
 	_ = json.Unmarshal([]byte(coded.ContextBar), &items)
 	all := map[string][]agentCommand{}
 	_ = json.Unmarshal([]byte(coded.Commands), &all)
 	installed, _ := w.apps.installed(ctx)
-	commands := []map[string]any{}
+	commands := []codeCommandWire{}
 	for app, set := range all {
 		name, bot := app, ""
 		for _, one := range installed {
@@ -178,17 +184,15 @@ func (w *web) agentChannelObject(ctx context.Context, me caller, channel store.C
 			}
 		}
 		for _, command := range set {
-			commands = append(commands, map[string]any{"command": "/" + command.Name, "description": command.Description, "usage_hint": command.Hint,
-				"app_id": app, "app_name": name, "bot_user_id": bot})
+			commands = append(commands, codeCommandWire{Command: "/" + command.Name, Description: command.Description, UsageHint: command.Hint,
+				AppID: app, AppName: name, BotUserID: bot})
 		}
 	}
-	slices.SortFunc(commands, func(a, b map[string]any) int { return strings.Compare(a["command"].(string), b["command"].(string)) })
-	object := map[string]any{"channel_id": channel.ID, "pr_status": coded.PRStatus, "context_bar_items": items, "commands": commands, "app_id": coded.App}
-	if items == nil {
-		object["context_bar_items"] = []any{}
-	}
+	slices.SortFunc(commands, func(a, b codeCommandWire) int { return strings.Compare(a.Command, b.Command) })
+	object := codeChannelWire{ChannelID: channel.ID, PRStatus: coded.PRStatus, ContextBarItems: filled(items), Commands: commands, AppID: coded.App}
 	if people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{coded.Bot}); err == nil {
-		object["agent_user_id"] = people[coded.Bot].ID
+		agent := people[coded.Bot].ID
+		object.AgentUserID = &agent
 	}
 	return object
 }
@@ -207,11 +211,9 @@ func (w *web) tellAgentChannel(ctx context.Context, me caller, channel store.Cha
 	if err != nil {
 		return
 	}
-	event := realtime.Event{"type": "agent_channel_changed"}
-	for name, value := range w.agentChannelObject(ctx, me, channel, coded) {
-		event[name] = value
-	}
-	w.tellCodeWatchers(ctx, me, channel, coded, event)
+	now := w.agentChannelObject(ctx, me, channel, coded)
+	w.tellCodeWatchers(ctx, me, channel, coded, realtime.Event(slackapi.Fields(agentChannelChangedEventWire{Type: agentChannelChangedEvent, ChannelID: now.ChannelID,
+		AppID: now.AppID, AgentUserID: now.AgentUserID, PRStatus: now.PRStatus, ContextBarItems: now.ContextBarItems, Commands: now.Commands})))
 }
 
 func (w *web) agentChannelInfo(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -233,9 +235,9 @@ func (w *web) agentChannelInfo(ctx context.Context, call *slackapi.Call) (slacka
 		return nil, err
 	}
 	if origin := origins[coded.Origin]; origin != "" {
-		object["origin_link"] = map[string]any{"channel_id": origin, "ts": store.TS(coded.OriginTS)}
+		object.OriginLink = &codeOriginWire{ChannelID: origin, TS: store.TS(coded.OriginTS)}
 	}
-	return slackapi.Result{"agent_channel": object}, nil
+	return slackapi.Answer(codeChannelInfoAnswer{AgentChannel: object}), nil
 }
 
 // agentChannelAct is a person's press of an action in a code channel's

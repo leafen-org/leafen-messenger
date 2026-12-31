@@ -10,15 +10,12 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
 )
 
-// MostMarkdown is how many characters one document_content may have, and
-// MostCells how many cells a table.
-const (
-	MostMarkdown = 1 << 20
-	MostCells    = 300
-)
+// MostMarkdown is how many characters one document_content may have.
+const MostMarkdown = 1 << 20
 
 // BadContent is Markdown a canvas can't hold, with why, as the Web API's
 // answers tell it in their detail.
@@ -30,7 +27,7 @@ func badAt(line int, words string, args ...any) error {
 	return &BadContent{Detail: fmt.Sprintf("'content' error: line %d: %s", line, fmt.Sprintf(words, args...))}
 }
 
-var markdown = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList, extension.Linkify))
+var markdown = goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList, extension.Linkify, tableSizes{}))
 
 // Places finds what an address of this server names: File which file ("" for
 // none), so a picture or a card is kept by its ID, and Message which message
@@ -63,7 +60,11 @@ func FromMarkdown(source string, places Places) ([]Node, error) {
 			return nil, badAt(at+1, "blocks stand in blocks more than %d deep", mostDepth)
 		}
 	}
-	return (&reader{places: places}).blocks(source, 1, "")
+	blocks, err := (&reader{places: places}).blocks(source, 1, "")
+	if err == nil && partsOf(blocks) > MostParts {
+		return nil, tooLarge(1)
+	}
+	return blocks, err
 }
 
 // depthOf is how many blocks a line of Markdown begins, one in the other:
@@ -110,7 +111,12 @@ func Line(source string, places Places) ([]Node, error) {
 	return words, nil
 }
 
-type reader struct{ places Places }
+type reader struct {
+	places Places
+	// How many cells its tables have so far, and the line at which they came
+	// to more than a canvas may have (tableSizes), 0 for none.
+	cells, over int
+}
 
 var (
 	fenceLine = regexp.MustCompile("^ {0,3}(```+|~~~+)")
@@ -279,7 +285,12 @@ const mostDepth = 32
 
 func (r *reader) plain(source string, at int) ([]Node, error) {
 	p := &page{reader: r, source: []byte(source), at: at}
-	tree := markdown.Parser().Parse(text.NewReader(p.source))
+	read := parser.NewContext()
+	read.Set(pageRead, p)
+	tree := markdown.Parser().Parse(text.NewReader(p.source), parser.WithContext(read))
+	if r.over > 0 {
+		return nil, tooLarge(r.over)
+	}
 	return p.children(tree, "")
 }
 
@@ -467,24 +478,10 @@ func checkOf(item ast.Node) *extast.TaskCheckBox {
 	return box
 }
 
-var cellBreak = regexp.MustCompile(`(?i)(\\*)<br\s*/?>`)
-
-// cellLines has a cell's text on lines: a <br> parts blocks, but one after a backslash the lines of one.
-func cellLines(source string) string {
-	return cellBreak.ReplaceAllStringFunc(source, func(found string) string {
-		slashes := found[:strings.IndexByte(found, '<')]
-		if len(slashes)%2 == 1 {
-			return slashes + "\n"
-		}
-		return slashes + "\n\n"
-	})
-}
-
 // table reads a table, each cell's text — lines by <br> — as blocks of its
 // own: words, lists and checklists.
 func (p *page) table(table *extast.Table) ([]Node, error) {
 	made := Node{Type: Table}
-	cells := 0
 	for row := table.FirstChild(); row != nil; row = row.NextSibling() {
 		kind := TableCell
 		if _, head := row.(*extast.TableHeader); head {
@@ -492,9 +489,6 @@ func (p *page) table(table *extast.Table) ([]Node, error) {
 		}
 		line := Node{Type: TableRow}
 		for child := row.FirstChild(); child != nil; child = child.NextSibling() {
-			if cells++; cells > MostCells {
-				return nil, badAt(p.line(table), "a table has at most %d cells", MostCells)
-			}
 			source := ""
 			if child.Lines() != nil && child.Lines().Len() > 0 {
 				source = strings.ReplaceAll(strings.TrimSpace(p.raw(child)), `\|`, "|")

@@ -17,13 +17,13 @@ import (
 )
 
 func (w *web) registerAccessGroups(api *slackapi.API) {
-	api.Handle("admin.conversations.restrictAccess.addGroup", changing(w.accessGroupAdd))
-	api.Handle("admin.conversations.restrictAccess.listGroups", reading(w.accessGroupsList))
-	api.Handle("admin.conversations.restrictAccess.removeGroup", changing(w.accessGroupRemove))
+	api.Handle(adminConversationsRestrictAccessAddGroupMethod, changing(w.accessGroupAdd))
+	api.Handle(adminConversationsRestrictAccessListGroupsMethod, reading(w.accessGroupsList))
+	api.Handle(adminConversationsRestrictAccessRemoveGroupMethod, changing(w.accessGroupRemove))
 	// A channel's properties are only for an assistant that reads the channel,
 	// which Leafen has none of: they are refused as the Web API refuses a
 	// feature that is off.
-	for _, name := range []string{"admin.conversations.bulkSetProperties", "admin.conversations.bulkSetExcludeFromSlackAi"} {
+	for _, name := range []string{adminConversationsBulkSetPropertiesMethod, adminConversationsBulkSetExcludeFromSlackAiMethod} {
 		api.Handle(name, changing(func(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 			if _, err := w.adminOf(ctx, call); err != nil {
 				return nil, err
@@ -82,7 +82,8 @@ func (w *web) accessGroupAdd(ctx context.Context, call *slackapi.Call) (slackapi
 	if len(group.Users) == 0 {
 		return nil, slackapi.Refuse("group_must_not_be_empty")
 	}
-	err = me.data.Write(ctx, func(writer *store.Writer) error {
+	// Linked, those in none of its groups leave.
+	err = w.linking(ctx, me, channel, func(writer *store.Writer) error {
 		if err := writer.LinkAccessGroup(channel.PK, group.ID); err != nil {
 			return err
 		}
@@ -92,10 +93,6 @@ func (w *web) accessGroupAdd(ctx context.Context, call *slackapi.Call) (slackapi
 		return nil, slackapi.Refuse("group_already_linked_to_channel")
 	}
 	if err != nil {
-		return nil, err
-	}
-	// Linked, those in none of its groups leave.
-	if err := w.leaveOutside(ctx, me, channel, ""); err != nil {
 		return nil, err
 	}
 	return slackapi.Result{}, nil
@@ -110,7 +107,7 @@ func (w *web) accessGroupsList(ctx context.Context, call *slackapi.Call) (slacka
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"group_ids": groups}, nil
+	return slackapi.Answer(adminAccessGroupsAnswer{GroupIDs: groups}), nil
 }
 
 func (w *web) accessGroupRemove(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -129,12 +126,7 @@ func (w *web) accessGroupRemove(ctx context.Context, call *slackapi.Call) (slack
 	// Those of this group alone leave with it while another keeps the
 	// channel; the last let go, the channel is kept to no group and no one
 	// need leave.
-	if len(linked) > 1 {
-		if err := w.leaveOutside(ctx, me, channel, group); err != nil {
-			return nil, err
-		}
-	}
-	if err := me.data.Write(ctx, func(writer *store.Writer) error {
+	if err := w.linking(ctx, me, channel, func(writer *store.Writer) error {
 		if err := writer.UnlinkAccessGroup(channel.PK, group); err != nil {
 			return err
 		}
@@ -145,25 +137,20 @@ func (w *web) accessGroupRemove(ctx context.Context, call *slackapi.Call) (slack
 	return slackapi.Result{}, nil
 }
 
-// leaveOutside takes out of a channel its people in none of its groups but
-// one — the one let go: each leaves as one taken out does.
-func (w *web) leaveOutside(ctx context.Context, me caller, channel store.Channel, but string) error {
-	outside, err := me.data.MembersOutsideGroups(ctx, channel.PK, but)
-	if err != nil {
+// linking keeps a change of which groups a channel is kept to together with
+// whom it leaves in none of them going out of it, each as one taken out does.
+func (w *web) linking(ctx context.Context, me caller, channel store.Channel, change func(*store.Writer) error) error {
+	var gone []leaving
+	if err := me.data.Write(ctx, func(writer *store.Writer) (err error) {
+		if err = change(writer); err == nil {
+			gone, err = w.keepToGroups(ctx, writer, me, channel, nil)
+		}
+		return err
+	}); err != nil {
 		return err
 	}
-	people, err := me.data.PeopleByPK(ctx, me.workspace, outside)
-	if err != nil {
-		return err
-	}
-	for _, user := range outside {
-		person, ok := people[user]
-		if !ok {
-			continue
-		}
-		if err := w.takeOut(ctx, me, channel, person); err != nil && err.Error() != "not_in_channel" {
-			return err
-		}
+	for _, one := range gone {
+		w.tellTakenOut(ctx, me, one)
 	}
 	return nil
 }

@@ -71,7 +71,7 @@ func (asked *question) invitesOutsider() error {
 		if err != nil {
 			return slackapi.Refuse("invalid_email")
 		}
-		asked.tell(meant.Field(meant.MessengerLabelInvited, meant.Names([]string{address.Address})))
+		asked.tell(meant.Field(meant.MessengerLabelInvited, meant.Whole(address.Address)))
 	} else if ids := listed(asked.call, "user_ids"); len(ids) == 0 {
 		return slackapi.Refuse("recipients_not_specified")
 	} else if who, err := asked.people("user_ids"); err != nil {
@@ -118,7 +118,7 @@ func (asked *question) invitesToTalk() error {
 	if err != nil {
 		return slackapi.Refuse("invalid_email")
 	}
-	asked.on(meant.Names([]string{address.Address}))
+	asked.on(meant.Whole(address.Address))
 	asked.add("수락하면 회원님과의 다이렉트 메시지가 열리고, 그 사람이 거기에 쓰는 메시지를 읽습니다.", "Once they accept, direct messages with you open, and they read what is written there.")
 	return nil
 }
@@ -149,7 +149,7 @@ func (asked *question) takesInvite() error {
 		if err != nil {
 			return err
 		}
-		asked.on(meant.Text(link.host, 200))
+		asked.on(meant.Whole(link.host))
 		if known, err := asked.me.data.RemoteServerAt(asked.ctx, link.host); err == nil {
 			teams, err := teamsOfServers(asked.ctx, asked.me.data)
 			if err != nil {
@@ -280,5 +280,38 @@ func (asked *question) sharedInvite() error {
 	line, about := asked.web.shareSaid(asked.ctx, asked.me, invite, where, by[0])
 	asked.on(where)
 	asked.tell(line, about, meant.MessengerReadsEarlier)
-	return nil
+	return asked.whither(invite)
+}
+
+// whither says where what an invitation opens goes, past the names whoever
+// is there gives themselves: the address it was sent to, the organization of
+// one met before, and the server of the one that took it.
+func (asked *question) whither(invite store.ConnectInvite) error {
+	if invite.Status == "accepted" {
+		if invite.Email != "" {
+			asked.tell(meant.Field(meant.MessengerLabelInvited, meant.Text(invite.Email, 320)))
+		}
+		server, err := asked.me.data.RemoteServerByID(asked.ctx, invite.Server)
+		if err != nil {
+			return found(err, "invite_not_found")
+		}
+		asked.add("그 조직의 서버: %s", "Their organization’s server: %s", server.Address)
+		return nil
+	}
+	if invite.Invitee == 0 {
+		return nil
+	}
+	people, err := asked.me.data.PeopleByPK(asked.ctx, asked.me.workspace, []int64{invite.Invitee})
+	if err != nil {
+		return err
+	}
+	who, err := asked.calledIn(people[invite.Invitee])
+	if err != nil {
+		return err
+	}
+	team, err := outsideTeamName(asked.ctx, asked.me.data, people[invite.Invitee].ID)
+	if err == nil {
+		asked.add("초대할 사람: %s", "Whom: %s", withOrganization(cmpOr(short(who[0].Name, 80), people[invite.Invitee].ID), team))
+	}
+	return err
 }

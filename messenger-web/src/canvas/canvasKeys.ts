@@ -1,16 +1,18 @@
 // A canvas's keys for the block the caret is in, heard before the editor's own
-// and the app's: ⌘⌥T its comments, ⌘⌥E a reaction to it, ⌃Enter its menu, ⌃⌥Q
-// a link to it, ⌃⇧↑ ⌃⇧↓ a list's line moved among the others, ⌃` the next kind
+// and the app's: ⌘⌥T its comments, ⌘⌥E a reaction to it, ⌃Enter its menu, ⌃⇧Enter
+// what the table's row and column are worked with, ⌃⌥Q a link to it, ⌃⇧↑ ⌃⇧↓ a list's line moved among the others, ⌃` the next kind
 // of line, ⇧⌘U a link on the words chosen, ⌘O a file put in, ⌘Enter into the
-// card chosen and Esc out of it; and ⌘F ⇧⌘F finding in the canvas, wherever in it the focus is.
+// card chosen, or the card of the link the caret is in, and Esc out of it; and ⌘F ⇧⌘F finding in the canvas, wherever in it the focus is.
 import type { Editor } from "@tiptap/core";
 import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+import { isInTable } from "@tiptap/pm/tables";
 import { useEffect, useRef } from "react";
 
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { shortcutCode } from "../keyboardLayout";
 import { prefNow } from "../myPrefs";
 import { inCode } from "./codeNames";
+import { linkHere } from "./LinkCard";
 import { LINES, sectionAt, wordsOf } from "./useBlockOver";
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -71,8 +73,10 @@ export function useCanvasKeys(o: {
   onComment: (section: Section) => void;
   onReact: (section: Section) => void;
   onMenu: (at: number) => void;
+  onTable: () => void;
   onCopyLink: (section: string) => void;
   onLink: () => void;
+  onInLink: () => void;
   onFile: () => void;
   onFind: (by: number) => void;
 }) {
@@ -113,11 +117,13 @@ export function useCanvasKeys(o: {
       if (command && altKey && !shiftKey && code === "KeyE" && says) return of(latest.current.onReact);
       if (control && altKey && !shiftKey && code === "KeyQ") return of((here) => latest.current.onCopyLink(here.id));
       if (!writing) return;
-      if (fieldEnter(event) && command && !altKey && !shiftKey && card instanceof HTMLElement) {
-        const inside = card.querySelector<HTMLElement>("button, a[href], input, [tabindex='0']");
-        return inside ? took(() => inside.focus()) : undefined;
+      if (fieldEnter(event) && command && !altKey && !shiftKey) {
+        const inside = card instanceof HTMLElement && card.querySelector<HTMLElement>("button, a[href], input, [tabindex='0']");
+        if (card instanceof HTMLElement) return inside ? took(() => inside.focus()) : undefined;
+        if (linkHere(editor)) return took(latest.current.onInLink);
       }
       if (fieldEnter(event) && control && !altKey && !shiftKey) return of((here) => latest.current.onMenu(here.at));
+      if (fieldEnter(event) && control && shiftKey && !altKey && isInTable(state)) return took(latest.current.onTable);
       if (control && shiftKey && !altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) return took(() => moveLine(editor, event.key === "ArrowUp" ? -1 : 1));
       if (control && !shiftKey && !altKey && event.code === "Backquote" && !editor.isActive("title")) return took(() => turnLine(editor));
       if (command && shiftKey && !altKey && code === "KeyU" && !selection.empty && !editor.isActive("title")) return took(latest.current.onLink);

@@ -11,6 +11,7 @@ import { Over } from "../Confirm";
 import { halfWritten } from "../halfWritten";
 import * as I from "../icons";
 import type { DialogOpenEvent, DialogSubmitAnswer } from "../interactionsWire.generated";
+import { ListPick } from "../ListPick";
 import { useLive } from "../liveBus";
 import { ScreenBoundary } from "../ScreenBoundary";
 import { PeopleContext } from "../usePeople";
@@ -68,10 +69,10 @@ function DialogWindow({ t, opened, channels, onClose }: { t: Words; opened: Open
     );
     if (one.type === "select") {
       return (
-        <select autoFocus={one.name === first} value={values[one.name]} onChange={(event) => change(event.target.value)}>
+        <ListPick autoFocus={one.name === first} value={values[one.name]} onChange={(event) => change(event.target.value)}>
           <option value="">{one.placeholder ?? t("dialogChoose")}</option>
           {choices(one).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
+        </ListPick>
       );
     }
     const kind = one.subtype ?? "text";

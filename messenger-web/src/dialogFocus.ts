@@ -14,8 +14,8 @@ import { keepTextInFront } from "./textInFront";
 import { drawnAgain } from "./treeFocus";
 import { STANDS, stepAway, stepIn } from "./windowSteps";
 
-// What a window stands on.
-const GROUND = ".m-modal-back, .m-viewer-back";
+// What a window stands on; the workspaces' directory is its own.
+const GROUND = ".m-modal-back, .m-viewer-back, .m-placedir";
 const opened = new Map<Element, Before>();
 
 // Where the focus last was outside a window just drawn: one whose field takes
@@ -28,6 +28,21 @@ let still: HTMLElement | null = null;
 /** Where the focus was as a window opened, the nearest first, and whether a key opened it. */
 export type Before = { at: HTMLElement | null; menuOf: HTMLElement | null; keys: boolean };
 
+// Where the focus was as each window opened, kept once it is gone too.
+const wasBefore = new WeakMap<Element, Before>();
+
+/** What a window gives the focus back to as it closes: what had it as it opened, or that drawn again, or what the window is
+ * of where it says (of). Opened from a window that went as it came — a section named, then what goes in it —, what that one
+ * would have given it back to. */
+export function focusBack(before: Before, of?: () => HTMLElement | null | undefined): HTMLElement | null {
+  if (before.at?.isConnected) return before.at;
+  const to = of?.() ?? drawnAgain(before.menuOf);
+  if (to) return to;
+  const from = [before.at, before.menuOf].map((one) => one?.closest(GROUND)).find((one) => one && !one.isConnected);
+  const earlier = from && wasBefore.get(from);
+  return earlier ? focusBack(earlier) : null;
+}
+
 /** Where the focus was as a window just drawn opened. */
 export function focusBefore(back: Element | null): Before {
   const now = document.activeElement;
@@ -39,9 +54,10 @@ function took(back: Element) {
   if (opened.has(back) || back.classList.contains("m-modal-front")) return;
   const before = focusBefore(back);
   opened.set(back, before);
+  wasBefore.set(back, before);
   // After what it holds has taken the focus by itself (a field's autofocus), on the next frame.
   requestAnimationFrame(() => {
-    const shown = back.querySelector<HTMLElement>("[role=dialog], [role=alertdialog]");
+    const shown = back.matches("[role=dialog]") ? (back as HTMLElement) : back.querySelector<HTMLElement>("[role=dialog], [role=alertdialog]");
     if (!shown || !back.isConnected || shown.contains(document.activeElement)) return;
     if (!shown.hasAttribute("tabindex")) shown.tabIndex = -1;
     shown.focus({ preventScroll: true });
@@ -54,8 +70,7 @@ function gone(back: Element) {
   // Given back only where nothing else has taken it (the page has it), nor is about to.
   requestAnimationFrame(() => {
     if (boxComing()) return;
-    const to = before && (before.at?.isConnected ? before.at : drawnAgain(before.menuOf));
-    if (before && (document.activeElement === document.body || document.activeElement === null)) giveBack(to, before.keys);
+    if (before && (document.activeElement === document.body || document.activeElement === null)) giveBack(focusBack(before), before.keys);
   });
 }
 

@@ -20,8 +20,9 @@ export type MessageActions = {
   onEdit: (ts: string, text: string, blocks?: string, files?: { files: WaitingFile[]; shown: ShownFile[] }, toChannel?: boolean) => Promise<string | null> | void;
   // files: which of its files go with it (DeleteMessage.tsx).
   onDelete: (ts: string, files?: string) => void;
-  // A button of a bot's message pressed, by what it carries.
-  onPress?: (ts: string, value: string) => Promise<void>;
+  // A button of a bot's message pressed, by what it carries, its words and the thread the message is a reply in;
+  // why a workflow's wasn't taken.
+  onPress?: (ts: string, value: string, label: string, thread?: string) => Promise<string | void>;
   onPin: (ts: string, pin: boolean) => void;
   // One's own reply sent to its channel as well, or taken out of it again.
   onBroadcast?: (reply: ShownMessage, on: boolean) => void;

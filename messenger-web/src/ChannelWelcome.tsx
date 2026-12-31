@@ -8,6 +8,7 @@
 // card, as no GIF search is offered.
 import { useContext } from "react";
 
+import { useChannelPlaced } from "./channelNames";
 import { CodeHead } from "./CodeHead";
 import { useCodeState } from "./codeStates";
 import { useFrontline, useGuest } from "./guest";
@@ -16,12 +17,12 @@ import * as I from "./icons";
 import { broadcast } from "./liveBus";
 import { MadeChannelHead } from "./MadeChannelHead";
 import { useMyPref } from "./myPrefs";
-import { useNameRules } from "./quick";
 import { PeopleContext } from "./usePeople";
+import { EVERY, useRules } from "./workspaceRules";
 
 /** Whether a channel is one of the two a workspace began with: its "first", its "social", or neither. */
 export function useStarterKind(id: string): "first" | "social" | "" {
-  const { starters } = useNameRules();
+  const { starters } = useRules(useChannelPlaced(id) || EVERY);
   try {
     const kept = starters ? (JSON.parse(starters) as Record<string, string>) : {};
     return kept.first === id ? "first" : kept.social === id ? "social" : "";

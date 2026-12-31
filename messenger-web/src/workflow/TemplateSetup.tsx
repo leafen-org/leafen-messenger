@@ -13,7 +13,7 @@ import { Over } from "../Confirm";
 import * as I from "../icons";
 import { PeoplePicker } from "../PeoplePicker";
 import type { Words } from "../words";
-import { useWrittenTimes } from "../writtenTimes";
+import { Times, useWrittenTimes } from "../writtenTimes";
 import { DiscardBand } from "./DiscardBand";
 import { KnownHere, useKnown } from "./context";
 import { StepField } from "./fields";
@@ -152,10 +152,12 @@ function Setup(props: Shared & { spec: Spec; definition: Definition; onDefinitio
         <div className="m-wf-setup-body">
           {step && kind ? (
             <Values.Provider value={{ t, values: values.get(step.id) ?? [], nameOf: (from) => (from === "trigger" ? t(STARTS.find(([type]) => type === trigger.type)?.[1] ?? "wfWhenStarts") : "") }}>
-              {kind.fields.map((field) => (
-                <StepField key={`${step.id}.${field.name}`} field={field} inputs={step.inputs ?? {}}
-                  onChange={(next) => props.onDefinition({ ...definition, steps: definition.steps.map((one) => (one.id === step.id ? { ...one, inputs: { ...one.inputs, ...next } } : one)) })} />
-              ))}
+              <Times.Provider value={times}>
+                {kind.fields.map((field) => (
+                  <StepField key={`${step.id}.${field.name}`} field={field} inputs={step.inputs ?? {}}
+                    onChange={(next) => props.onDefinition({ ...definition, steps: definition.steps.map((one) => (one.id === step.id ? { ...one, inputs: { ...one.inputs, ...next } } : one)) })} />
+                ))}
+              </Times.Provider>
             </Values.Provider>
           ) : (
             <Asks trigger={trigger} set={setTrigger} times={times} />

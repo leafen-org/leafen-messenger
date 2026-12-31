@@ -17,14 +17,14 @@ export function Allow({ t, search, channels, onClose }: { t: Words; search: stri
   const [app, setApp] = useState("");
   const [going, setGoing] = useState(false);
   const args = Object.fromEntries(new URLSearchParams(search));
-  const read = () => void callMethod("oauth.v2.ask", args).then((answer) => (answer.ok ? setAsked(answer as unknown as Asked) : (setApp(String(answer.detail ?? "")), setWhy(answer.error))));
+  const read = () => void callMethod("oauth.v2.ask", args).then((answer) => (answer.ok ? setAsked(answer) : (setApp(String(answer.detail ?? "")), setWhy(answer.error))));
   useEffect(read, [search]);
   // Approved, or kept out, while it is looked at: what it says is asked again.
   useLive((event) => event.type === "apps_changed" && read());
   const say = async (more: Record<string, string>) => {
     setGoing(true);
     const answer = await callMethod("oauth.v2.allow", { ...args, ...more });
-    if (answer.ok) window.location.assign(String(answer.redirect));
+    if (answer.ok) window.location.assign(answer.redirect);
     else (setGoing(false), KEPT.includes(answer.error) ? read() : setWhy(answer.error));
   };
   // A frontline member lets no app in: said at once, as the server tells a guest.

@@ -50,7 +50,9 @@ type User struct {
 	Name    string `json:"name"`
 	Deleted bool   `json:"deleted"`
 	Bot     bool   `json:"is_bot"`
-	Profile struct {
+	// Workflow is whether it is a workflow's bot, and no app's.
+	Workflow bool `json:"is_workflow_bot"`
+	Profile  struct {
 		RealName    string `json:"real_name"`
 		DisplayName string `json:"display_name"`
 		Title       string `json:"title"`
@@ -135,11 +137,18 @@ type Message struct {
 	// Own are the lines of this messenger's own exports (Own).
 	Own
 	BotProfile struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Workflow bool   `json:"is_workflow_bot"`
 	} `json:"bot_profile"`
 	UserProfile struct {
 		RealName string `json:"real_name"`
 	} `json:"user_profile"`
+}
+
+// ByWorkflow says whether a workflow wrote it: its bot's profile does, or, in
+// this messenger's own exports, the workflow's ID it is signed with.
+func (message Message) ByWorkflow() bool {
+	return message.BotProfile.Workflow || strings.HasPrefix(message.BotID, "Wf")
 }
 
 // Own is what a line only this messenger has carries in its own exports: a

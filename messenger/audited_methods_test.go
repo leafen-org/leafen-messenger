@@ -40,7 +40,7 @@ var recordedMethods = []struct{ about, methods, leaves string }{
 		"admin.accountTypes.set admin.frontline.set admin.roles.addAssignments admin.roles.removeAssignments admin.users.access.pause admin.users.access.resume admin.users.assign " +
 			"admin.users.deactivate admin.users.invite admin.users.remove admin.users.restore admin.users.session.invalidate admin.users.session.reset admin.users.session.resetBulk " +
 			"admin.users.setAdmin admin.users.setExpiration admin.users.setFrontline admin.users.setGuest admin.users.setOwner admin.users.setRegular " +
-			"admin.users.unsupportedVersions.export admin.workspace.transferOwnership users.deletePhoto users.profile.set users.setPhoto workspaces.join workspaces.leave " +
+			"admin.users.unsupportedVersions.export admin.organization.transferOwnership admin.workspace.transferOwnership users.deletePhoto users.profile.set users.setPhoto workspaces.join workspaces.leave " +
 			"workspaces.request",
 		"user_created user_deactivated user_reactivated role_change_to_guest guest_expiration_set user_access_paused user_added_to_team user_left_team user_profile_updated " +
 			"role_assigned pref.account_permission user_frontline_changed pref.frontline_access owner_transferred user_session_invalidated user_session_reset_by_admin"},
@@ -120,7 +120,7 @@ var quietMethods = []struct{ why, methods string }{
 	{"an app's or an agent's own, while it runs",
 		"agents.conversations.act agents.conversations.removeView agents.conversations.setCanvasContent agents.conversations.setCommands agents.conversations.setProperties " +
 			"agents.sessions.rename agents.sessions.setStatus agents.sessions.setTitle agents.sessions.stop apps.actions.run apps.auth.external.authMapping.update " +
-			"apps.auth.external.delete apps.auth.external.get apps.auth.external.start apps.configTokens.create apps.connections.open apps.datastore.bulkDelete apps.datastore.bulkPut " +
+			"apps.auth.external.delete apps.auth.external.get apps.auth.external.start apps.configTokens.create apps.connections.open apps.context.set apps.datastore.bulkDelete apps.datastore.bulkPut " +
 			"apps.datastore.delete apps.datastore.put apps.datastore.update apps.dialogs.cancel apps.dialogs.submit apps.events.verify apps.home.open apps.hosted.authTicket.allow " +
 			"apps.hosted.exchangeAuthTicket apps.hosted.generateAuthTicket apps.hosted.generatePresignedPost apps.requests.add apps.shortcuts.run apps.threads.start " +
 			"apps.user.connection.bulkUpdate apps.user.connection.requestAuth apps.user.connection.update apps.userConnection.connect apps.userConnection.press apps.views.close " +

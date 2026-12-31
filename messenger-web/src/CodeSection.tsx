@@ -15,7 +15,7 @@ import { broadcast } from "./liveBus";
 import { setMyPref, useMyPref } from "./myPrefs";
 import { SectionHead } from "./SectionHead";
 import { arrange, folded, type SectionItem } from "./Sections";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import type { SectionFilter, SectionSort } from "./useSections";
 
 // How many rows it shows before the rest are asked for: "" is five.
@@ -108,15 +108,12 @@ function CodeMore({ t, onReadAll }: { t: FrameProps["t"]; onReadAll?: () => void
         <I.ListSearch size={16} />
       </button>
       {open && (
-        <>
-          <Catch onClose={() => setOpen(null)} />
-          <div className="m-menu m-hidden-menu" role="menu" style={{ position: "fixed", top: open.top, insetInlineStart: Math.min(open.start, window.innerWidth - 308) }}>
-            {onReadAll && line(<I.CheckBox size={16} />, t("sectionMarkRead"), onReadAll)}
-            {onReadAll && <div className="m-menu-line" role="separator" />}
-            <div className="m-menu-group">{t("codeSectionMore")}</div>
-            {line(<I.Code size={16} />, t("codeSectionAll"), () => broadcast({ type: "open_sessions", kind: "code" }))}
-          </div>
-        </>
+        <Menu className="m-hidden-menu" style={{ position: "fixed", top: open.top, insetInlineStart: Math.min(open.start, window.innerWidth - 308) }} onClose={() => setOpen(null)}>{() => <>
+          {onReadAll && line(<I.CheckBox size={16} />, t("sectionMarkRead"), onReadAll)}
+          {onReadAll && <div className="m-menu-line" role="separator" />}
+          <div className="m-menu-group">{t("codeSectionMore")}</div>
+          {line(<I.Code size={16} />, t("codeSectionAll"), () => broadcast({ type: "open_sessions", kind: "code" }))}
+        </>}</Menu>
       )}
     </>
   );

@@ -50,6 +50,7 @@ import { useEditedComment, useScheduledComments } from "../scheduledComments";
 import { forgetTitle, typeTitle } from "./typedTitle";
 import { useBlockDrag } from "./useBlockDrag";
 import { useBlockOver } from "./useBlockOver";
+import { useSideUnder } from "./sideUnder";
 import { useCanvasReactions } from "./useCanvasReactions";
 import type { CanvasLive } from "./useCanvasLive";
 
@@ -98,7 +99,7 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
   }, [props.asked]);
   const open = side || (talking && (talking === "all" ? "all" : "talk" in talking ? talking.talk : talking.anchor)) || "";
   const seen = useOwnSide(props.onClose ? "" : open, () => (setSideNow(""), setTalkingNow(null))) || Boolean(props.onClose);
-  const details = side === "details" && seen;
+  const details = side === "details" && seen, under = useSideUnder();
   // A variable being made, from the words chosen.
   const [variable, setVariable] = useState<string | null>(null);
   const menuRef = useRef(menu);
@@ -187,6 +188,8 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
   const { line: dropLine, grab } = useBlockDrag(editor, box);
   const whole = useRef<HTMLDivElement>(null);
   const [linking, setLinking] = useState(0);
+  const [inLink, setInLink] = useState(0);
+  const [tabling, setTabling] = useState(0);
   // The find box, open, and the turn its key was pressed again at.
   const [finding, setFinding] = useState<{ by: number; at: number } | null>(null);
   // What a key opened for the caret's block gives the focus back to the words as it closes; its menu's first row has it meanwhile.
@@ -203,8 +206,10 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
     onComment: (here) => (setKeyed(true), setTalking({ anchor: here.id, quote: here.words })),
     onReact: (here) => (setKeyed(true), setReacting({ anchor: here.id, quote: here.words, at: here.box })),
     onMenu: (at) => (setKeyed(true), pointAt(at), setHandling(true)),
+    onTable: () => setTabling((now) => now + 1),
     onCopyLink: (section) => broadcast({ type: "copy_canvas_link", file: props.id, section }),
     onLink: () => setLinking((now) => now + 1),
+    onInLink: () => setInLink((now) => now + 1),
     onFile: () => files.choose("", (chosen) => void files.putFiles(chosen)),
     onFind: (by) => setFinding((now) => ({ by, at: now ? now.at + 1 : 0 })),
   });
@@ -272,7 +277,8 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
   };
   const state = (
     <>
-      {!live.up && <span className="m-canvas-state" role="status">{t(!live.stopped ? "canvasReconnecting" : editable ? "canvasLiveStopped" : "canvasLiveStoppedReading")}</span>}
+      {!live.up && <span className="m-canvas-state" data-sentence={live.stopped || undefined} role="status">{t(!live.stopped ? "canvasReconnecting" : editable ? "canvasLiveStopped" : "canvasLiveStoppedReading")}</span>}
+      {live.up && live.unsaved && editable && <span className="m-canvas-state" data-sentence role="status">{t("canvasUnsaved")}</span>}
       {!editable && <ViewOnly t={t} file={props.id} levels={says ? ["write"] : ["write", "comment"]} parted={Boolean(info?.held)} />}
       {files.uploading > 0 && <span className="m-canvas-state" role="status">{t("processingUpload")}</span>}
       {props.infoWhy && !info && <ReadFailed t={t} why={props.infoWhy} words={t("canvasInfoFailed")} onRetry={props.onInfo} />}
@@ -307,7 +313,7 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
       {/* Kept as it is under its history: what was written can still be taken back. */}
       <div className="m-canvas-whole" data-view-page="" hidden={history} ref={whole}>
         {alone && (menuOf ? <CanvasHead {...menuOf} canvas={props} details={details} state={state} onClose={split} /> : <div className="m-given-head">{state}</div>)}
-        <div className="m-canvas-with">
+        <div className="m-canvas-with" {...under}>
           <TemplateFrame t={t} kind="canvas" on={alone && !split && editable && Boolean(info?.is_template)}>
           <div className="m-canvas" data-readonly={writing ? undefined : ""}>
             {!alone && (
@@ -344,7 +350,7 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
                   onReact={(over, at) => setReacting({ anchor: over.id, quote: over.words, at })}
                 />
               )}
-              {writing && <TableHands t={t} editor={editor} box={box} />}
+              {writing && <TableHands t={t} editor={editor} box={box} asked={tabling} />}
               {dropLine && <div className="m-canvas-drop" style={{ top: dropLine.top, left: dropLine.left, width: dropLine.width }} />}
               <CanvasMargin {...{ t, editor, box, says, talks, waiting, talking, reacting }} unread={comments.unread} over={pointed} me={props.me}
                 onOpen={setTalking} reactions={reactions.all} onReact={reactions.react} onReacting={setReacting} />
@@ -360,7 +366,7 @@ export function CanvasEditor(props: CanvasProps & { live: CanvasLive; info: Canv
                   onVariable={setVariable}
                 />
               )}
-              <LinkCard {...{ t, editor, box, writing }} />
+              <LinkCard {...{ t, editor, box, writing }} into={inLink} />
               {writing && <NamePicker t={t} editor={editor} channels={props.channels} keys={naming} />}
               {/* A press under the last line goes on there. */}
               {writing && <button type="button" tabIndex={-1} className="m-canvas-rest" aria-hidden="true" onClick={() => goOn()} />}

@@ -15,6 +15,7 @@ import { GuideLink } from "./guide";
 import { setHidden, useHiddenPeople } from "./hidePeople";
 import * as I from "./icons";
 import { setMyPref, useMyPref } from "./myPrefs";
+import { Namesake } from "./Namesake";
 import { Avatar } from "./ui";
 import { PeopleContext } from "./usePeople";
 import type { Words } from "./words";
@@ -79,7 +80,7 @@ export function PrivacyPreferences({ t, me, onFind }: { t: Words; me: string; on
         hidden.map((id) => (
           <div key={id} className="m-vip-row">
             <Avatar name={nameOf(id)} size={36} id={id} />
-            <strong>{nameOf(id)}</strong>
+            <strong>{nameOf(id)} <Namesake id={id} /></strong>
             <span className="m-vip-end">
               <button type="button" className="m-plain m-small" onClick={() => void setHidden(id, false)}>{t("unhidePerson")}</button>
             </span>

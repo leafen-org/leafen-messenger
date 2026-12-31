@@ -11,11 +11,10 @@ import { useRead } from "../useRead";
 import { enabledGroups } from "../usergroups";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { listed } from "../namesSaid";
+import type { Barrier, BarrierGroup } from "../adminSecurityWire.generated";
 import "./bridges.css";
 
-type Group = { id: string; name?: string; handle?: string };
-type Barrier = { id: string; primary_usergroup: Group; barriered_from_usergroups: Group[] };
-const nameOf = (group: Group) => (group.handle ? `@${group.handle}${group.name ? ` (${group.name})` : ""}` : group.id);
+const nameOf = (group: BarrierGroup) => (group.handle ? `@${group.handle}${group.name ? ` (${group.name})` : ""}` : group.id);
 
 export default function Barriers({ t }: AdminShared) {
   const [primary, setPrimary] = useState("");
@@ -24,7 +23,7 @@ export default function Barriers({ t }: AdminShared) {
   const groups = enabledGroups().map((one) => ({ id: one.id, name: nameOf(one) }));
   const read = useRead<Barrier>("barriers", async () => {
     const answer = await callMethod("admin.barriers.list");
-    return answer.ok ? { items: list<Barrier>(answer, "barriers") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "barriers") ?? [], next: "" } : { why: answer.error };
   });
   const run = async (method: string, args: Record<string, string>) => {
     const answer = await callMethod(method, args);

@@ -1,15 +1,17 @@
 // A pane's end edge, dragged — or moved by ← and → with the focus on it, 10px
 // a step — to change the pane's width: the home sidebar's (180 to 450px, kept
 // in this browser) and a rail tab's list; and the start edge of a thread or the
-// split view beside the conversation.
+// split view beside the conversation. A finger that turns out to scroll leaves
+// the width as it was (followPress).
+import { followPress } from "@leafen/shared-web/followPress";
 import { backKey, fromStart, sidesOf } from "@leafen/shared-web/readingSides";
-import { PANE_LEAST, SIDEBAR, usePaneWidth, useSidebarWidth, within } from "./paneRoom";
+import { PANE_LEAST, SIDEBAR, sidebarMost, usePaneWidth, useSidebarWidth, within } from "./paneRoom";
 
 /** The home sidebar's edge: dragging it moves the panel's column as the
  * pointer goes (its CSS variable), the width kept as the pointer lets go. */
 export function SidebarResizer({ label }: { label: string }) {
   const [width, setWidth] = useSidebarWidth();
-  return <Resizer width={width} least={SIDEBAR.least} most={() => SIDEBAR.most} label={label} onWidth={setWidth} live="--sidebar-width" />;
+  return <Resizer width={width} least={SIDEBAR.least} most={sidebarMost} label={label} onWidth={setWidth} live="--sidebar-width" />;
 }
 
 export function Resizer(props: {
@@ -39,18 +41,18 @@ export function Resizer(props: {
         const from = fromStart(event.clientX) - width;
         const panel = event.currentTarget.closest<HTMLElement>(".m-panel");
         let last = width;
-        const move = (next: PointerEvent) => {
-          last = within(fromStart(next.clientX) - from, least, most());
-          if (live) panel?.style.setProperty(live, `${last}px`);
-          else onWidth?.(last);
+        const show = (next: number) => {
+          if (live) panel?.style.setProperty(live, `${next}px`);
+          else onWidth?.(next);
         };
-        const up = () => {
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", up);
-          if (live) onWidth?.(last);
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        followPress({
+          moved: (next) => {
+            last = within(fromStart(next.clientX) - from, least, most());
+            show(last);
+          },
+          released: () => { if (live) onWidth?.(last); },
+          givenUp: () => show(width),
+        });
       }}
     />
   );
@@ -79,18 +81,17 @@ export function PaneResizer({ label }: { label: string }) {
       onPointerDown={(event) => {
         const edge = event.currentTarget;
         const panel = edge.closest<HTMLElement>(".m-panel");
+        // Unset until an edge was dragged: the pane has its share.
+        const before = panel?.style.getPropertyValue("--pane-width") ?? "";
         let last = widthAt(edge, fromStart(event.clientX));
-        const move = (next: PointerEvent) => {
-          last = widthAt(edge, fromStart(next.clientX));
-          panel?.style.setProperty("--pane-width", `${last}px`);
-        };
-        const up = () => {
-          window.removeEventListener("pointermove", move);
-          window.removeEventListener("pointerup", up);
-          setWidth(last);
-        };
-        window.addEventListener("pointermove", move);
-        window.addEventListener("pointerup", up);
+        followPress({
+          moved: (next) => {
+            last = widthAt(edge, fromStart(next.clientX));
+            panel?.style.setProperty("--pane-width", `${last}px`);
+          },
+          released: () => setWidth(last),
+          givenUp: () => panel?.style.setProperty("--pane-width", before),
+        });
       }}
     />
   );

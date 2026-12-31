@@ -109,6 +109,13 @@ func pictureSaid(file map[string]any) (int64, int64) {
 	return wide, high
 }
 
+// linesSaid is how many lines another server's file of words has, as that server
+// says, 0 where it doesn't.
+func linesSaid(file map[string]any) int64 {
+	lines, _ := strconv.ParseInt(mcpArg(file, "lines"), 10, 64)
+	return min(max(lines, 0), mostWords)
+}
+
 // learnPicture reads how large a picture just answered is, once, where that
 // isn't known: one here from before sizes were kept, or brought from
 // elsewhere.

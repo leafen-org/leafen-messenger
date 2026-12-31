@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { NumberBox } from "@leafen/shared-web/numberBox";
 
+import { EditRow } from "./DetailsRow";
 import { callMethod } from "./api";
 import { Over } from "./Confirm";
 import { whyWords } from "./FailedLine";
@@ -31,13 +32,10 @@ export function MessageHistory(o: { t: Words; channel: string }) {
   return (
     <>
       <div className="m-card">
-        <div className="m-card-row">
-          <div>
-            <strong>{t("historyRow")}</strong>
-            <p>{history.custom ? said(history.days) : t("historyDefault", { when: said(history.workspaceDays) })}</p>
-          </div>
-          <button type="button" className="m-link-button" onClick={() => setEditing(true)}>{t("edit")}</button>
-        </div>
+        <EditRow t={t} label={t("editOf", { what: t("historyRow") })} onEdit={() => setEditing(true)}>
+          <strong>{t("historyRow")}</strong>
+          <p>{history.custom ? said(history.days) : t("historyDefault", { when: said(history.workspaceDays) })}</p>
+        </EditRow>
       </div>
       {editing && (
         <Over onClose={() => setEditing(false)}>

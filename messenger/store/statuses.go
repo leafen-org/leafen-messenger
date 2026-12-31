@@ -96,13 +96,13 @@ func (store *Store) statuses(ctx context.Context, query string, args ...any) ([]
 // ScheduledStatuses are a person's statuses yet to begin in an
 // organization, the soonest first.
 func (store *Store) ScheduledStatuses(ctx context.Context, user int64, org string) ([]ScheduledStatus, error) {
-	return store.statuses(ctx, `WHERE user = ? AND org = ? ORDER BY starts_at, id`, user, org)
+	return store.statuses(ctx, `WHERE user = ? AND org = ? ORDER BY starts_at, rowid`, user, org)
 }
 
 // StatusesToBegin are the scheduled statuses whose time has come, the
 // earliest first.
 func (store *Store) StatusesToBegin(ctx context.Context, now time.Time) ([]ScheduledStatus, error) {
-	return store.statuses(ctx, `WHERE starts_at <= ? ORDER BY starts_at, id`, seconds(now))
+	return store.statuses(ctx, `WHERE starts_at <= ? ORDER BY starts_at, rowid`, seconds(now))
 }
 
 // StatusHolder is a person in an organization whose status ran out.

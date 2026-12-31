@@ -66,11 +66,11 @@ export default function Connections(props: AdminShared) {
                           aria-expanded={menu === one.team_id} onClick={() => setMenu(one.team_id)}><I.Dots size={16} /></button>
                       )}
                       {menu === one.team_id && (
-                        <Under label={t("connActionsFor", { name: one.team_name })} onClose={() => setMenu("")}>
+                        <Under label={t("connActionsFor", { name: one.team_name })} onClose={() => setMenu("")}>{() => <>
                           <button type="button" role="menuitem" className="m-danger" onClick={() => (setMenu(""), setCutting(one))}>
                             {t("connDisconnectOne", { name: one.team_name })}
                           </button>
-                        </Under>
+                        </>}</Under>
                       )}
                     </span>
                   </td>

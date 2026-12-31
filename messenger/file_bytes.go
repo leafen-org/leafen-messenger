@@ -87,6 +87,10 @@ func (w *web) bytesThere(ctx context.Context, data *store.Store, file store.File
 		return body, from + answered.ContentLength, nil
 	}
 	if answered.StatusCode != http.StatusOK || answered.ContentLength < 0 {
+		if plain := (hostSaidPlain{}); errors.As(hostPlain(answered), &plain) && plain.code == filesOff {
+			body.Close()
+			return nil, 0, refuseStaying()
+		}
 		body.Close()
 		if answered.StatusCode >= http.StatusInternalServerError {
 			return nil, 0, slackapi.Refuse("remote_unreachable")
@@ -129,6 +133,11 @@ func (w *web) fileText(ctx context.Context, me caller, call *slackapi.Call, file
 	if from < 0 || from > file.Size {
 		return slackapi.Refuse("invalid_arguments")
 	}
+	if stay, err := stays(ctx, me.data, me, file); err != nil {
+		return err
+	} else if stay == staysUnseen {
+		return refuseStaying()
+	}
 	kept, _, err := w.bytesFrom(ctx, me.data, file, from)
 	if err != nil {
 		return err
@@ -169,5 +178,9 @@ func (w *web) fileText(ctx context.Context, me caller, call *slackapi.Call, file
 		lines += bytes.Count(rest, []byte("\n"))
 	}
 	object.Lines = lines
+	// One from before they were kept, or brought from elsewhere, is counted once. Not kept, it is again the next time.
+	if file.Lines == 0 && file.StoredKey != "" && ofWords(file.Mimetype) && file.Size <= mostWords {
+		_ = me.data.Write(ctx, func(writer *store.Writer) error { return writer.SetFileLines(file.PK, file.StoredKey, int64(lines)) })
+	}
 	return nil
 }

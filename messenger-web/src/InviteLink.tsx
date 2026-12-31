@@ -5,7 +5,8 @@
 // network opens, a line under the link says who can open it, in the words every
 // app's sharing windows say it (shared-web serverFacts.ts), and to the server's
 // administrator the way to let others. Where administrators approve each
-// invitation, a member has no link that lets anyone in: the tab says so.
+// invitation, a member has no link that lets anyone in, nor has a frontline
+// member anywhere: the tab says which it is.
 import { useEffect, useRef, useState } from "react";
 
 import { copyImage } from "@leafen/shared-web/copyImage";
@@ -15,10 +16,13 @@ import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 import { acted, sayWhy } from "./act";
 import { callMethod } from "./api";
 import { Over } from "./Confirm";
+import { useFrontline } from "./guest";
 import * as I from "./icons";
 import type { InviteLinkAnswer } from "./invitesWire.generated";
+import { useLive } from "./liveBus";
 import { ReachLine } from "./ReachLine";
 import { SelectField } from "./SelectField";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 // One's own invite link, as the server says it: its whole address ("" when
@@ -43,6 +47,7 @@ export function LinkTab(props: { t: Words; at: Record<string, string>; workspace
   const [link, setLink] = useState<Link | null>(props.given ?? null);
   // Only an administrator's link lets anyone in here.
   const [refused, setRefused] = useState(false);
+  const frontline = useFrontline();
   const [picture, setPicture] = useState("");
   const [menu, setMenu] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -56,6 +61,16 @@ export function LinkTab(props: { t: Words; at: Record<string, string>; workspace
     else sayWhy(answer.error);
   };
   useEffect(() => void (props.given || read()), []);
+  // Turned off or made anew meanwhile — in another tab, or by an administrator —, it isn't left here to copy. Looked at
+  // as it is: reading it as the window opens makes one where there is none.
+  useLive((event) => {
+    if (event.type !== "invites_changed") return;
+    void callMethod("users.invites.link", { ...props.at, look: "true" }).then((answer) => {
+      if (answer.ok) return setLink(linkOf(answer));
+      // quiet: any other failure leaves the link as it was read, and the next change looks again.
+      if (answer.error === "restricted_action") (setLink(null), setRefused(true));
+    });
+  });
   useEffect(() => () => window.clearTimeout(tip.current), []);
   const address = link?.address ?? "";
   useEffect(() => {
@@ -81,7 +96,7 @@ export function LinkTab(props: { t: Words; at: Record<string, string>; workspace
     });
   };
   const days = link?.expires ? daysLeft(link.expires) : 0;
-  if (refused) return <div className="m-invite-link"><p>{t("inviteLinkNeedsAdmin")}</p></div>;
+  if (refused) return <div className="m-invite-link"><p>{t(frontline ? "inviteLinkFrontline" : "inviteLinkNeedsAdmin")}</p></div>;
   return (
     <div className="m-invite-link">
       <p>{t("inviteLinkHelp", { workspace: props.workspace })}</p>
@@ -92,17 +107,14 @@ export function LinkTab(props: { t: Words; at: Record<string, string>; workspace
           <button type="button" className="m-green" disabled={!address} onClick={copyLink}><I.Copy size={20} /> {t("copy")}</button>
           <button type="button" className="m-green" aria-label={t("inviteMoreOptions")} aria-expanded={menu} disabled={!link} onClick={() => setMenu(!menu)}><I.Caret size={16} /></button>
           {menu && (
-            <>
-              <div className="m-menu-catch" role="presentation" onClick={() => setMenu(false)} />
-              <div className="m-menu" role="menu">
-                <button type="button" role="menuitem" disabled={!picture} onClick={() => (setMenu(false), copyPicture())}><span>{t("copyQr")}</span></button>
-                {address ? (
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), link && props.onSettings(link))}><span>{t("inviteLinkSettings")}</span></button>
-                ) : (
-                  <button type="button" role="menuitem" onClick={() => (setMenu(false), void read({ renew: "true" }))}><span>{t("inviteLinkAnew")}</span></button>
-                )}
-              </div>
-            </>
+            <Menu onClose={() => setMenu(false)}>{() => <>
+              <button type="button" role="menuitem" disabled={!picture} onClick={() => (setMenu(false), copyPicture())}><span>{t("copyQr")}</span></button>
+              {address ? (
+                <button type="button" role="menuitem" onClick={() => (setMenu(false), link && props.onSettings(link))}><span>{t("inviteLinkSettings")}</span></button>
+              ) : (
+                <button type="button" role="menuitem" onClick={() => (setMenu(false), void read({ renew: "true" }))}><span>{t("inviteLinkAnew")}</span></button>
+              )}
+            </>}</Menu>
           )}
         </span>
       </div>

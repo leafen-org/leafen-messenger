@@ -2,11 +2,12 @@
 // after the workspace's apps alone. Then members ask them for one: who they are
 // is the owners' to choose, whether members may ask and have to say why, and
 // where they are told — each in their messages, or in one channel.
+import { ListPick } from "../ListPick";
 import type { Choice } from "../PeoplePicker";
 import { PeoplePicker } from "../PeoplePicker";
 import type { Words } from "../words";
 import { Where, type To } from "./InvitesRow";
-import type { Permits, Rules } from "./PermissionsTab";
+import type { WorkspaceRules as Rules, WorkspaceSettings as Permits } from "../adminRulesWire.generated";
 import { Choices, SettingRow, Tick } from "./SettingRow";
 
 type Given = To & { who: string; managers: string; chosen: string[]; requests: boolean; reasons: boolean };
@@ -29,10 +30,10 @@ export function AppsRow(props: {
       ready={(given) => given.who === "all" || !given.requests || given.to === "admins" || Boolean(given.channel)}>
       {(given, put) => (
         <>
-          <select aria-label={t("ruleApps")} value={given.who} onChange={(event) => put({ ...given, who: event.target.value })}>
+          <ListPick aria-label={t("ruleApps")} value={given.who} onChange={(event) => put({ ...given, who: event.target.value })}>
             <option value="all">{t("ruleAll")}</option>
             <option value="admins">{t("ruleAppsManagers")}</option>
-          </select>
+          </ListPick>
           {given.who === "admins" && (
             <>
               {props.owner && (
@@ -40,7 +41,7 @@ export function AppsRow(props: {
                   <h4>{t("permAppsManagers")}</h4>
                   <p className="m-dim">{t("permAppsManagersHelp")}</p>
                   <Choices name="app_managers" value={given.managers} set={(managers) => put({ ...given, managers })}
-                    choices={[["", t("permAppsManagersAdmins")], ["chosen", t("permAppsManagersChosen")]]} />
+                    choices={[["owners", t("permConnectDMsOwners")], ["", t("permAppsManagersAdmins")], ["chosen", t("permAppsManagersChosen")]]} />
                   {given.managers === "chosen" && (
                     <div className="m-setting-select">
                       <PeoplePicker t={t} label={t("permAppsManagersChosen")} placeholder={t("wfPickPeople")} choices={props.people} picked={given.chosen}

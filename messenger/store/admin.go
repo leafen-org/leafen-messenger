@@ -56,13 +56,7 @@ func (store *Store) Members(ctx context.Context, workspace Workspace) ([]Member,
 // on with the last one: it is nobody's who looks after nothing of it; and one
 // with none has them. ErrNotFound where either isn't what they were any more.
 func (w *Writer) HandWorkspaceOn(workspace Workspace, from, to int64) error {
-	if from != 0 {
-		if err := w.one(`UPDATE workspace_members SET role = 'owner' WHERE workspace = ? AND user = ? AND role = 'primary_owner'`, workspace.ID, from); err != nil {
-			return err
-		}
-	}
-	if err := w.one(`UPDATE workspace_members SET role = 'primary_owner', guest_expires_at = NULL
-		WHERE workspace = ? AND user = ? AND left_at IS NULL AND role IN ('member', 'admin', 'owner')`, workspace.ID, to); err != nil {
+	if err := w.handPlaceOn(workspace, from, to); err != nil {
 		return err
 	}
 	err := w.one(`UPDATE org_members SET role = 'owner' WHERE org = ?1 AND user = ?2 AND role = 'primary_owner' AND NOT EXISTS (SELECT 1 FROM workspace_members AS wm
@@ -70,9 +64,42 @@ func (w *Writer) HandWorkspaceOn(workspace Workspace, from, to int64) error {
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
-	_, err = w.exec(`UPDATE org_members SET role = 'primary_owner' WHERE org = ?1 AND user = ?2 AND deactivated_at IS NULL
-		AND NOT EXISTS (SELECT 1 FROM org_members WHERE org = ?1 AND role = 'primary_owner')`, workspace.Org, to)
+	return w.organizationHasOne(workspace.Org, to)
+}
+
+// HandOneWorkspaceOn is that by its primary owner themselves: an organization
+// of several workspaces stays theirs, which they hand on by itself
+// (HandOrganizationOn), and nobody is given all of it with one of them.
+func (w *Writer) HandOneWorkspaceOn(workspace Workspace, from, to int64) error {
+	var several bool
+	if err := w.row(`SELECT count(*) > 1 FROM workspaces WHERE org = ? AND deleted_at IS NULL`, workspace.Org).Scan(&several); err != nil {
+		return err
+	}
+	if !several {
+		return w.HandWorkspaceOn(workspace, from, to)
+	}
+	if err := w.handPlaceOn(workspace, from, to); err != nil {
+		return err
+	}
+	return w.organizationHasOne(workspace.Org, to)
+}
+
+// organizationHasOne makes someone the primary owner of an organization that
+// has none.
+func (w *Writer) organizationHasOne(org string, to int64) error {
+	_, err := w.exec(`UPDATE org_members SET role = 'primary_owner' WHERE org = ?1 AND user = ?2 AND deactivated_at IS NULL
+		AND NOT EXISTS (SELECT 1 FROM org_members WHERE org = ?1 AND role = 'primary_owner')`, org, to)
 	return err
+}
+
+func (w *Writer) handPlaceOn(workspace Workspace, from, to int64) error {
+	if from != 0 {
+		if err := w.one(`UPDATE workspace_members SET role = 'owner' WHERE workspace = ? AND user = ? AND role = 'primary_owner'`, workspace.ID, from); err != nil {
+			return err
+		}
+	}
+	return w.one(`UPDATE workspace_members SET role = 'primary_owner', guest_expires_at = NULL
+		WHERE workspace = ? AND user = ? AND left_at IS NULL AND role IN ('member', 'admin', 'owner')`, workspace.ID, to)
 }
 
 // one runs a change that is of one row: ErrNotFound where there was none.
@@ -100,6 +127,16 @@ func (w *Writer) EndMember(workspace string, user int64, at time.Time, back bool
 		return err
 	}
 	if back {
+		// A guest who looks after the organization since is one no more.
+		if was, _, err := w.Place(workspace, user); err != nil {
+			return err
+		} else if as, err := w.ComesAs(workspace, user, was); err != nil {
+			return err
+		} else if as != was {
+			if _, err := w.exec(`UPDATE workspace_members SET role = ?, guest_expires_at = NULL WHERE workspace = ? AND user = ?`, as, workspace, user); err != nil {
+				return err
+			}
+		}
 		return w.backIn(workspace, user, at)
 	}
 	if err := w.endInvitee(workspace, user, at); err != nil {
@@ -111,25 +148,33 @@ func (w *Writer) EndMember(workspace string, user int64, at time.Time, back bool
 	return w.EndTokensOut(user, at)
 }
 
-// KeepOnly leaves a person in the channels named alone: a guest is where
-// they were asked to be. It answers those they left.
-func (w *Writer) KeepOnly(user int64, org string, channels []int64) ([]int64, error) {
-	kept, err := json.Marshal(channels)
+// KeepOnly leaves a person in the channels named alone of those they are in by
+// a workspace (thereBy): a guest of it is where they were asked to be, and as
+// they were anywhere else. What else it let them into they are in by another alone
+// from then on (took). It answers those they left.
+func (w *Writer) KeepOnly(user int64, workspace string, channels []int64) (left []int64, took bool, err error) {
+	kept, err := json.Marshal(append([]int64{}, channels...))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	left, err := w.numbers(`SELECT m.conversation FROM conversation_members AS m JOIN conversations AS c ON c.pk = m.conversation
-		WHERE m.user = ?1 AND c.org = ?2 AND c.kind IN ('public', 'private') AND c.pk NOT IN (SELECT value FROM json_each(?3)) ORDER BY c.pk`, user, org, string(kept))
-	if err != nil {
-		return nil, err
+	which := thereBy("?1", "?2") + ` AND c.pk NOT IN (SELECT value FROM json_each(?3))`
+	if left, err = w.numbers(`SELECT c.pk FROM conversation_members AS cm JOIN conversations AS c ON c.pk = cm.conversation WHERE cm.user = ?1 AND `+which+` ORDER BY c.pk`,
+		user, workspace, string(kept)); err != nil {
+		return nil, false, err
 	}
 	w.noticeTo(user)
-	if err := w.goesFrom(user, `c.org = ?2 AND c.kind IN ('public', 'private') AND c.pk NOT IN (SELECT value FROM json_each(?3))`, org, string(kept)); err != nil {
-		return nil, err
+	if err := w.goesFrom(user, which, workspace, string(kept)); err != nil {
+		return nil, false, err
 	}
-	_, err = w.exec(`DELETE FROM conversation_members WHERE user = ?1 AND conversation IN (SELECT pk FROM conversations WHERE org = ?2 AND kind IN ('public', 'private'))
-		AND conversation NOT IN (SELECT value FROM json_each(?3))`, user, org, string(kept))
-	return left, err
+	gone, err := json.Marshal(left)
+	if err != nil {
+		return nil, false, err
+	}
+	if _, err = w.exec(`DELETE FROM conversation_members WHERE user = ?1 AND conversation IN (SELECT value FROM json_each(?2))`, user, string(gone)); err != nil {
+		return nil, false, err
+	}
+	took, err = w.takesBack(workspace, user, string(kept))
+	return left, took, err
 }
 
 // TurnedAway says whether a person was taken out of every workspace they
@@ -348,18 +393,29 @@ func (store *Store) pageOf(ctx context.Context, conversation int64, where string
 }
 
 // LeaveWorkspace takes a person out of a workspace by their own choice: out
-// of its channels no other workspace they stay in has (one the whole
-// organization shares stays), their direct messages kept.
+// of its channels no other workspace they stay in has (leftBehind), their
+// direct messages kept.
 func (w *Writer) LeaveWorkspace(workspace string, user int64, at time.Time) error {
 	w.noticeTo(user)
 	if err := w.goesFrom(user, `cm.conversation IN (`+leftBehind+`)`, workspace); err != nil {
 		return err
 	}
-	if _, err := w.exec(`DELETE FROM conversation_members WHERE user = ?1 AND conversation IN (`+leftBehind+`)`, user, workspace); err != nil {
+	if err := w.leaves(workspace, user); err != nil {
 		return err
 	}
 	_, err := w.exec(`UPDATE workspace_members SET left_at = ? WHERE workspace = ? AND user = ?`, at.Unix(), workspace, user)
 	return err
+}
+
+// TakenOutSince says whether someone out of a workspace now was taken out of
+// it by another at since or after. Leaving by themselves is told by its
+// record, made with it (LeaveWorkspace).
+func (store *Store) TakenOutSince(ctx context.Context, workspace string, user User, since int64) (out bool, err error) {
+	err = store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workspace_members AS wm JOIN workspaces AS ws ON ws.id = wm.workspace
+		WHERE wm.workspace = ?1 AND wm.user = ?2 AND wm.left_at >= ?3 AND NOT EXISTS (SELECT 1 FROM audit_events AS a
+			WHERE a.org = ws.org AND a.action = 'user_left_team' AND a.created_at BETWEEN wm.left_at - 2 AND wm.left_at + 2
+				AND json_extract(a.entity, '$.user.id') = ?4 AND json_extract(a.details, '$.team_id') = ?1))`, workspace, user.PK, since, user.ID).Scan(&out)
+	return out, err
 }
 
 // GuestExpires is when a person's time as a guest of a workspace ends, 0

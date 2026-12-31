@@ -15,6 +15,7 @@ import { Avatar } from "./ui";
 import { PeopleContext } from "./usePeople";
 import type { Words } from "./words";
 import { noted } from "./namesSaid";
+import { EVERY } from "./workspaceRules";
 
 // An app here answers whenever it is asked, as the Web API says of it.
 const HERE = { active: true, paused: false };
@@ -27,7 +28,7 @@ export function Welcome({ t, language, current, me, names, app, posts, waiting }
   waiting?: boolean;
 }) {
   const people = useContext(PeopleContext);
-  const may = useAccountMay();
+  const may = useAccountMay(EVERY);
   const name = conversationName(current);
   if (current.kind === "channel" && waiting)
     return (

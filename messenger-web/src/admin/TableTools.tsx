@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { sidesOf } from "@leafen/shared-web/readingSides";
 
 import * as I from "../icons";
-import { Catch } from "../Under";
+import { InPlace } from "../Under";
 import type { Words } from "../words";
 import "./tableTools.css";
 
@@ -17,12 +17,14 @@ export function TableFilter(props: { t: Words; count: number; onReset: () => voi
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({ opacity: 0 });
-  // Under the button, its end at the button's, as low as the screen takes it.
+  // Under the button, its end at the button's, whole in the window with 8 at either side, as low as the screen takes it.
   useLayoutEffect(() => {
     if (!open || !button.current || !box.current) return;
     const at = button.current.getBoundingClientRect();
     const top = at.bottom + 9;
-    setPlace({ top, insetInlineEnd: Math.max(8, window.innerWidth - sidesOf(at).end - 5), maxHeight: window.innerHeight - top - 12 });
+    const wide = window.innerWidth;
+    const insetInlineEnd = Math.max(8, Math.min(wide - sidesOf(at).end - 5, wide - box.current.offsetWidth - 8));
+    setPlace({ top, insetInlineEnd, maxHeight: window.innerHeight - top - 12 });
   }, [open]);
   return (
     <span className="m-menu-holder">
@@ -31,8 +33,7 @@ export function TableFilter(props: { t: Words; count: number; onReset: () => voi
         {count > 0 ? <span className="m-table-filter-count">{count}</span> : <I.Sliders size={16} />}
       </button>
       {open && (
-        <>
-          <Catch onClose={() => setOpen(false)} />
+        <InPlace onClose={() => setOpen(false)}>{() => (
           <div ref={box} className="m-table-filters" role="dialog" aria-label={t("adminFilter")} style={place}>
             <div className="m-table-filters-head">
               <strong>{t("adminFilter")}</strong>
@@ -40,7 +41,7 @@ export function TableFilter(props: { t: Words; count: number; onReset: () => voi
             </div>
             <div className="m-table-filters-body">{props.children}</div>
           </div>
-        </>
+        )}</InPlace>
       )}
     </span>
   );

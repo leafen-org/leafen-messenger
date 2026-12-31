@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
 
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
@@ -11,15 +12,20 @@ import (
 
 // People's email addresses are told to an app only as far as whoever let it
 // in said yes to that: reading who is there (users:read) says nothing of
-// their addresses, which are a scope of their own. A person's own sign-in or
-// key reads what the person sees.
+// their addresses, which are a scope of their own. An installed app that uses
+// the messenger as a person is told no one's but that person's: neither its
+// review nor the person who lets it says anything of them, and it asks no
+// scope. A person's own sign-in or key reads what the person sees.
 
 const addressScope = "users:read.email"
 
 // toldAddresses says whether who calls is told people's addresses: anyone but
-// an app's token without the scope.
+// an app's token without the scope, and an installed app.
 func toldAddresses(call *slackapi.Call) bool {
-	return call.Token == nil || call.Token.Scopes[addressScope]
+	if call.Token == nil {
+		return call.Person.App.ID == ""
+	}
+	return call.Token.Scopes[addressScope]
 }
 
 // registerAddressesTold puts it behind the methods that answer whole people.
@@ -28,6 +34,9 @@ func toldAddresses(call *slackapi.Call) bool {
 func (w *web) registerAddressesTold(api *slackapi.API) {
 	api.After(usersInfoMethod, withoutAddresses)
 	api.After(usersListMethod, withoutAddresses)
+	for _, method := range []string{usersInfoMethod, usersListMethod, usersInfosMethod, usersLookupByEmailMethod, usersProfileGetMethod} {
+		api.After(method, withoutOthersAddresses)
+	}
 	// Who may read a person's profile reads the address on it; of the person
 	// an app acts for, it is told theirs only with the scope.
 	api.After(usersProfileGetMethod, func(ctx context.Context, call *slackapi.Call, result slackapi.Result) (slackapi.Result, error) {
@@ -86,6 +95,36 @@ func withoutAddresses(_ context.Context, call *slackapi.Call, result slackapi.Re
 		answer["needed"] = addressScope
 		meta["messages"] = []string{"[WARN] People's email addresses are left out: this token wasn't granted " + addressScope +
 			". Whoever looks after the app adds the scope, and it is installed again."}
+	}
+	return answer, nil
+}
+
+// withoutOthersAddresses is an answer as an installed app is told it: its
+// people's addresses empty, and named in "withheld", but the one of the person
+// it asks as.
+func withoutOthersAddresses(_ context.Context, call *slackapi.Call, result slackapi.Result) (slackapi.Result, error) {
+	if call.Person.App.ID == "" {
+		return result, nil
+	}
+	plain, err := slackapi.Plain(result)
+	if err != nil {
+		return nil, err
+	}
+	answer, _ := plain.(map[string]any)
+	people := []any{answer, answer["user"]}
+	for _, name := range []string{"members", "users"} {
+		if several, ok := answer[name].([]any); ok {
+			people = append(people, several...)
+		}
+	}
+	for _, one := range people {
+		person, _ := one.(map[string]any)
+		profile, _ := person["profile"].(map[string]any)
+		for _, says := range []map[string]any{person, profile} {
+			if address, _ := says["email"].(string); address != "" && !strings.EqualFold(address, call.Person.Email) {
+				says["email"], says[keyWithheld] = "", []string{"email"}
+			}
+		}
 	}
 	return answer, nil
 }

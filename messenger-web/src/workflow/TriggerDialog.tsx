@@ -11,6 +11,7 @@ import { Confirm, Over } from "../Confirm";
 import { EmojiFace } from "../EmojiFace";
 import { GuideLink } from "../guide";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { sentences, type Word, type Words } from "../words";
 import { useWrittenTimes, type WrittenTimes } from "../writtenTimes";
 import { DiscardBand } from "./DiscardBand";
@@ -264,27 +265,27 @@ export function Asks(props: {
           </div>
           <label className="m-wf-field">
             <span>{t("wfWhenWord")}</span>
-            <select value={trigger.on ?? "updated"} onChange={(event) => set({ on: event.target.value })}>
+            <ListPick value={trigger.on ?? "updated"} onChange={(event) => set({ on: event.target.value })}>
               <option value="updated">{t("wfItemUpdated")}</option>
               <option value="created">{t("wfItemCreated")}</option>
               <option value="">{t("wfItemEither")}</option>
-            </select>
+            </ListPick>
           </label>
           <label className="m-wf-field">
             <span>{t("wfColumnSet")}</span>
-            <select value={trigger.column ?? ""} onChange={(event) => set({ column: event.target.value || undefined, equals: undefined })}>
+            <ListPick value={trigger.column ?? ""} onChange={(event) => set({ column: event.target.value || undefined, equals: undefined })}>
               <option value="">{t("wfAnyColumn")}</option>
               {columns.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
-            </select>
+            </ListPick>
           </label>
           {column && (
             <label className="m-wf-field">
               <span>{t("wfSetTo")}</span>
               {column.options?.choices ? (
-                <select value={trigger.equals ?? ""} onChange={(event) => set({ equals: event.target.value || undefined })}>
+                <ListPick value={trigger.equals ?? ""} onChange={(event) => set({ equals: event.target.value || undefined })}>
                   <option value="">{t("wfAnyValue")}</option>
                   {column.options.choices.map((choice) => <option key={choice.value} value={choice.label}>{choice.label}</option>)}
-                </select>
+                </ListPick>
               ) : (
                 <input value={trigger.equals ?? ""} placeholder={t("wfAnyValue")} onChange={(event) => set({ equals: event.target.value || undefined })} />
               )}

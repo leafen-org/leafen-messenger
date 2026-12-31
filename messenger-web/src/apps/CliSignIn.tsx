@@ -30,7 +30,7 @@ export function CliSignIn({ t, ticket, org, onClose }: { t: Words; ticket: strin
     setWhy("");
     const answer = await callMethod("apps.hosted.authTicket.allow", { ticket });
     setGoing(false);
-    if (answer.ok) setCode(String(answer.challenge));
+    if (answer.ok) setCode(answer.challenge);
     else setWhy(answer.error);
   };
   return (

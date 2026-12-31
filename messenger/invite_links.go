@@ -96,7 +96,7 @@ var linkDays = map[string]int{"1": 1, "7": 7, "30": 30, "never": 0}
 // they have none that works. Its settings change: how long it works from now
 // (expires: 1, 7, 30 or never) and whether its maker hears of who comes in by
 // it (notify); off turns it off and renew makes it anew, the one before letting
-// nobody in. While administrators approve each invitation, all but turning
+// nobody in; look answers it as it is, "" when none works, making none. While administrators approve each invitation, all but turning
 // one's own off is theirs alone (invite_approval.go).
 func (w *web) invitesLink(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 	me, err := w.linker(ctx, call)
@@ -104,8 +104,9 @@ func (w *web) invitesLink(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		return nil, err
 	}
 	renew, off, expires, notify := flag(call, "renew"), flag(call, "off"), arg(call, "expires"), arg(call, "notify")
+	look := flag(call, "look")
 	days, lasting := linkDays[expires]
-	if expires != "" && !lasting || notify != "" && notify != "true" && notify != "false" {
+	if expires != "" && !lasting || notify != "" && notify != "true" && notify != "false" || look && (renew || off || expires != "" || notify != "") {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
 	link, err := me.data.LinkOf(ctx, me.workspace.ID, me.user.PK)
@@ -114,6 +115,9 @@ func (w *web) invitesLink(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	}
 	now := w.now()
 	made := err != nil || renew || off || !link.Waits(now)
+	if made && look {
+		return slackapi.Answer(inviteLinkAnswer{}), nil
+	}
 	if made {
 		old := link.ID
 		link = store.Invite{Workspace: me.workspace.ID, Role: "member", InvitedBy: me.user.PK, CreatedAt: now.Unix(), ExpiresAt: now.Add(inviteLinkLife).Unix(), Notify: true}
@@ -143,7 +147,7 @@ func (w *web) invitesLink(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		}); err != nil {
 			return nil, err
 		}
-		w.invitesChanged(ctx, me)
+		w.invitesChanged(ctx, me, me.user.PK)
 		if off {
 			return slackapi.Answer(inviteLinkAnswer{}), nil
 		}
@@ -161,7 +165,7 @@ func (w *web) invitesLink(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.KeepInvite(link) }); err != nil {
 			return nil, err
 		}
-		w.invitesChanged(ctx, me)
+		w.invitesChanged(ctx, me, me.user.PK)
 	}
 	path, err := w.service.inviteLink(ctx, me.data, link)
 	if err != nil {

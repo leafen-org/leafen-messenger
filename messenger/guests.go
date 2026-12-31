@@ -36,15 +36,16 @@ import (
 // aren't in — readableSet).
 //
 // Who is judged: a person by their own sign-in, by an app's token acting
-// for them or by their configuration token, by their role in the workspace
-// the call names (team_id), else their first. An app's bot, the messenger's
+// for them or by their configuration token, by their role where the channel
+// the call names is, else in the workspace it names (team_id), else in their
+// first. An app's bot, the messenger's
 // own calls for a workflow's step (a workflow runs as its builders let it)
 // and another server's person in a shared channel (whose own server judged
 // them before it sent the call) are no guests here.
 
 const guestsMay = `
 activity.mark agents.conversations.act agents.sessions.rename agents.sessions.setStatus agents.sessions.setTitle agents.sessions.stop
-apps.actions.run apps.commands.run apps.dialogs.cancel apps.dialogs.submit apps.home.open apps.threads.start apps.views.close apps.views.submit auth.revoke
+apps.actions.run apps.commands.run apps.context.set apps.dialogs.cancel apps.dialogs.submit apps.home.open apps.threads.start apps.views.close apps.views.submit auth.revoke
 bookmarks.add bookmarks.edit bookmarks.folders.add bookmarks.folders.remove bookmarks.folders.rename bookmarks.move bookmarks.remove calls.reject
 canvases.access.delete canvases.access.set canvases.copy canvases.create canvases.delete canvases.edit canvases.versions.restore
 chat.deleteAttachment chat.deleteScheduledMessage chat.meMessage chat.notifyAnyway chat.postEphemeral chat.postMessage chat.scheduleMessage chat.sendScheduledMessage
@@ -101,7 +102,7 @@ var guestsNot = map[string]string{
 		admin.legalHolds.list admin.logs.downloads.get admin.logs.list admin.roles.listAssignments admin.settings.get admin.teams.admins.list admin.teams.list
 		admin.teams.owners.list admin.teams.settings.info admin.usergroups.fetch admin.usergroups.listChannels admin.idpGroups.list admin.idpGroups.members admin.users.channels admin.users.getExpiration
 		admin.users.list admin.users.session.getSettings admin.users.session.list admin.workflows.permissions.lookup admin.workflows.search
-		admin.workspace.deletion admin.workspace.ownership admin.export.list admin.export.schedule.get workspaces.about analytics.members apps.collaborators.list apps.manifest.export bridges.channels bridges.info
+		admin.workspace.deletion admin.workspace.ownership admin.organization.members admin.organization.standing admin.export.list admin.export.schedule.get workspaces.about analytics.members apps.hosted.authTicket.ask apps.collaborators.list apps.webhooks.list apps.manifest.export bridges.channels bridges.info
 		conversations.retention.info imports.info imports.list imports.people.list oauth.v2.ask
 		team.accessLogs team.billableInfo team.integrationLogs users.invites.accounts users.invites.list users.invites.links`,
 }
@@ -203,6 +204,19 @@ func (w *web) guarded(api *slackapi.API) {
 	}
 }
 
+// ofWhole says whether a call is about all of the caller's organization, not
+// one of its workspaces (org_members.go): what its owners and administrators do
+// there goes by that, and not by a workspace some are guests of.
+func ofWhole(me caller, call *slackapi.Call) bool {
+	switch call.Method {
+	case "admin.organization.members", "admin.organization.standing", "admin.organization.transferOwnership":
+		return true
+	case "admin.users.setOwner", "admin.users.setAdmin", "admin.users.setRegular":
+		return arg(call, "team_id") == me.workspace.Org
+	}
+	return false
+}
+
 // guestCalling is a call's caller where a guest makes it, with whether they
 // are a guest of one channel alone. A caller not yet known is left to the
 // method, which answers what keeps them out.
@@ -211,13 +225,28 @@ func (w *web) guestCalling(ctx context.Context, call *slackapi.Call) (caller, bo
 	if err != nil || !isGuest(role) {
 		return me, false, false, err
 	}
+	if ofWhole(me, call) {
+		if held, err := me.data.OrgRole(ctx, me.workspace.Org, me.user.PK); err != nil || isAdmin(held) {
+			return me, false, false, err
+		}
+	}
 	return me, role == "single_channel_guest", true, nil
 }
 
-// roleCalling is a call's caller, a person, with their role in the
-// workspace the call names (team_id), else their first; no role for an
-// app's bot, the messenger's own calls, another server's person, and a
-// caller not yet known (the method answers what keeps them out). A method
+// channelAsked is the channel a call is about, by the argument its method reads: a conversation's own methods, and those
+// that write in one, call it channel, whatever another of their arguments names.
+func channelAsked(call *slackapi.Call) string {
+	if id := arg(call, "channel"); id != "" && (strings.HasPrefix(call.Method, "conversations.") || strings.HasPrefix(call.Method, "chat.")) {
+		return id
+	}
+	return channelsID(call)
+}
+
+// roleCalling is a call's caller, a person, with their role where the
+// channel it names is (asIn), else in the workspace it names (team_id), else
+// in their first; no role for an app's bot, the messenger's own calls,
+// another server's person, and a caller not yet known (the method answers
+// what keeps them out). A method
 // that only reads brings nobody in who never came, as finding their role
 // would: they have none yet, and the method answers them as it does
 // (users.theme.get, which a page asks before it draws).
@@ -246,10 +275,18 @@ func (w *web) roleCalling(ctx context.Context, call *slackapi.Call) (caller, str
 	default:
 		return caller{}, "", nil
 	}
-	if team := arg(call, "team_id"); team != "" {
-		if there, ok := me.in(team); ok {
-			me.workspace = there
+	team := arg(call, "team_id")
+	if id := channelAsked(call); id != "" && len(me.places()) > 1 {
+		// Of a channel, naming another workspace of theirs makes them no more than they are where it is. One that isn't
+		// there for them is the method's to answer.
+		if channel, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, id); err == nil && (team == "" || channel.Kind == "public" || channel.Kind == "private") {
+			if there, role, err := asIn(ctx, me, channel); err != nil || role != "" {
+				return there, role, err
+			}
 		}
+	}
+	if there, ok := me.in(team); ok {
+		me.workspace = there
 	}
 	role, err := me.data.RoleIn(ctx, me.workspace.ID, me.user.PK)
 	return me, role, err
@@ -350,7 +387,7 @@ func guestAdded(ctx context.Context, me caller, admin bool, channel store.Channe
 	}
 	single := person.Role == "single_channel_guest"
 	if single {
-		if elsewhere, err := me.data.InOtherChannel(ctx, person.PK, channel.PK); err != nil || elsewhere {
+		if elsewhere, err := me.data.InOtherChannel(ctx, person.PK, me.workspace.ID, channel.PK); err != nil || elsewhere {
 			return "ura_max_channels", err
 		}
 	}

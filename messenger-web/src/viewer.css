@@ -37,7 +37,19 @@
   max-width: 100%;
 }
 .m-file-details {
+  box-sizing: border-box;
   width: min(900px, calc(100vw - 40px));
+}
+/* Why it asks before the picture goes, the workspace's own words on it a link at its end. */
+.m-file-details-why,
+.m-file-details-why .m-link-button {
+  margin: 0;
+  color: var(--m-text-dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+.m-file-details-why .m-link-button {
+  color: var(--m-link);
 }
 .m-file-details-body {
   display: grid;

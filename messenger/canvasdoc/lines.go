@@ -3,9 +3,11 @@ package canvasdoc
 import (
 	"encoding/json"
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // lists hold lines of their own, and are none themselves.
@@ -85,4 +87,38 @@ func Edited(before, now []Node) (edited, gone []string) {
 	slices.Sort(edited)
 	slices.Sort(gone)
 	return edited, gone
+}
+
+// cardLetters is how many letters of a canvas a card of it draws at most, a block
+// of it counted as blockLetters (canvasBeginning.ts).
+const (
+	cardLetters  = 1500
+	blockLetters = 20
+)
+
+// SameBeginning says whether two canvases' blocks are the same as far as a card
+// draws them.
+func SameBeginning(one, other []Node) bool {
+	return reflect.DeepEqual(beginning(one), beginning(other))
+}
+
+// beginning are the blocks a card has room for: no fewer than it draws, for what
+// has no letters within a block isn't counted.
+func beginning(blocks []Node) []Node {
+	left := cardLetters
+	for at, block := range blocks {
+		if left <= 0 {
+			return blocks[:at]
+		}
+		left -= blockLetters + letters(block)
+	}
+	return blocks
+}
+
+func letters(node Node) int {
+	many := utf8.RuneCountInString(node.Text)
+	for _, part := range node.Content {
+		many += letters(part)
+	}
+	return many
 }

@@ -29,6 +29,9 @@ const (
 type canvasSize struct {
 	// edit lets one edit of the canvas be looked at and taken at a time.
 	edit sync.Mutex
+	// writer is whom the document knows the server's own edits by (edit), one
+	// for them all: each it knows makes it larger. 0 before the first.
+	writer crdt.ClientID
 	// The two below are the rooms' to lock (canvasRooms.mu).
 	most  canvasdoc.Size
 	known bool
@@ -75,6 +78,9 @@ func (rooms *canvasRooms) shut(_ context.Context, id string) {
 // they make — words typed make none —: only one that might, after those
 // before it, is tried on a copy first, as is one whose bytes don't read.
 func (rooms *canvasRooms) takeEdit(edit ygowebsocket.PeerUpdateInfo, apply func() error) error {
+	if socket, ok := edit.Identity.(*canvasSocket); ok && !rooms.writesStill(socket) {
+		return &ygowebsocket.PeerClose{Code: closedAccess, Reason: "access_changed"}
+	}
 	size := rooms.sizeOf(edit.Room)
 	size.edit.Lock()
 	defer size.edit.Unlock()

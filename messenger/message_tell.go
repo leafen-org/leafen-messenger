@@ -68,11 +68,19 @@ func threadNow(ctx context.Context, me caller, channel store.Channel, thread int
 }
 
 // tellDeleted tells whoever sees a conversation that a message there was
-// deleted, and, of a reply, how its thread stands without it.
+// deleted, and, of a reply, how its thread stands without it. Who deleted it
+// hears it too where they read the conversation without being in it: one found by
+// a search in a channel they left goes from what they found.
 func (w *web) tellDeleted(ctx context.Context, me caller, channel store.Channel, ts int64) {
 	accounts, err := me.data.MemberAccounts(ctx, channel.PK)
 	if err != nil {
 		return
+	}
+	if by := me.account.UserID; by != "" && !slices.Contains(accounts, by) {
+		// Not where a file of theirs was on someone's message, in a conversation they can't open.
+		if place, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, channel.ID); err == nil && readable(me, place) {
+			accounts = append(accounts, by)
+		}
 	}
 	var thread map[string]any
 	writer := ""

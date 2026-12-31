@@ -33,10 +33,10 @@ func TestRemoteFiles(t *testing.T) {
 	ok(t, asToken(t, routes, bot, "files.remote.share", map[string]any{"external_id": "D-1", "channels": plans}), "share")
 	ok(t, call(t, routes, member, "conversations.join", map[string]string{"channel": plans}), "join")
 	last := ok(t, call(t, routes, member, "conversations.history", map[string]string{"channel": plans, "limit": "5"}), "history")["messages"].([]any)
-	shared := map[string]any{}
+	shared, on := map[string]any{}, ""
 	for _, one := range last {
 		if files, with := one.(map[string]any)["files"].([]any); with {
-			shared = files[0].(map[string]any)
+			shared, on = files[0].(map[string]any), one.(map[string]any)["ts"].(string)
 		}
 	}
 	if shared["id"] != file["id"] || shared["title"] != "The plan" || !strings.HasPrefix(shared["url_private"].(string), "https://docs.test/") {
@@ -47,6 +47,13 @@ func TestRemoteFiles(t *testing.T) {
 	}
 	if list := ok(t, asToken(t, routes, bot, "files.remote.list", map[string]any{"channel": plans}), "list")["files"].([]any); len(list) != 1 {
 		t.Fatalf("its files: %v", list)
+	}
+	// The message it was shared by deleted, it is in the channel no more, and the app's still.
+	ok(t, call(t, routes, admin, "chat.delete", map[string]string{"channel": plans, "ts": on}), "its message deleted")
+	for in, wants := range map[string]int{plans: 0, "": 1} {
+		if list := ok(t, asToken(t, routes, bot, "files.remote.list", map[string]any{"channel": in}), "list")["files"].([]any); len(list) != wants {
+			t.Errorf("its files in %q with its message deleted: %v", in, list)
+		}
 	}
 	ok(t, asToken(t, routes, bot, "files.remote.remove", map[string]any{"file": file["id"]}), "remove")
 	if got := asToken(t, routes, bot, "files.remote.info", map[string]any{"external_id": "D-1"}); got["error"] != "file_not_found" {

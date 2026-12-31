@@ -12,7 +12,7 @@
   border-radius: 6px;
   background: var(--m-raised);
   box-shadow: 0 0 0 1px var(--m-modal-ring), 0 4px 12px var(--m-shadow);
-  /* Over the early access card, as a message's tools are. */
+  /* Over a card in the window's corner, as a message's tools are. */
   z-index: 9;
 }
 .m-suggest-row {

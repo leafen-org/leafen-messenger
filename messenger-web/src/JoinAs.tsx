@@ -6,6 +6,7 @@
 // field for an account of the server's (AddPeople.tsx).
 import { useContext, useEffect, useState } from "react";
 
+import { usePlace } from "./adminPlaces";
 import { callMethod } from "./api";
 import { PeopleContext } from "./usePeople";
 import type { TeamInfo } from "./teamWire.generated";
@@ -57,9 +58,11 @@ export function useInviteRules(at: Record<string, string>, asks = true): { newco
 }
 
 /** Whether what the reader (me) sends asks an administrator first: a member's
- * guests always, their members where the workspace has them approved. */
-export function useAsksFirst(me: string, as: JoinsAs, asks: boolean): boolean {
-  const { approval } = useInviteRules({}, asks);
-  const admin = Boolean(useContext(PeopleContext).users[me]?.is_admin);
+ * guests always, their members where the workspace has them approved — the one
+ * named (at), else their own. */
+export function useAsksFirst(me: string, as: JoinsAs, asks: boolean, at: Record<string, string>): boolean {
+  const { approval } = useInviteRules(at, asks);
+  const own = Boolean(useContext(PeopleContext).users[me]?.is_admin), there = usePlace(at.team_id);
+  const admin = there ? there.admin : own;
   return !admin && (approval || as !== "member");
 }

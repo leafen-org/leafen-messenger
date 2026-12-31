@@ -11,7 +11,8 @@ import type { Word } from "../words";
 import { callMethod, list, nextCursor, sayWhy } from "./adminCalls";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { DownloadRecords } from "./DownloadRecords";
-import { whatWasDone, whoDid, whoIsSaid, type Entry } from "./logWords";
+import { whatWasDone, whoDid, whoIsSaid } from "./logWords";
+import type { AuditLog as Entry } from "../adminSecurityWire.generated";
 import { FilterGroup, TableFilter } from "./TableTools";
 
 // What things are done to, as the server groups them.
@@ -34,8 +35,8 @@ export default function Logs({ t, language, people, several }: AdminShared & { s
   };
   const page = async (cursor = "", limit = "50") => {
     const answer = await callMethod("admin.logs.list", { ...asked, limit, ...(cursor ? { cursor } : {}) });
-    if (answer.ok) setPartial(answer.partial === true);
-    return answer.ok ? { items: list<Entry>(answer, "entries") ?? [], next: nextCursor(answer) } : { why: answer.error };
+    if (answer.ok) setPartial(answer.partial);
+    return answer.ok ? { items: list(answer, "entries") ?? [], next: nextCursor(answer) } : { why: answer.error };
   };
   const read = useRead<Entry>(`logs ${JSON.stringify(asked)}`, page);
   const save = async () => {

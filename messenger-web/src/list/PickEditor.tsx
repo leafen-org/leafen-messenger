@@ -4,9 +4,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
+import { isNamedSo } from "@leafen/shared-web/soNamed";
 import * as I from "../icons";
+import { Namesake } from "../Namesake";
 import { AT, ChannelWordsOf } from "../channelMark";
-import { calledBy } from "../peopleNames";
+import { calledBy, soCalledFirst } from "../peopleNames";
 import { Avatar } from "../ui";
 import { Under } from "../Under";
 import { ChoiceChip, useList } from "./Cell";
@@ -32,19 +34,23 @@ export function PickEditor({ column, item, start, wait, onDone }: { column: Colu
     wait ? [] : holds === "select"
       ? (column.options?.choices ?? []).map((choice) => ({ id: choice.value, name: choice.label, show: <ChoiceChip choice={choice} /> }))
       : holds === "user"
-        ? peopleFound(list.people, wanted, picked).map(({ id, name }) => ({ id, name, show: <><Avatar name={name} size={20} id={id} /> <span>{id === list.me ? t("meMark", { name }) : name}</span></> }))
+        ? peopleFound(list.people, wanted, picked).map(({ id, name }) => ({
+          id,
+          name,
+          show: <><Avatar name={name} size={20} id={id} /> <span>{id === list.me ? t("meMark", { name }) : name} <Namesake id={id} /></span></>,
+        }))
         : list.channels.map(({ id, name }) => ({ id, name, show: <ChannelWordsOf id={id} said={`# ${AT}`} name={name} /> }));
   // The people it had as it was opened stand by the reader, and stay there as others are taken.
   const [had] = useState(picked);
   const place = (id: string) => (id === list.me ? 0 : had.includes(id) ? 1 : 2);
   if (holds === "user" && !wanted) all.sort((a, b) => place(a.id) - place(b.id));
-  const found = all.filter((one) => calledBy(one, wanted)).slice(0, MOST);
+  const found = soCalledFirst(all.filter((one) => calledBy(one, wanted)), find).slice(0, MOST);
   // Of the people offered, who can't open the list is said by their names.
   // Asked whether to share the list with one, the picking is over.
   useEffect(() => void (list.asking && !wait && onDone()), [list.asking]);
   const offered = holds === "user" ? found.map((one) => one.id).join(",") : "";
   useEffect(() => void (offered && list.lacking.ask(offered.split(","))), [offered, list.lacking.ask]);
-  const fresh = holds === "select" && list.writes && wanted !== "" && !all.some((one) => one.name.toLowerCase() === wanted);
+  const fresh = holds === "select" && list.writes && wanted !== "" && !all.some((one) => isNamedSo(one.name, find));
   const save = (next: string[]) => void list.save(item, column, { [holds]: next }, next.length > 0 ? next : undefined);
   const take = (id: string) => {
     const has = picked.includes(id);

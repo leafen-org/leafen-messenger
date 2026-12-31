@@ -6,12 +6,18 @@
 // What a tab shows by itself, and a step back or forward, doesn't (staying).
 import { useEffect, useRef, useSyncExternalStore, type TouchEvent } from "react";
 
+import { writtenStays } from "./writtenInSight";
+
 const PHONE = window.matchMedia("(max-width: 767px)");
 const told = new Set<() => void>();
+
+/** Whether the screen is a phone's width now. */
+export const narrow = () => PHONE.matches;
+
 let inside = false;
 // The step just added for what is being opened, whose address comes next.
 let fresh = false;
-// Whether the page was inside something when it was loaded anew.
+// Whether a wide page was inside something when it was loaded anew.
 let left = false;
 
 // Whether what opens now stays where it is (staying).
@@ -19,10 +25,11 @@ let still = false;
 
 // over: how many stand over what is open (stand); listed: that they stand
 // over the list; n: which step it is; left: what is opened there again
-// (leave); again: how many it stands over then, and over what.
-type Step = { inside?: boolean; over?: number; listed?: boolean; n?: number; left?: object; again?: Pick<Step, "over" | "listed"> };
+// (leave); again: how many it stands over then, and over what; named: its
+// address is of what is open here, no longer what the page was sent to.
+type Step = { inside?: boolean; over?: number; listed?: boolean; n?: number; left?: object; again?: Pick<Step, "over" | "listed">; named?: boolean };
 const stepNow = () => (window.history.state as Step | null) ?? {};
-let count = stepNow().n ?? 0;
+let count = stepNow().n ?? 0, named = Boolean(stepNow().named || stepNow().inside);
 // The last step there is to go forward to, and the one the browser is at.
 let last = count, at = stepNow();
 // What stands over what is open now, by its step's number of them.
@@ -31,20 +38,26 @@ const standing = new Map<number, () => boolean>();
 // the next step takes its place, and the way back goes through it.
 const empty = (step: Step) => Boolean(step.over) && !standing.get(step.over!)?.();
 function replace(step: object, path?: string): void {
-  window.history.replaceState((at = { ...step, n: count }), "", path);
+  window.history.replaceState((at = { ...step, n: count, ...(named && { named }) }), "", path);
 }
 function push(step: object, path?: string): void {
   if (empty(stepNow())) return replace(step, path);
-  window.history.pushState((at = { ...step, n: (last = count += 1) }), "", path);
+  window.history.pushState((at = { ...step, n: (last = count += 1), ...(named && { named }) }), "", path);
 }
 
-// A page loaded anew (reloaded, or reopened by the browser) starts at its
-// list: the step it was on had gone into something, and kept so, the way
-// back would stay where it is. What was open there stays with it (address.ts).
-if ((window.history.state as Step | null)?.inside) {
-  const { inside: _, over: __, listed: ___, again: ____, ...spot } = window.history.state as Step;
-  window.history.replaceState((at = spot), "");
-  left = true;
+/** Whether the page was loaded anew (reloaded, or reopened by the browser)
+ * at a step of what is open here, which stands as that step has it: in
+ * front, its list a step back, or behind the list (useGoing.ts). */
+export const loadedAnew = named;
+
+// What stood over what was open is gone, its step left for the next to take
+// (empty): over the list, the list is what shows. A wide screen has nothing
+// in front, but where one thing shows at a time there too (oneAtATime).
+if (at.inside) {
+  const { inside: _, again: __, ...step } = at;
+  inside = narrow() && !step.listed;
+  left = !narrow() && !step.listed;
+  replace({ ...step, ...(inside && { inside }) });
 }
 
 function set(next: boolean): void {
@@ -52,9 +65,6 @@ function set(next: boolean): void {
   inside = next;
   for (const one of told) one();
 }
-
-/** Whether the screen is a phone's width now. */
-export const narrow = () => PHONE.matches;
 
 // Whether a computer's screen shows one thing at a time too (oneAtATime.ts).
 let simple = false;
@@ -155,11 +165,20 @@ export const backAtList = () => single() && !stepNow().inside;
 /** Has the step the browser is at now name what is open behind the list. */
 export const nameStep = (path: string, spot: object) => replace(spot, path);
 
+/** What the page was sent to is open: the step it is at, and each one from now on, is of what is open here. */
+export function opened(): void {
+  if (named) return;
+  named = true;
+  replace(stepNow());
+}
+
 /** Keeps the address with what is open, and what is kept beside it (spot):
  * a new step, but for the first and for the step just taken from the list. */
 export function keepAddress(path: string, first: boolean, spot: object): void {
   const step = stepNow();
-  if (first || fresh) replace({ ...(step.inside && { inside: true }), ...(step.over && !empty(step) && { over: step.over, listed: step.listed }), ...spot }, path);
+  // One of something gone from over what is open is that still, unless what opens takes its place.
+  const over = step.over && (first || !empty(step));
+  if (first || fresh) replace({ ...(step.inside && { inside: true }), ...(over && { over: step.over, listed: step.listed }), ...spot }, path);
   else push({ ...(inside && single() && { inside: true }), ...spot }, path);
   fresh = false;
   takeNow();
@@ -168,9 +187,11 @@ export function keepAddress(path: string, first: boolean, spot: object): void {
 // With the keyboard up only the part of the screen above it shows: the
 // messenger takes that height, as a phone's app does, its head kept in sight
 // and the box written in just over the keys; what the browser slid up to
-// show the box comes back, the box showing already. Zoomed in, the screen is
+// show the box comes back, the box showing already, and the line written in
+// low in what scrolls comes up (writtenInSight.ts). Zoomed in, the screen is
 // left where the reader moved it.
 const seen = window.visualViewport;
+let foot = 0;
 function fitSeen(): void {
   const root = document.documentElement.style;
   // The keys up, the tabs along the bottom stay under them, as an app's do.
@@ -179,8 +200,12 @@ function fitSeen(): void {
     root.removeProperty("--seen-height");
     return;
   }
-  root.setProperty("--seen-height", `${Math.round(seen.height * seen.scale)}px`);
-  if (seen.scale <= 1.01 && (seen.offsetTop > 0 || window.scrollY > 0)) window.scrollTo(0, 0);
+  const tall = Math.round(seen.height * seen.scale), slid = seen.scale <= 1.01 && (seen.offsetTop > 0 || window.scrollY > 0);
+  const stays = tall < foot || slid ? writtenStays(Math.max(foot, seen.offsetTop + seen.height)) : null;
+  root.setProperty("--seen-height", `${tall}px`);
+  if (slid) window.scrollTo(0, 0);
+  foot = tall;
+  stays?.(tall);
 }
 seen?.addEventListener("resize", fitSeen);
 seen?.addEventListener("scroll", fitSeen);
@@ -216,6 +241,8 @@ window.addEventListener("popstate", (event) => {
   fresh = false;
   count = step.n ?? 0;
   at = step;
+  // The one the page was sent to, under what it opened: the list's, by now.
+  if (named && !step.named) replace(step);
   set(Boolean(step.inside));
   // A step of something that is over nothing now (a thread left for another
   // place) shows what is under it, which has a step of its own: gone through.

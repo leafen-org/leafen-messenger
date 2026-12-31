@@ -14,7 +14,9 @@ import (
 	"leafen.org/leafen/leafen-messenger/messenger/workflowdoc"
 )
 
-// workflowsRuns is a workflow's log, the newest run first.
+// workflowsRuns is a workflow's log, the newest run first: one line for each
+// time it started, with how often its buttons were pressed; with run_id, the
+// runs those presses went on with.
 func (w *web) workflowsRuns(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 	me, workflow, _, err := w.workflow(ctx, call, "manager")
 	if err != nil {
@@ -23,7 +25,12 @@ func (w *web) workflowsRuns(ctx context.Context, call *slackapi.Call) (slackapi.
 	const most = 50
 	started, id, _ := strings.Cut(arg(call, "cursor"), "|")
 	before, _ := strconv.ParseInt(started, 10, 64)
-	runs, err := me.data.Runs(ctx, workflow.ID, before, id, most+1)
+	runs, source := []store.Run{}, arg(call, "run_id")
+	if source == "" {
+		runs, err = me.data.Runs(ctx, workflow.ID, before, id, most+1)
+	} else {
+		runs, err = me.data.RunsOf(ctx, workflow.ID, source, before, id, most+1)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -49,6 +56,12 @@ func (w *web) workflowsRuns(ctx context.Context, call *slackapi.Call) (slackapi.
 		// A run a press split off started with the workflow, before the press.
 		object.Started = cmp.Or(state.Began, run.StartedAt)
 		object.Form, object.How, object.Log, object.User = nil, &how, state.logShown(), people[run.StartedBy].ID
+		if source == "" {
+			object.Clicks = &run.Clicks
+		} else if object.Presses = state.presses(run, object.User); len(object.Presses) == 0 {
+			// The one whose buttons they are, none of which went on with it.
+			continue
+		}
 		objects = append(objects, object)
 	}
 	return slackapi.Answer(workflowRunsAnswer{Runs: objects, ResponseMetadata: conversationsCursorWire{NextCursor: next}}), nil
@@ -194,8 +207,11 @@ func (w *web) workflowsResponses(ctx context.Context, call *slackapi.Call) (slac
 	if err != nil {
 		return nil, err
 	}
-	// Downloaded as the workspace lets them be (admin › permissions).
+	// Downloaded as the workspace lets them be (admin › permissions, security).
 	if set, err := settingsOf(ctx, me.data, me.workspace.ID); err != nil || !set.Answers {
+		return slackapi.Answer(workflowResponsesAnswer{Count: count}), err
+	}
+	if kept, err := staysIn(ctx, me, me.workspace.ID); err != nil || kept != staysNot {
 		return slackapi.Answer(workflowResponsesAnswer{Count: count}), err
 	}
 	until := w.now().Add(exportLife).Unix()
@@ -259,6 +275,7 @@ func (w *web) workflowsTrip(ctx context.Context, call *slackapi.Call) (slackapi.
 			return nil, err
 		}
 	}
+	what.agent = w.behind(ctx, me, started{does: definition, vars: what.begun()})
 	run, err := w.workflows.start(ctx, me.data, workflow, what)
 	if err != nil {
 		return nil, err
@@ -299,6 +316,7 @@ func (w *web) workflowsSubmit(ctx context.Context, call *slackapi.Call) (slackap
 			state.Vars[step+"."+id] = value
 		}
 		state.ByApp = state.ByApp || fromInstalledApp(call)
+		state.Agent = w.behind(ctx, me, started{does: state.Definition, vars: state.Vars})
 		labels := map[string]string{}
 		for _, question := range at.Questions() {
 			labels[question.ID] = question.Label

@@ -64,7 +64,7 @@
   --m-sidebar-picked: rgb(252, 242, 217);
   --m-sidebar-hover: rgba(124, 40, 82, 0.06);
   --m-rail-icon: rgba(77, 0, 37, 0.13);
-  --m-rail-badge: rgb(170, 128, 0);
+  --m-rail-badge: rgb(144, 108, 1);
   --m-rail-badge-text: rgb(255, 250, 224);
   --m-search: rgba(77, 0, 37, 0.13);
   --m-search-over: rgba(77, 0, 37, 0.22);
@@ -297,7 +297,7 @@
   --m-sidebar-picked: rgb(255, 232, 239);
   --m-sidebar-hover: rgba(172, 61, 0, 0.06);
   --m-rail-icon: rgba(102, 37, 0, 0.13);
-  --m-rail-badge: rgb(168, 110, 0);
+  --m-rail-badge: rgb(150, 99, 4);
   --m-rail-badge-text: rgb(252, 242, 217);
   --m-search: rgba(102, 37, 0, 0.13);
   --m-search-over: rgba(102, 37, 0, 0.22);

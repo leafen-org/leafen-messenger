@@ -18,6 +18,7 @@ import { whyWords } from "../FailedLine";
 import * as I from "../icons";
 import { useLive } from "../liveBus";
 import type { Word, Words } from "../words";
+import type { WorkspaceSettings } from "../adminRulesWire.generated";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { partName, type ProfileNames } from "../profileNames";
 import { AddField, EditField, EditPart, fieldName, kindWord, SECTIONS, sectionID, type Field, type Section } from "./ProfileFieldWindows";
@@ -42,6 +43,8 @@ const ownSetting = (setting: string): setting is OwnSetting => setting in OWN_SE
 // those nobody fills in themselves in this window.
 const NAMED: Partial<Record<Word, string>> = { jobTitle: "title", namePronunciation: "name_pronunciation" };
 const UNFILLED: Word[] = ["profilePhoto", "celebrations"];
+// The sections that are given a name; another keeps the one it was given before, to be changed or taken back.
+const NAMED_SECTIONS: Section[] = ["org", "about", "other"];
 
 // The picture before each kind.
 const KIND_ICONS: Partial<Record<Word, typeof I.Picture>> = {
@@ -55,7 +58,7 @@ function Kind({ t, kind }: { t: Words; kind: Word }) {
 
 type Layout = { fields: Field[]; hidden: string[]; on: Record<OwnSetting, boolean>; names: ProfileNames };
 
-type ProfileSet = { profile_hidden?: string[]; allow_display_pronouns?: boolean; display_phone_numbers?: boolean; profile_names?: ProfileNames };
+type ProfileSet = Partial<Pick<WorkspaceSettings, "profile_hidden" | "allow_display_pronouns" | "display_phone_numbers" | "profile_names">>;
 
 function Switch({ t, on, disabled, label, onChange }: { t: Words; on: boolean; disabled?: boolean; label: string; onChange?: () => void }) {
   return (
@@ -75,7 +78,7 @@ async function publishShown(kept: Layout, now: Layout): Promise<boolean> {
   if (named.length > 0) settings.profile_names = Object.fromEntries(named);
   if (switched.length > 0) {
     const answer = await callMethod("admin.settings.get");
-    const hidden = answer.ok ? ((answer.settings as ProfileSet).profile_hidden ?? []) : kept.hidden;
+    const hidden = answer.ok ? (answer.settings.profile_hidden ?? []) : kept.hidden;
     settings.profile_hidden = [...hidden.filter((one) => !switched.includes(one)), ...switched.filter((one) => now.hidden.includes(one))];
   }
   return Object.keys(settings).length === 0 || Boolean(await act("admin.settings.set", { settings: JSON.stringify(settings) }));
@@ -93,10 +96,10 @@ export default function ProfileFields({ t, say }: AdminShared) {
   const [busy, setBusy] = useState(false);
   const read = async () => {
     const [profile, settings] = await Promise.all([callMethod("team.profile.get"), callMethod("admin.settings.get")]);
-    if (!profile.ok || !settings.ok) return setWhy(String(profile.ok ? settings.error : profile.error));
-    const set = settings.settings as ProfileSet;
+    if (!profile.ok || !settings.ok) return setWhy(!profile.ok ? profile.error : settings.ok ? "" : settings.error);
+    const set = settings.settings;
     const layout = { fields: profile.profile.fields, hidden: set.profile_hidden ?? [], names: set.profile_names ?? {},
-      on: { pronouns: Boolean(set.allow_display_pronouns), phones: Boolean(set.display_phone_numbers) } };
+      on: { pronouns: set.allow_display_pronouns, phones: set.display_phone_numbers } };
     setWhy("");
     setKept(layout);
     setNow(layout);
@@ -136,7 +139,7 @@ export default function ProfileFields({ t, say }: AdminShared) {
           <section key={section} className="m-pconf-card">
             <div className="m-pconf-card-head">
               <h2>{called}</h2>
-              {section !== "header" && <button type="button" className="m-link-button" aria-label={t("profileEditNamed", { name: called })} onClick={() => setNaming(section)}>{t("edit")}</button>}
+              {(NAMED_SECTIONS.includes(section) || now.names[section]?.label) && <button type="button" className="m-link-button" aria-label={t("profileEditNamed", { name: called })} onClick={() => setNaming(section)}>{t("edit")}</button>}
               <Switch t={t} on={on} disabled={fixed} label={called} onChange={() => toggle(section)} />
             </div>
             {(BUILT_IN[section] ?? []).map(([name, kind, setting]) => {
@@ -166,7 +169,7 @@ export default function ProfileFields({ t, say }: AdminShared) {
                 <Switch t={t} on={!field.is_hidden} label={fieldName(t, field)} onChange={() => putField(at, { ...field, is_hidden: !field.is_hidden })} />
               </div>
             ))}
-            {section !== "header" && section !== "contact" && now.fields.length < 50 && (
+            {section !== "header" && section !== "contact" && now.fields.filter((field) => !field.standard).length < 50 && (
               <button type="button" className="m-link-button m-pconf-card-add" onClick={() => setAdding(section)}>
                 <I.Plus size={14} /> {t(section === "people" ? "profileAddPerson" : "profileAddElement")}
               </button>

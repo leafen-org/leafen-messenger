@@ -11,8 +11,8 @@ import { agentConnectLine } from "@leafen/shared-web/agentConnectLine";
 import { inAppWindow } from "@leafen/shared-web/appWindow";
 import { showsStartScreenLine, START_SCREEN_PATH } from "@leafen/shared-web/startScreen";
 
-import type { AdminPart } from "./admin/AdminPage";
 import { AdminPlaceDialog } from "./AdminPlaceDialog";
+import { looksAfter, seesAnalytics } from "./adminPlaces";
 import * as I from "./icons";
 import { broadcast, useLive } from "./liveBus";
 import { focusFirstItem } from "./menuKeys";
@@ -25,25 +25,24 @@ import type { Place, Waits } from "./sidebar";
 import { initials, WorkspaceIcon } from "./ui";
 import type { Word, Words } from "./words";
 import { Submenu, SubmenuRow } from "./Submenu";
-import { ToolsSubmenu, useHasTools } from "./ToolsSubmenu";
+import { openAdmin, ToolsSubmenu, useHasTools, type AskedPage } from "./ToolsSubmenu";
+import { Menu } from "./Under";
 import { useSignOut } from "./useSignOut";
 import { WorkspaceDetails } from "./WorkspaceDetails";
 
-const go = (part: AdminPart, place?: string) => () => broadcast({ type: "open_admin", part, ...(place && { place }) });
 // The Leafen app on this computer, opening the place shown here; it asks
 // for the browser's sign-in where it isn't signed in (web/src/lib/openInApp.ts).
 const openDesktopApp = () => window.location.assign(`leafen://open?url=${encodeURIComponent(window.location.href)}&signin=browser`);
 
-export function WorkspaceMenu({ t, workspace, admin, owns, guest, analytics, org, places, view, onView, allPlaces, onShown, waits }: {
+export function WorkspaceMenu({ t, workspace, admin, guest, analytics, org, places, view, onView, allPlaces, onShown, waits }: {
   t: Words;
   workspace: string;
+  // Whether the reader looks after their own workspace.
   admin: boolean;
-  // Whether the reader owns the workspace.
-  owns?: boolean;
   // A guest invites nobody, builds no workflow, installs no app and adds no
   // emoji (guest.ts).
   guest?: boolean;
-  // Whether the reader may see the workspace's analytics.
+  // Whether they may see its analytics.
   analytics: boolean;
   org?: string;
   places?: Place[];
@@ -64,8 +63,8 @@ export function WorkspaceMenu({ t, workspace, admin, owns, guest, analytics, org
   const [mobile, setMobile] = useState(false);
   // Its name and address being edited, from its card.
   const [naming, setNaming] = useState(false);
-  // A workspace's page asked for in an organization of several: the workspace it is of, picked first.
-  const [asking, setAsking] = useState<{ part: AdminPart; title: Word } | null>(null);
+  // A page asked for that is of several workspaces: the one it is to be of, picked first.
+  const [asking, setAsking] = useState<AskedPage | null>(null);
   // The switcher opened by its key, its first row to take the focus.
   const [switching, setSwitching] = useState(false);
   const leaving = useSignOut(t);
@@ -77,7 +76,8 @@ export function WorkspaceMenu({ t, workspace, admin, owns, guest, analytics, org
   const head = kept?.name ?? owner;
   const item = (word: Word, run: () => void) => <button key={word} type="button" role="menuitem" onClick={() => (close(), run())}><span>{t(word)}</span></button>;
   const pick = (place: string) => (close(), onView?.(place));
-  const hasTools = useHasTools({ admin, guest, analytics });
+  const theirs = allPlaces ?? places ?? [];
+  const hasTools = useHasTools({ admin: admin || theirs.some(looksAfter), guest, analytics: several ? theirs.some(seesAnalytics) : analytics });
   // The workspaces' keys (useShortcuts.ts), on the switcher's list: every
   // workspace first, then each.
   const list = ["", ...(places ?? []).map((one) => one.id)];
@@ -111,72 +111,69 @@ export function WorkspaceMenu({ t, workspace, admin, owns, guest, analytics, org
         <ShownPlaces t={t} org={owner} all={allPlaces ?? places ?? []} shown={places ?? []} onClose={() => setEditing(false)} onSave={(ids) => (setEditing(false), onShown?.(ids), window.location.reload())} />
       )}
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={close} />
-          <div className="m-menu m-workspace-menu" role="menu" onKeyDown={(event) => event.key === "Escape" && close()}>
-            {several ? (
-              <SubmenuRow open={which} onOpen={() => setWhich(true)} onClose={() => setWhich(false)} rowClass="m-workspace-card-row"
-                row={<>{card}<I.CaretRight size={14} /></>}>
-                  <Submenu className="m-places-menu">
-                    <button type="button" role="menuitemradio" aria-checked={!kept} className="m-place-row" onClick={() => pick("")}>
-                      <span className="m-place-check">{!kept && <I.Check size={14} />}</span>
-                      <span className="m-place-icon m-place-count">{places?.length}</span>
-                      <span className="m-place-text"><strong>{t("allWorkspaces", { count: places?.length ?? 0 })}</strong></span>
+        <Menu className="m-workspace-menu" onKeyDown={(event) => event.key === "Escape" && close()} onClose={close}>{() => <>
+          {several ? (
+            <SubmenuRow open={which} onOpen={() => setWhich(true)} onClose={() => setWhich(false)} rowClass="m-workspace-card-row"
+              row={<>{card}<I.CaretRight size={14} /></>}>
+                <Submenu className="m-places-menu">
+                  <button type="button" role="menuitemradio" aria-checked={!kept} className="m-place-row" onClick={() => pick("")}>
+                    <span className="m-place-check">{!kept && <I.Check size={14} />}</span>
+                    <span className="m-place-icon m-place-count">{places?.length}</span>
+                    <span className="m-place-text"><strong>{t("allWorkspaces", { count: places?.length ?? 0 })}</strong></span>
+                  </button>
+                  {places?.map((place) => (
+                    <button key={place.id} type="button" role="menuitemradio" aria-checked={kept?.id === place.id} className="m-place-row" onClick={() => pick(place.id)}>
+                      <span className="m-place-check">{kept?.id === place.id && <I.Check size={14} />}</span>
+                      <span className="m-place-icon"><PlaceIcon place={place} /></span>
+                      <span className="m-place-text"><strong>{place.name}</strong>{place.domain && <small>{place.domain}</small>}</span>
+                      <WaitsMark t={t} waits={waits?.(place.id)} />
                     </button>
-                    {places?.map((place) => (
-                      <button key={place.id} type="button" role="menuitemradio" aria-checked={kept?.id === place.id} className="m-place-row" onClick={() => pick(place.id)}>
-                        <span className="m-place-check">{kept?.id === place.id && <I.Check size={14} />}</span>
-                        <span className="m-place-icon"><PlaceIcon place={place} /></span>
-                        <span className="m-place-text"><strong>{place.name}</strong>{place.domain && <small>{place.domain}</small>}</span>
-                        <WaitsMark t={t} waits={waits?.(place.id)} />
-                      </button>
-                    ))}
-                    <div className="m-menu-line" role="separator" />
-                    <button type="button" role="menuitem" onClick={() => (close(), setEditing(true))}><span>{t("editWorkspaces")}</span></button>
-                  </Submenu>
+                  ))}
+                  <div className="m-menu-line" role="separator" />
+                  <button type="button" role="menuitem" onClick={() => (close(), setEditing(true))}><span>{t("editWorkspaces")}</span></button>
+                </Submenu>
+            </SubmenuRow>
+          ) : admin ? (
+            // Whoever may changes its name and address from it.
+            <button type="button" role="menuitem" className="m-workspace-card-row m-workspace-card-edit" aria-label={labelled(t("adminAbout"), owner)} onClick={() => (close(), setNaming(true))}>{card}</button>
+          ) : card}
+          <MenuLineBetween />
+          <MenuParts t={t} menu="workspace" rows={{
+            invite: !guest && <button type="button" role="menuitem" onClick={() => (close(), broadcast({ type: "open_invite" }))}><span>{t("inviteToTeam", { workspace: head })}</span></button>,
+            agent: showsAgentConnectLine() && (
+              <button type="button" role="menuitem" data-agent-connect onClick={() => (close(), window.location.assign(agentConnectFromHere()))}>
+                <span>{agentConnectLine()}</span>
+              </button>
+            ),
+            // The organization's workspaces to join or leave, where it has several.
+            browse: several && item("joinOrLeaveWorkspaces", () => setFinding(true)),
+            preferences: item("preferences", () => broadcast({ type: "open_preferences" })),
+            tools: hasTools && (
+              <SubmenuRow open={deep} onOpen={() => setDeep(true)} onClose={() => (setDeep(false), setDeeper(""))} row={<><span>{t("toolsAndSettings")}</span><I.CaretRight size={14} /></>}>
+                <ToolsSubmenu t={t} admin={admin} guest={guest} analytics={analytics} org={several ? owner : undefined} places={theirs} kept={kept?.id} close={close}
+                  ask={setAsking} deep={deeper} onDeep={setDeeper} />
               </SubmenuRow>
-            ) : admin ? (
-              // Whoever may changes its name and address from it.
-              <button type="button" role="menuitem" className="m-workspace-card-row m-workspace-card-edit" aria-label={labelled(t("adminAbout"), owner)} onClick={() => (close(), setNaming(true))}>{card}</button>
-            ) : card}
-            <MenuLineBetween />
-            <MenuParts t={t} menu="workspace" rows={{
-              invite: !guest && <button type="button" role="menuitem" onClick={() => (close(), broadcast({ type: "open_invite" }))}><span>{t("inviteToTeam", { workspace: head })}</span></button>,
-              agent: showsAgentConnectLine() && (
-                <button type="button" role="menuitem" data-agent-connect onClick={() => (close(), window.location.assign(agentConnectFromHere()))}>
-                  <span>{agentConnectLine()}</span>
-                </button>
-              ),
-              // The organization's workspaces to join or leave, where it has several.
-              browse: several && item("joinOrLeaveWorkspaces", () => setFinding(true)),
-              preferences: item("preferences", () => broadcast({ type: "open_preferences" })),
-              tools: hasTools && (
-                <SubmenuRow open={deep} onOpen={() => setDeep(true)} onClose={() => (setDeep(false), setDeeper(""))} row={<><span>{t("toolsAndSettings")}</span><I.CaretRight size={14} /></>}>
-                  <ToolsSubmenu t={t} admin={admin} owner={owns} guest={guest} analytics={analytics} org={several ? owner : undefined} close={close}
-                    ask={(part, title) => setAsking({ part, title })} deep={deeper} onDeep={setDeeper} />
-                </SubmenuRow>
-              ),
-              "start-screen": showsStartScreenLine() && item("startScreen", () => window.location.assign(START_SCREEN_PATH)),
-              phone: (
-                <button type="button" role="menuitem" onClick={() => (close(), setMobile(true))}>
-                  <span>{t("getMobileApp")}</span>{!several && <I.Phone size={16} />}
-                </button>
-              ),
-              app: !inAppWindow() && (
-                <button type="button" role="menuitem" onClick={() => (close(), openDesktopApp())}>
-                  <span>{t(several ? "openLeafenApp" : "openDesktopApp")}</span><I.Computer size={16} />
-                </button>
-              ),
-              "sign-out": item("signOut", leaving.signOut),
-            }} />
-          </div>
-        </>
+            ),
+            "start-screen": showsStartScreenLine() && item("startScreen", () => window.location.assign(START_SCREEN_PATH)),
+            phone: (
+              <button type="button" role="menuitem" onClick={() => (close(), setMobile(true))}>
+                <span>{t("getMobileApp")}</span>{!several && <I.Phone size={16} />}
+              </button>
+            ),
+            app: !inAppWindow() && (
+              <button type="button" role="menuitem" onClick={() => (close(), openDesktopApp())}>
+                <span>{t(several ? "openLeafenApp" : "openDesktopApp")}</span><I.Computer size={16} />
+              </button>
+            ),
+            "sign-out": item("signOut", leaving.signOut),
+          }} />
+        </>}</Menu>
       )}
       {naming && <WorkspaceDetails t={t} workspace={owner} onClose={() => setNaming(false)} />}
       {mobile && <MobileApp t={t} workspace={owner} onClose={() => setMobile(false)} />}
       {asking && (
-        <AdminPlaceDialog t={t} title={t(asking.title)} places={allPlaces ?? places ?? []} onClose={() => setAsking(null)}
-          onOpen={(place) => (setAsking(null), go(asking.part, place)())} />
+        <AdminPlaceDialog t={t} title={t(asking.title)} places={asking.places} onClose={() => setAsking(null)}
+          onOpen={(place) => (setAsking(null), openAdmin(asking.part, place, asking.tab)())} />
       )}
       {leaving.asking}
     </span>

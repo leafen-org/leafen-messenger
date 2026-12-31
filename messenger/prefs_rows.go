@@ -64,9 +64,17 @@ var rowPrefRules = map[string]func(string) bool{
 	// 오디오 및 비디오: one's background blurred as a huddle starts one's
 	// camera ("" off).
 	"huddle_blur": trueOrFalse,
+	// 탐색: agents in the top bar ("" on), and which of them the person
+	// chose beside the workspace's, "-" before one of its they put away.
+	"agents_top_bar": trueOrFalse,
+	"agents_pinned":  listIn(agentPinRule),
 	// 연결된 계정: apps may ask to connect one's account ("" on).
 	"app_connections": trueOrFalse,
 }
+
+// agentPinRule is an agent's app as a preference names it, "-" before one put
+// away.
+var agentPinRule = regexp.MustCompile(`^-?A[A-Z0-9]{2,30}$`)
 
 // prefArrivals is whether one hears that someone they invited came.
 const prefArrivals = "invite_arrivals"

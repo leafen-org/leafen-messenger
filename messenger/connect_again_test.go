@@ -86,7 +86,9 @@ func TestEndedDirectMessagesGoOn(t *testing.T) {
 	s.onB("chat.postMessage", say("Synthetic before"))
 	cut()
 	reads("ended", "Synthetic before", "channel_archive")
-	if got := refusedOnA("conversations.open", openOnA); got != "not_connected" || mayReopen(s.onA) == true || mayReopen(s.onB) == true {
+	// B hears that the conversation ended before it hears that they aren't connected.
+	eventually(t, "B knows they are disconnected", func() bool { return mayReopen(s.onB) != true })
+	if got := refusedOnA("conversations.open", openOnA); got != "not_connected" || mayReopen(s.onA) == true {
 		t.Fatalf("opened while disconnected: %v", got)
 	}
 

@@ -2,12 +2,13 @@
 // page: a direct message's, a group direct message's (and its name) and a
 // channel's details, and making a channel. A sidebar row's menu opens a
 // conversation's details or a group's name over the one open, without opening
-// it.
+// it. Each apart: one that can't be drawn closes alone (shared-web boxFault.tsx).
 import { CodeChannelNewWindow } from "./CodeChannelNew";
 import { CallAsk } from "./CallAsk";
 import { ConnectWindows } from "./ConnectWindows";
 import { useEffect, useState } from "react";
 
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { act } from "./act";
 import { leaveConversation, starConversation } from "./channelDrawn";
 import { useAloneNote } from "./AloneNote";
@@ -113,7 +114,7 @@ export function ConversationWindows(props: {
     else if (event.type === "edit_about") (setOther(null), setOnly(event.what as Only), props.onDetails("about"));
   });
   return (
-    <>
+    <Boxes>
       <EntityPane t={t} names={props.names} me={me?.id ?? ""} />
       <Dialogs t={t} channels={props.channels} />
       <ConnectWindows t={t} />
@@ -195,6 +196,6 @@ export function ConversationWindows(props: {
           onAdded={props.onAdded}
         />
       )}
-    </>
+    </Boxes>
   );
 }

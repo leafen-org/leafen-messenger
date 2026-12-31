@@ -208,10 +208,10 @@ func (w *Writer) KeepInvite(invite Invite) error {
 	return err
 }
 
-// InviteAs has the invitation someone invited stands for let them in as what
-// they were made since: a guest until a time (0 for good) of these channels
+// InviteAs has the invitation to a workspace someone invited stands for let them
+// in as what they were made there since: a guest until a time (0 for good) of these channels
 // alone, or no guest (channels nil: the invitation's stay).
-func (w *Writer) InviteAs(invitee int64, role string, until int64, channels []int64) error {
+func (w *Writer) InviteAs(workspace string, invitee int64, role string, until int64, channels []int64) error {
 	kept := "member"
 	if role == "multi_channel_guest" || role == "single_channel_guest" {
 		kept = role
@@ -224,8 +224,8 @@ func (w *Writer) InviteAs(invitee int64, role string, until int64, channels []in
 		}
 		into = string(list)
 	}
-	_, err := w.exec(`UPDATE invites SET role = ?, guest_until = ?, channels = ifnull(?, channels) WHERE invitee = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
-		kept, until, into, invitee)
+	_, err := w.exec(`UPDATE invites SET role = ?, guest_until = ?, channels = ifnull(?, channels) WHERE workspace = ? AND invitee = ? AND accepted_at IS NULL AND revoked_at IS NULL`,
+		kept, until, into, workspace, invitee)
 	return err
 }
 

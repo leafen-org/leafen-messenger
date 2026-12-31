@@ -29,6 +29,9 @@ func (w *web) hostListAddress(ctx context.Context, me caller, call *slackapi.Cal
 	if err != nil {
 		return "", err
 	}
+	if err := mayTake(ctx, me, store.File{ID: arg(call, "list_id")}); err != nil {
+		return "", err
+	}
 	title := strings.TrimSuffix(path.Base(there.Path), "."+format)
 	return w.listAddress(ctx, arg(call, "list_id"), title, me.user.ID, format, flag(call, "include_archived"), exportWith(call))
 }

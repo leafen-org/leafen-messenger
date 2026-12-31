@@ -1,5 +1,6 @@
 // Before joining a huddle: the reader as the others will see them, their
 // microphone and camera on or off and which of them, then in.
+import { callsTried } from "@leafen/shared-web/earlyAccess";
 import { useEffect, useRef, useState } from "react";
 
 import { PlaceTitle } from "./PlaceTitle";
@@ -103,6 +104,7 @@ export function Lobby(props: {
           </div>
         </div>
         {!closed && <Devices t={t} known={mic === ""} onPick={() => undefined} />}
+        <p className="m-dim">{callsTried()}</p>
         <div className="m-modal-buttons">
           <button type="button" className="m-plain" onClick={props.onClose}>{t("cancel")}</button>
           <button type="button" className="m-green" disabled={going || !able} aria-busy={going || undefined} onClick={() => (setGoing(true),

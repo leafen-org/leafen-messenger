@@ -25,7 +25,7 @@ export function Offers(props: { t: Words; language: string; start: number; offer
       ) : (
         <div ref={list} id="m-search-offers" role="listbox" aria-label={t("searchSuggestions")}>
           {offers.map((offer, at) => (
-            <div key={offer.value} id={`m-offer-${at}`} role="option" aria-selected={at === chosen} className="m-quick-row" onMouseEnter={() => props.onHover(at)} onClick={() => props.onTake(offer.value)}>
+            <div key={offer.value} id={`m-offer-${at}`} role="option" aria-selected={at === chosen} className="m-quick-row" onMouseMove={() => props.onHover(at)} onClick={() => props.onTake(offer.value)}>
               <span className="m-quick-icon">{offer.mark}</span>
               <span className="m-quick-name">{offer.label}{offer.me && noted("", t("meWord"))}{offer.also && <span className="m-suggest-dim"> {offer.also}</span>}</span>
               {at === chosen && <kbd className="m-quick-enter">Enter</kbd>}

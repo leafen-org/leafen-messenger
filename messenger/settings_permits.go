@@ -33,18 +33,25 @@ func (w *web) analyticsReader(ctx context.Context, call *slackapi.Call, perPerso
 	if team := arg(call, "team_id"); team != "" && team != me.workspace.ID {
 		return me, slackapi.Refuse("not_an_admin")
 	}
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
-	if err != nil {
-		return me, err
-	}
 	person, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
 	if err != nil {
 		return me, err
 	}
-	if set.StatsAdminsOnly || strings.HasSuffix(person.Role, "_guest") {
-		return me, slackapi.Refuse("not_an_admin")
+	sees, err := seesAnalytics(ctx, me.data, me.workspace.ID, person.Role)
+	if err == nil && !sees {
+		err = slackapi.Refuse("not_an_admin")
 	}
-	return me, nil
+	return me, err
+}
+
+// seesAnalytics says whether someone of a role in a workspace sees its
+// analytics (analyticsReader).
+func seesAnalytics(ctx context.Context, data *store.Store, workspace, role string) (bool, error) {
+	if isAdmin(role) || isGuest(role) {
+		return isAdmin(role), nil
+	}
+	set, err := settingsOf(ctx, data, workspace)
+	return !set.StatsAdminsOnly, err
 }
 
 // mayPublish refuses whoever may not publish a workflow here: a guest; one
@@ -74,14 +81,16 @@ func (w *web) mayPublish(ctx context.Context, me caller) error {
 }
 
 // workflowMessageRight says whether a person may edit (or delete) what a
-// workflow posted, by the workspace's rule: its managers, or nobody.
-func (w *web) workflowMessageRight(ctx context.Context, me caller, message store.Stored, deleting bool) (bool, error) {
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
+// workflow posted, by the rule of where it stands: its managers, or nobody.
+func (w *web) workflowMessageRight(ctx context.Context, me caller, channel store.Channel, message store.Stored, deleting bool) (bool, error) {
+	places, err := channelHolds(ctx, me, channel)
 	if err != nil {
 		return false, err
 	}
-	if rule := map[bool]string{false: set.WorkflowEdits, true: set.WorkflowDeletes}[deleting]; rule != "managers" {
-		return false, nil
+	if kept, err := anySetting(ctx, me.data, places, func(set settings) bool {
+		return map[bool]string{false: set.WorkflowEdits, true: set.WorkflowDeletes}[deleting] != "managers"
+	}); err != nil || kept {
+		return false, err
 	}
 	workflow, err := me.data.WorkflowByID(ctx, message.Bot)
 	if err != nil {
@@ -110,37 +119,85 @@ func (w *web) fieldsAddedBy(ctx context.Context, me caller) error {
 	return err
 }
 
-// versionsAllowed refuses a canvas's earlier versions where the workspace
-// keeps them from its editors.
-func (w *web) versionsAllowed(ctx context.Context, me caller) error {
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
-	if err == nil && !set.CanvasVersions {
+// refuseKept refuses what a setting of the workspaces a file stands in keeps
+// from the caller.
+func refuseKept(ctx context.Context, me caller, file store.File, so func(settings) bool) error {
+	kept, err := fileKept(ctx, me, file, so)
+	if err == nil && kept {
 		err = slackapi.Refuse("restricted_action")
 	}
 	return err
+}
+
+func noVersions(set settings) bool { return !set.CanvasVersions }
+
+// versionsAllowed refuses a canvas's earlier versions where its workspace
+// keeps them from its editors.
+func (w *web) versionsAllowed(ctx context.Context, me caller, file store.File) error {
+	return refuseKept(ctx, me, file, noVersions)
+}
+
+// ownersShare says whether a workspace leaves sharing a file of a kind — a
+// canvas or a list — to its owner alone.
+func ownersShare(filetype string) func(settings) bool {
+	return func(set settings) bool {
+		return filetype == store.CanvasFiletype && set.CanvasOwnerShares || filetype == store.ListFiletype && set.ListOwnerShares
+	}
 }
 
 // shareAllowed refuses sharing a canvas or a list by one not its owner,
-// where the workspace keeps that to owners.
+// where its workspace keeps that to owners.
 func (w *web) shareAllowed(ctx context.Context, me caller, file store.File) error {
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
-	if err != nil || file.User == me.user.PK {
-		return err
+	if file.User == me.user.PK {
+		return nil
 	}
 	// Another organization's people open what is shared with them, and
 	// share it on to no one.
-	if me.remote != "" || file.OwnerShares || file.Filetype == store.CanvasFiletype && set.CanvasOwnerShares || file.Filetype == store.ListFiletype && set.ListOwnerShares {
+	if me.remote != "" || file.OwnerShares {
 		return slackapi.Refuse("restricted_action")
 	}
-	return nil
+	return refuseKept(ctx, me, file, ownersShare(file.Filetype))
 }
 
-// listsAllowed refuses making and changing lists where the workspace's
-// members may only read them.
-func (w *web) listsAllowed(ctx context.Context, me caller) error {
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
-	if err == nil && !set.ListsMade {
+func listsRead(set settings) bool { return !set.ListsMade }
+
+// listsAllowed refuses making a list where a workspace's members may only read
+// them: the workspace of the channel a call makes it for (channel_id), else the
+// one it names, else any of the caller's.
+func (w *web) listsAllowed(ctx context.Context, me caller, call *slackapi.Call) error {
+	places := me.heldBy(nil)
+	if me.named {
+		places = []string{me.workspace.ID}
+	}
+	if arg(call, "channel_id") != "" {
+		// One that isn't there for them is the method's to answer.
+		if channel, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, arg(call, "channel_id")); err == nil {
+			if places, err = channelHolds(ctx, me, channel); err != nil {
+				return err
+			}
+		}
+	}
+	kept, err := anySetting(ctx, me.data, places, listsRead)
+	if err == nil && kept {
 		err = slackapi.Refuse("restricted_action")
 	}
 	return err
+}
+
+// listChanged refuses changing a list where its workspace's may only be read.
+// One given to no channel yet was made where one of theirs lets them, and is
+// theirs to fill until it stands in one that doesn't.
+func (w *web) listChanged(ctx context.Context, me caller, file store.File) error {
+	in, err := me.data.FileWorkspaces(ctx, file.ID)
+	if err != nil {
+		return err
+	}
+	if theirs := me.placeIDs(); len(theirs) > 1 && len(me.standIn(in)) == 0 {
+		for _, place := range theirs {
+			if set, err := settingsOf(ctx, me.data, place); err != nil || !listsRead(set) {
+				return err
+			}
+		}
+	}
+	return refuseKept(ctx, me, file, listsRead)
 }

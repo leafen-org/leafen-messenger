@@ -5,12 +5,13 @@
 import { Fragment, useEffect, useMemo, useReducer, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 
+import { ScreenBoundary } from "./ScreenBoundary";
 import { SessionBar } from "./AgentSession";
 import { useAlone, withAlone } from "./aloneLines";
 import { leavesBox } from "./boxWords";
 import { AT, ChannelWords, useChannelLocked } from "./channelMark";
 import { Composer } from "./Composer";
-import { closeThread, pastLast } from "./focusPlaces";
+import { pastLast } from "./focusPlaces";
 import { ReadFailed } from "./FailedLine";
 import { CalledIn, useCallable } from "./callable";
 import { conversationName, type Conversation, type FrameProps } from "./Frame";
@@ -50,6 +51,10 @@ const saidBefore = (reply?: ShownMessage) => (reply && reply.subtype !== "epheme
 // from its ⋮.
 // edge: it stands in the pane's column beside the conversation, its left edge dragged to widen it.
 export function ThreadPane(props: FrameProps & { current: Conversation; talk?: { onNew: () => void }; onBack?: () => void; over?: boolean; inSplit?: "alone" | "conversation"; edge?: boolean }) {
+  return <ScreenBoundary t={props.t} of={props.thread?.parent.ts} onClose={props.onCloseThread}><OpenThread {...props} /></ScreenBoundary>;
+}
+
+function OpenThread(props: FrameProps & { current: Conversation; talk?: { onNew: () => void }; onBack?: () => void; over?: boolean; inSplit?: "alone" | "conversation"; edge?: boolean }) {
   const { t, language, current, names, actions, onReply, onCloseThread } = props;
   const callable = useCallable(props.people, current);
   // What was said to the reader alone in it stands among its replies.
@@ -145,7 +150,7 @@ export function ThreadPane(props: FrameProps & { current: Conversation; talk?: {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!leave || props.talk || edited || !(event.target instanceof Element && event.target.closest(".m-composer")) || !leavesBox(event)) return;
     event.preventDefault();
-    closeThread(thread.parent.ts, leave, props.inSplit === "conversation" ? ".m-split-conversation" : props.split && !props.onBack ? undefined : ".m-view");
+    leave();
   };
   const pane = (
     <CalledIn.Provider value={current}><aside className={props.talk ? "m-thread m-talk" : props.inSplit ? "m-thread m-split-pane" : "m-thread"} aria-label={t(props.talk ? "talkNow" : "thread")} onKeyDown={onKeyDown}>

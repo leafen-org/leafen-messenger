@@ -5,12 +5,14 @@
 // changes.
 import { useSyncExternalStore } from "react";
 
+import { ByPlace } from "./renumbered";
+
 /** One going up: its name, how large it is, and how much of it is up. */
 export type GoingUp = { key: string; name: string; size: number; sent: number };
 /** What goes up from a place, and, with nothing going, whether the last that did is up. */
 type Place = { files: GoingUp[]; up: boolean };
 
-const going = new Map<string, Place>();
+const going = new ByPlace<Place>();
 const NONE: Place = { files: [], up: false };
 const listeners = new Set<() => void>();
 

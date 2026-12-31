@@ -231,7 +231,7 @@ func (w *web) chatUpdate(ctx context.Context, call *slackapi.Call) (slackapi.Res
 			return nil, slackapi.Refuse("cant_update_message")
 		}
 		if me.app == "" {
-			if err := w.editable(ctx, me, message); err != nil {
+			if err := w.editable(ctx, me, channel, message); err != nil {
 				return nil, err
 			}
 		}
@@ -240,13 +240,13 @@ func (w *web) chatUpdate(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	// What a workflow posted, its managers change while the workspace lets
 	// them (admin › permissions).
 	if postedByWorkflow(message) && me.app == "" {
-		if may, err := w.workflowMessageRight(ctx, me, message, false); err != nil || !may {
+		if may, err := w.workflowMessageRight(ctx, me, channel, message, false); err != nil || !may {
 			return nil, errors.Join(err, slackapi.Refuse("cant_update_message"))
 		}
 		return w.editMessage(ctx, me, channel, message, call, false)
 	}
 	if me.app == "" {
-		if err := w.editable(ctx, me, message); err != nil {
+		if err := w.editable(ctx, me, channel, message); err != nil {
 			return nil, err
 		}
 	}
@@ -257,16 +257,20 @@ func (w *web) chatUpdate(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	return w.editMessage(ctx, me, channel, message, call, false)
 }
 
-// editable refuses a message its writer may change no more.
-func (w *web) editable(ctx context.Context, me caller, message store.Stored) error {
-	set, err := rulesOf(ctx, me.data, me.workspace.ID)
-	if err != nil || set.Edits < 0 {
+// editable refuses a message its writer may change no more, by the rules of
+// where it stands.
+func (w *web) editable(ctx context.Context, me caller, channel store.Channel, message store.Stored) error {
+	places, err := channelHolds(ctx, me, channel)
+	if err != nil {
 		return err
 	}
-	if set.Edits == 0 || w.now().Sub(time.UnixMicro(message.TS)) > time.Duration(set.Edits)*time.Minute {
-		return slackapi.Refuse("edit_window_closed")
+	closed, err := anyRule(ctx, me.data, places, func(set rules) bool {
+		return set.Edits == 0 || set.Edits > 0 && w.now().Sub(time.UnixMicro(message.TS)) > time.Duration(set.Edits)*time.Minute
+	})
+	if err == nil && closed {
+		err = slackapi.Refuse("edit_window_closed")
 	}
-	return nil
+	return err
 }
 
 // deletable refuses whoever may not delete a message: its writer may, where
@@ -287,20 +291,28 @@ func (w *web) deletable(ctx context.Context, me caller, channel store.Channel, m
 	} else if !ours {
 		return slackapi.Refuse("cant_delete_message")
 	}
-	person, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
+	me, role, err := asIn(ctx, me, channel)
 	if err != nil {
 		return err
 	}
-	if isAdmin(person.Role) && (own || channel.IsMember && (channel.Kind == "public" || channel.Kind == "private")) {
+	if isAdmin(role) && (own || channel.IsMember && (channel.Kind == "public" || channel.Kind == "private")) {
 		return nil
 	}
 	if postedByWorkflow(message) {
-		if may, err := w.workflowMessageRight(ctx, me, message, true); err != nil || may {
+		if may, err := w.workflowMessageRight(ctx, me, channel, message, true); err != nil || may {
 			return err
 		}
 	}
 	if !own {
 		return slackapi.Refuse("cant_delete_message")
 	}
-	return w.allowed(ctx, me, false, func(set rules) string { return set.Deletes })
+	places, err := channelHolds(ctx, me, channel)
+	if err != nil {
+		return err
+	}
+	kept, err := anyRule(ctx, me.data, places, func(set rules) bool { return set.Deletes == "admins" })
+	if err == nil && kept {
+		err = slackapi.Refuse("restricted_action")
+	}
+	return err
 }

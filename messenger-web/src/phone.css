@@ -107,25 +107,26 @@
   .m-rail-end > :not(:first-child, :last-child) {
     display: none;
   }
-  /* Its menu stands over the early access card (8), as every menu does. */
+  /* Its menu stands over a card in the window's corner (8), as every menu does. */
   .m-rail-end:has(.m-menu) {
     z-index: 30;
   }
-  /* The early access card stands above the tabs at the bottom, or the box
-     written in; its mark is beside the workspace's name. */
+  /* A card in the window's corner stands above the tabs at the bottom, or the box
+     written in. */
   :root {
     --leafen-early-access-offset: max(64px, var(--card-from));
   }
   /* At home, over the round button for what is new too. */
   :root:has(.m-client[data-tab="home"]:not([data-inside]) > :not(.m-whole).m-panel) {
-    --over-round: calc(128px + env(safe-area-inset-bottom));
-    --leafen-early-access-offset: max(128px, var(--card-from));
+    --over-round: max(128px + env(safe-area-inset-bottom), var(--over-bands, 0px) + 64px);
+    --leafen-early-access-offset: max(128px, var(--over-bands, 0px) + 64px, var(--card-from));
   }
   /* What can be made new, within the thumb's reach. */
   .m-rail-end > :first-child {
     position: fixed;
     inset-inline-end: 16px;
-    bottom: calc(76px + env(safe-area-inset-bottom));
+    /* Over a band along the foot, whose own button it covered. */
+    bottom: max(76px + env(safe-area-inset-bottom), var(--over-bands, 0px) + 12px);
   }
   .m-rail-end > :first-child .m-rail-round {
     width: 52px;
@@ -162,7 +163,7 @@
     min-height: 40px;
   }
   /* The files' list, as Home's. */
-  .m-files-nav button:not(.m-icon-button, .m-file-tick),
+  .m-files-nav :is(button:not(.m-icon-button, .m-file-tick), a),
   .m-files-nav h2 {
     min-height: 40px;
   }
@@ -418,13 +419,10 @@
     box-shadow: none;
   }
 
-  /* The box to write in. */
+  /* The box to write in; under it, room for who is typing and for what is said while the live line
+     is down: always, so that the box stays where it is as either comes and goes. */
   .m-composer {
-    margin: 0 8px 8px;
-  }
-  /* Room under it for what is said there while the live line is down. */
-  .m-composer:has(> .m-cut-line) {
-    margin-block-end: 24px;
+    margin: 0 8px 20px;
   }
   .m-composer [contenteditable] {
     font-size: 16px;
@@ -440,8 +438,8 @@
   .m-select-list > [role="option"] {
     padding-block: 9px;
   }
-  /* What was just done, over the box written in or the tabs, whose buttons it would cover, and the
-     early access card. */
+  /* What was just done, over the box written in or the tabs, whose buttons it would cover, and a
+     card in the window's corner. */
   .m-toast:not(.m-toast-gone) {
     inset-inline: auto 12px;
     bottom: calc(max(var(--phone-tabs-tall, 0px), var(--over-composer, 0px), var(--over-early-card)) + 8px);
@@ -506,6 +504,14 @@
   .m-outside-photo {
     flex-direction: column-reverse;
     gap: 20px;
+  }
+  /* "파일 세부정보 편집": the picture over its name and description, low enough for both to be in sight. */
+  .m-file-details-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+  .m-file-details-picture {
+    height: 220px;
   }
   .m-themes {
     grid-template-columns: repeat(2, minmax(0, 1fr));

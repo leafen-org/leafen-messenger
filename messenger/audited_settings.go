@@ -72,7 +72,7 @@ func prefsOf(set rules, shown settings) map[string]any {
 	for kind, name := range prefKinds {
 		keeps, own := shown.Retention[kind]
 		if !own {
-			keeps = keeping{Days: set.KeepMessages}
+			keeps = keepingWire{Days: set.KeepMessages}
 		}
 		prefs[name] = map[string]any{"days": keeps.Days, "edits": keeps.Edits}
 	}
@@ -112,10 +112,10 @@ func auditPrefs(writer *store.Writer, me caller, was, now map[string]any, at tim
 	return nil
 }
 
-// prefNamed are the settings that hold channels, people or user groups by their
-// IDs: a record names each beside its ID.
+// prefNamed are the settings that hold channels, people, user groups or apps by
+// their IDs: a record names each beside its ID.
 var prefNamed = []string{"enterprise_default_channels", "start_channel", "invite_requests_approval_channel", "slack_connect_requests_channel", "workflow_publishers", "slack_connect_dms_chosen",
-	"app_managers_chosen", "app_requests_channel"}
+	"app_managers_chosen", "app_requests_channel", "top_agents_pinned"}
 
 // auditPref records one setting, with what it was and what it is.
 func auditPref(writer *store.Writer, me caller, name string, was, now any, at time.Time) error {

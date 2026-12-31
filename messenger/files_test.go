@@ -66,8 +66,9 @@ func filesFor(service *Service) {
 				delete(memory.kept, key)
 				return nil
 			},
-			List: func(context.Context, string) ([]storedfiles.Info, error) { return nil, nil },
-			Room: func(int64) error { return nil },
+			List:     func(context.Context, string) ([]storedfiles.Info, error) { return nil, nil },
+			Room:     func(int64) error { return nil },
+			Clearing: func() (func(), bool, error) { return func() {}, true, nil },
 		})
 		memoryArea = storedfiles.Register(Name, func(context.Context, string) (bool, error) { return true, nil })
 	})

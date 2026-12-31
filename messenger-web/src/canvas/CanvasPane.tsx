@@ -14,6 +14,7 @@ import { useLive } from "../liveBus";
 import { useGivenTitle } from "../useTabTitle";
 import { CanvasContext, type CanvasNames } from "./canvasNames";
 import { AskAccess } from "../AskAccess";
+import { givenRulesChanged } from "../workspaceRules";
 import { CanvasEditor } from "./CanvasEditor";
 import { useTypedTitle } from "./typedTitle";
 import { useCanvasLive } from "./useCanvasLive";
@@ -42,7 +43,6 @@ export type CanvasProps = CanvasNames & {
   onClose?: () => void;
 };
 
-/** What a canvas says around itself (canvases.info). */
 /** A canvas as canvases.info answers it. */
 export type CanvasInfo = CanvasObject;
 
@@ -66,7 +66,7 @@ export default function CanvasPane(props: CanvasProps) {
     };
   }, [id, turn, live?.access]);
   useLive((event) => {
-    if (event.type === "file_change" && event.file_id === id) setTurn((n) => n + 1);
+    if ((event.type === "file_change" && event.file_id === id) || givenRulesChanged(event)) setTurn((n) => n + 1);
     if (event.type === "file_deleted" && event.file_id === id) props.onGone();
   });
   // The browser tab is called by its name, as it is typed — on a page of its

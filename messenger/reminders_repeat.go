@@ -27,6 +27,8 @@ import (
 type repeated struct {
 	reminderRepeatWire
 	Clock string `json:"clock"`
+	// Came is the latest moment it came, by the clock then, 0 before its first (clock_back.go).
+	Came int64 `json:"came,omitempty"`
 }
 
 // weekdayNames are the days as a recurrence names them, by time.Weekday.
@@ -194,6 +196,15 @@ func (w *web) repeatingDue(ctx context.Context, data *store.Store) {
 		}
 		todo := "Td" + strings.TrimPrefix(one.ID, "Rm") + "R"
 		next := repeat.next(time.Unix(one.DueAt, 0), w.now())
+		before, err := w.restoredPast(ctx, one.DueAt)
+		if err != nil {
+			continue
+		}
+		if before || repeat.passed(one.DueAt, w.now()) {
+			_ = data.Write(ctx, func(writer *store.Writer) error { return writer.PutOffReminder(one.ID, next.Unix(), one.Repeat) })
+			continue
+		}
+		one.Repeat = repeat.kept()
 		if err := data.Write(ctx, func(writer *store.Writer) error { return writer.ReminderComes(one, todo, next.Unix(), w.now()) }); err != nil {
 			continue
 		}

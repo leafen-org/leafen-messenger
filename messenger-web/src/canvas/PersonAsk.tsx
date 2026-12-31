@@ -2,6 +2,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 
 import { Confirm } from "../Confirm";
+import { toldApart } from "../peopleNames";
 import { SelectField } from "../SelectField";
 import { Avatar } from "../ui";
 import { PeopleContext } from "../usePeople";
@@ -18,7 +19,7 @@ export function PersonAsk({ t, onClose, onPick }: { t: Words; onClose: () => voi
     <Confirm t={t} roomy className="m-person-ask" title={t("canvasPersonAdd")} no={t("close")} yes={t("insertWord")} off={!picked} onClose={onClose} onYes={() => (onClose(), onPick(picked))}>
       <div ref={field}>
         <SelectField label={t("canvasPersonFind")} placeholder={t("canvasPersonFind")} search value={picked} onChange={setPicked}
-          options={people.map((one) => ({ ...one, icon: <Avatar name={one.label} size={20} id={one.value} /> }))} />
+          options={people.map((one) => ({ ...one, about: toldApart(one.value) || undefined, icon: <Avatar name={one.label} size={20} id={one.value} /> }))} />
       </div>
     </Confirm>
   );

@@ -28,6 +28,15 @@ func (w *web) registerTabs(api *slackapi.API) {
 // mostTabs is how many tabs a conversation keeps.
 const mostTabs = 50
 
+// roomAtTop refuses one more tab to a conversation that keeps as many as one may.
+func roomAtTop(ctx context.Context, me caller, channel store.Channel) error {
+	tabs, err := me.data.Tabs(ctx, channel.PK)
+	if err == nil && len(tabs) >= mostTabs {
+		err = slackapi.Refuse("too_many_tabs")
+	}
+	return err
+}
+
 // tabID makes a tab's ID, Ct and letters.
 func tabID() (string, error) { return ids.Named("Ct", 12) }
 
@@ -36,19 +45,37 @@ type topChange int
 
 const (
 	// tabRow is one to the row of tabs itself: a tab added — a canvas, a list
-	// or a folder made there among them —, taken off, moved, shown or hidden.
+	// or a folder made there among them —, taken off, moved, shown or hidden,
+	// called something else or told what it says of itself.
 	tabRow topChange = iota
-	// tabInside is one to what a tab holds or is called: a folder's links and
-	// files, its name, its going. It stays everyone's there whatever the
-	// channel's rule says of the row.
+	// tabInside is one to a folder: its links and files, its name, its going.
+	// It stays everyone's there whatever the channel's rule says of the row, but
+	// for who may not post there (topsHere).
 	tabInside
 )
 
-// tabChannel is a conversation whose top the caller may change so: one they
-// are in and that still goes on, by its rule of who changes its tabs. Every
-// method that adds, changes or takes away a tab, a folder, or a link or a
-// file in one asks here, and nowhere else.
+// tabChannel is a conversation whose top the caller may change so, by its rules
+// of who posts there and who changes its tabs. Every method that adds, changes
+// or takes away a tab, a folder, or a link or a file in one asks here, and
+// nowhere else.
 func (w *web) tabChannel(ctx context.Context, me caller, id string, what topChange) (store.Channel, error) {
+	channel, err := w.topChannel(ctx, me, id)
+	if err != nil {
+		return channel, err
+	}
+	if what == tabInside {
+		may, err := w.topsHere(ctx, me, channel)
+		if err == nil && !may {
+			err = slackapi.Refuse("restricted_action")
+		}
+		return channel, err
+	}
+	return channel, w.refuseAct(ctx, me, channel, changesTabs)
+}
+
+// topChannel is a conversation whose top may change at all: one the caller is
+// in and that still goes on.
+func (w *web) topChannel(ctx context.Context, me caller, id string) (store.Channel, error) {
 	channel, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, id)
 	switch {
 	case errors.Is(err, store.ErrNotFound), err == nil && !readable(me, channel):
@@ -60,20 +87,26 @@ func (w *web) tabChannel(ctx context.Context, me caller, id string, what topChan
 	case channel.Archived:
 		return channel, slackapi.Refuse("is_archived")
 	}
-	if err := w.unpartedIn(ctx, me, channel, ""); err != nil {
-		return channel, err
+	if !me.unjudged() {
+		if err := w.readAlone(ctx, me, channel); err != nil {
+			return channel, err
+		}
 	}
-	if what == tabInside {
-		return channel, nil
-	}
-	return channel, w.refuseAct(ctx, me, channel, "can_change_tabs")
+	return channel, w.unpartedIn(ctx, me, channel, "")
 }
 
-// tabObjects are tabs as they are told: a folder's only to a screen that
-// asks for them, as one that doesn't know them would take it for a canvas.
-func tabObjects(tabs []store.Tab, folders bool) []conversationTabWire {
+// tabObjects are tabs as they are told: a folder's and a link's only to a
+// screen that asks for them, as one that doesn't know them would take it for a
+// canvas.
+func tabObjects(tabs []store.Tab, folders, links bool) []conversationTabWire {
 	objects := []conversationTabWire{}
 	for _, tab := range tabs {
+		if link := tab.Link(); link != "" {
+			if links {
+				objects = append(objects, conversationTabWire{ID: tab.ID, Type: "link", Label: tab.Label, Data: &conversationTabDataWire{Link: link, Icon: tab.Icon}})
+			}
+			continue
+		}
 		if tab.Kind == store.FolderTab {
 			if folders {
 				objects = append(objects, conversationTabWire{ID: tab.ID, Type: "folder", Data: &conversationTabDataWire{FolderID: tab.Target, Title: tab.Title}})
@@ -110,7 +143,11 @@ func (w *web) tabsList(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if err != nil {
 		return nil, err
 	}
-	tabs, err := w.tabsFor(ctx, me, channel)
+	all, err := me.data.Tabs(ctx, channel.PK)
+	if err != nil {
+		return nil, err
+	}
+	tabs, err := tabsSeen(ctx, me, all)
 	if err != nil {
 		return nil, err
 	}
@@ -126,14 +163,15 @@ func (w *web) tabsList(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if err != nil {
 		return nil, err
 	}
-	answer := tabsListAnswer{Tabs: tabObjects(tabs, flag(call, "folders")), HasFiles: has, IsOrdered: ordered}
+	answer := tabsListAnswer{Tabs: tabObjects(tabs, flag(call, "folders"), flag(call, "links")), HasFiles: has, IsOrdered: ordered, IsFull: len(all) >= mostTabs}
 	if own != "" {
 		answer.Canvas = &conversationOwnCanvasWire{FileID: own, IsEmpty: empty}
 	}
+	w.iconsLater(ctx, me, channel)
 	return slackapi.Answer(answer), nil
 }
 
-// tabsAdd puts a canvas or a list the caller may open at a conversation's top; its
+// tabsAdd puts a link (addLinkTab), a file (addFileTab), or a canvas or a list the caller may open at a conversation's top; its
 // people who couldn't open it then may, when the caller may give it to them
 // (givesAtTop), as access_level asks. What they may do with one they had stays.
 func (w *web) tabsAdd(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -144,6 +182,9 @@ func (w *web) tabsAdd(ctx context.Context, call *slackapi.Call) (slackapi.Result
 	channel, err := w.tabChannel(ctx, me, arg(call, "channel"), tabRow)
 	if err != nil {
 		return nil, err
+	}
+	if arg(call, "link") != "" {
+		return w.addLinkTab(ctx, me, channel, call)
 	}
 	if plain, err := me.data.FileByID(ctx, arg(call, "file_id")); err == nil && !plain.Given() {
 		return w.addFileTab(ctx, me, channel, plain)
@@ -157,7 +198,7 @@ func (w *web) tabsAdd(ctx context.Context, call *slackapi.Call) (slackapi.Result
 	}
 	if err == nil && channel.ExtShared {
 		kind := map[bool]string{true: "lists", false: "canvases"}[file.Filetype == store.ListFiletype]
-		if err := w.refuseAcross(ctx, me, me.workspace.ID, kind); err != nil {
+		if err := w.refuseAcrossIn(ctx, me, channel, kind); err != nil {
 			return nil, err
 		}
 	}
@@ -170,12 +211,8 @@ func (w *web) tabsAdd(ctx context.Context, call *slackapi.Call) (slackapi.Result
 	if file.Filetype == store.ListFiletype {
 		kind = "list"
 	}
-	tabs, err := me.data.Tabs(ctx, channel.PK)
-	if err != nil {
+	if err := roomAtTop(ctx, me, channel); err != nil {
 		return nil, err
-	}
-	if len(tabs) >= mostTabs {
-		return nil, slackapi.Refuse("too_many_tabs")
 	}
 	gives, err := w.givesAtTop(ctx, me, file, access)
 	if err != nil {
@@ -250,27 +287,15 @@ func (w *web) tabsRename(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	if utf8.RuneCountInString(label) > 80 {
 		return nil, slackapi.Refuse("name_too_long")
 	}
-	return w.changeTabs(ctx, call, tabInside, func(writer *store.Writer, _ caller, channel store.Channel) error {
+	return w.changeTabs(ctx, call, tabRow, func(writer *store.Writer, _ caller, channel store.Channel) error {
 		return writer.RenameTab(channel.PK, arg(call, "tab_id"), label)
 	})
 }
 
 // tabsPostUpdates says whether a canvas tab tells its conversation of the
-// canvas's updates (a choice in the tab's menu), for everyone there; one who
-// may post there changes it.
+// canvas's updates (a choice in the tab's menu), for everyone there.
 func (w *web) tabsPostUpdates(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
-	me, err := w.people.member(ctx, call)
-	if err != nil {
-		return nil, err
-	}
-	channel, err := w.tabChannel(ctx, me, arg(call, "channel"), tabInside)
-	if err != nil {
-		return nil, err
-	}
-	if err := w.mayPost(ctx, me, channel, false, false); err != nil {
-		return nil, err
-	}
-	return w.changeTabs(ctx, call, tabInside, func(writer *store.Writer, _ caller, channel store.Channel) error {
+	return w.changeTabs(ctx, call, tabRow, func(writer *store.Writer, _ caller, channel store.Channel) error {
 		return writer.SetTabUpdates(channel.PK, arg(call, "tab_id"), flag(call, "post_updates"))
 	})
 }

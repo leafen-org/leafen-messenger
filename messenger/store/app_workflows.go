@@ -81,7 +81,7 @@ func (w *Writer) SetReach(workflow, usable string, reach Reach) error {
 // AppWorkflows are an app's workflows in a workspace ("" for any), each by
 // one of its triggers, the last made first.
 func (store *Store) AppWorkflows(ctx context.Context, app, workspace string) ([]Workflow, error) {
-	return store.workflows(ctx, `WHERE w.app = ?1 AND w.app != '' AND w.deleted_at IS NULL AND (?2 = '' OR w.workspace = ?2) ORDER BY w.created_at DESC, w.id`, app, workspace)
+	return store.workflows(ctx, `WHERE w.app = ?1 AND w.app != '' AND w.deleted_at IS NULL AND (?2 = '' OR w.workspace = ?2) ORDER BY w.created_at DESC, w.rowid DESC`, app, workspace)
 }
 
 // stopAppWorkflows lets go of what started an app's workflows where an

@@ -43,6 +43,8 @@ func ToolGroups() []agenttools.Group {
 		{Name: Name + "-admin", Tools: made(adminTools()),
 			About: "Leafen Messenger for its administrators: members and guests, invitations, the workspace's rules, its audit log and importing a Slack workspace (its owners'), custom emoji, " +
 				"every workflow, and apps: approving and making them."},
+		{Name: Name + "-organization", Tools: made(organizationTools()),
+			About: "An organization of several Leafen Messenger workspaces: who its owners and administrators are, making someone an owner of all of it, and transferring its ownership."},
 		{Name: Name + "-analytics", Tools: made(analyticsTools()),
 			About: "Leafen Messenger's analytics and security advisor, for those who look after it: how a workspace or the whole organization uses it, day by day and by member, channel, huddle, workflow and agent."},
 		{Name: Name + "-compliance", Tools: made(complianceTools()),
@@ -139,7 +141,9 @@ const (
 	aCursor  = "The next_cursor of the answer before, for its next page."
 	// aWorkspace is one of the person's, for a tool about one.
 	aWorkspace = "Which workspace (T…), from messenger-find-workspaces; the person's first when left out."
-	inWords    = "Slack's format: *bold*, _italic_, ~struck~, `code`, <https://example.com|a link>, <@U…> for a person, <#C…> for a channel, <!channel> and <!here> for everyone there; lines are lines."
+	// orWhole is that for a role, which may be the organization's too.
+	orWhole = aWorkspace + " The organization's own ID (E…, the enterprise_id of messenger-list-org-members) is for all of it."
+	inWords = "Slack's format: *bold*, _italic_, ~struck~, `code`, <https://example.com|a link>, <@U…> for a person, <#C…> for a channel, <!channel> and <!here> for everyone there; lines are lines."
 )
 
 func messageTools() []apiTool {
@@ -158,13 +162,14 @@ func messageTools() []apiTool {
 			about: "Lists the workspace's people: ID (U…), names, title, email, status, and whether they have left, a page at a time. Give query for those whose name, title or email holds it. There are more while response_metadata has a next_cursor: give it as cursor.",
 			input: map[string]any{"query": text("Part of a name, title or email."), "limit": count("How many to answer, 1 to 1000 (100 by default)."), "cursor": text(aCursor)}},
 		{name: "read-channel", title: "Read a conversation's messages", method: "conversations.history", reads: true, top: true, always: map[string]any{"brief": true},
-			about: "Reads a conversation's messages, the newest first, each with who wrote it, its time (ts), text, reactions, files and how many replies its thread has (messenger-read-thread reads those). oldest and latest bound the time.",
+			about: "Reads a conversation's messages, the newest first, each with who wrote it, its time (ts), text, what its cards say (cards), reactions, files, how many replies its thread has (messenger-read-thread reads those) and its address (permalink). oldest and latest bound the time. " +
+				"With oldest, threads_with_new_replies are the threads begun before it that were answered since, each with its first message and how many replies came (new_replies): what was corrected or added there is in no message here, so read each with messenger-read-thread and the same oldest.",
 			input: with(map[string]any{"channel": text(aChannel), "oldest": text("Only messages after this ts (or Unix seconds)."), "latest": text("Only messages before this ts (or Unix seconds).")}), needs: []string{"channel"}},
 		{name: "read-thread", title: "Read a thread", method: "conversations.replies", reads: true, top: true, always: map[string]any{"brief": true},
-			about: "Reads a message and the replies in its thread, the oldest first.",
-			input: with(map[string]any{"channel": text(aChannel), "ts": text("The ts of the thread's first message.")}), needs: []string{"channel", "ts"}},
+			about: "Reads a message and the replies in its thread, the oldest first, each with its address (permalink).",
+			input: with(map[string]any{"channel": text(aChannel), "ts": text("The ts of the thread's first message."), "oldest": text("Only replies after this ts (or Unix seconds), beside the first message.")}), needs: []string{"channel", "ts"}},
 		{name: "search", title: "Search messages", method: "search.messages", reads: true, top: true, always: map[string]any{"brief": true},
-			about: "Searches the messages the person may read, the best first. Takes Slack's search words: from:@name, to:@name, in:#channel, with:@name, before:2026-01-31, after:, on:, has:link, has:file, has::eyes:, is:thread, \"exact words\", -word.",
+			about: "Searches the messages the person may read, the best first, each with its text, what its cards say (cards) and its files. Takes Slack's search words: from:@name, to:@name, in:#channel, with:@name, before:2026-01-31, after:, on:, has:link, has:file, has::eyes:, is:thread, \"exact words\", -word.",
 			input: map[string]any{"query": text("What to look for."), "sort": text("score (the default) or timestamp for the newest first."), "count": count("How many, 1 to 100 (20 by default)."), "page": count("Which page, from 1.")}, needs: []string{"query"}},
 		{name: "send-message", title: "Send a message", method: "chat.postMessage", top: true,
 			about: "Sends a message as the person, in a channel they are in or a direct message; with thread_ts as a reply in a thread. To write to someone for the first time, get the conversation from messenger-open-conversation.",
@@ -348,9 +353,9 @@ func adminTools() []apiTool {
 				"team_discoverability": text("Who of the organization finds it: open, invite_only (by default), closed or unlisted.")},
 			needs: []string{"team_name", "team_domain"}},
 		{name: "list-members", title: "List the workspace's members", method: "admin.users.list", reads: true, about: "Lists every member with their role, email, when they joined and whether they are active; for administrators."},
-		{name: "make-admin", title: "Make a member an administrator", method: "admin.users.setAdmin", about: "Makes a member an administrator of the workspace.", input: map[string]any{"user_id": user}, needs: []string{"user_id"}},
-		{name: "make-member", title: "Make someone a regular member", method: "admin.users.setRegular", about: "Makes an administrator or a guest a regular member.", input: map[string]any{"user_id": user}, needs: []string{"user_id"}},
-		{name: "make-guest", title: "Make a member a guest", method: "admin.users.setGuest", about: "Makes a member a guest of some channels alone: they leave every other, private ones the caller isn't in among them unless keep_private_channels.",
+		{name: "make-admin", title: "Make a member an administrator", method: "admin.users.setAdmin", about: "Makes a member an administrator of the workspace, or of the whole organization with its ID as team_id.", input: map[string]any{"user_id": user, "team_id": text(orWhole)}, needs: []string{"user_id"}},
+		{name: "make-member", title: "Make someone a regular member", method: "admin.users.setRegular", about: "Makes an administrator or a guest a regular member; with the organization's ID as team_id, one of its owners or administrators no more than a member of it, in every workspace of it.", input: map[string]any{"user_id": user, "team_id": text(orWhole)}, needs: []string{"user_id"}},
+		{name: "make-guest", title: "Make a member a guest", method: "admin.users.setGuest", about: "Makes a member a guest of some channels of the workspace alone: they leave every other of it, private ones the caller isn't in among them unless keep_private_channels.",
 			input: map[string]any{"user_id": user, "channel_ids": listOf("The channels (C…) they stay in or come into."), "keep_private_channels": yes("Keep them in the private channels they are in that the caller isn't."), "is_ultra_restricted": yes("A guest of one channel."), "expiration_ts": count("Until when, in Unix seconds.")}, needs: []string{"user_id", "channel_ids"}},
 		{name: "deactivate-member", title: "Deactivate a member", method: "admin.users.remove", about: "Takes a member out of the workspace; what they wrote stays, and messenger-activate-member has them back. Their account on the server goes on: still_uses names the server's other services still open to them, for your person to know, and response_metadata says how those are closed.", input: map[string]any{"user_id": user}, needs: []string{"user_id"}},
 		{name: "transfer-ownership", title: "Transfer the workspace's ownership", method: "admin.workspace.transferOwnership",

@@ -37,17 +37,19 @@ var publicTextTypes = map[string]bool{
 // publicPictureTypes are the pictures a page shows as themselves.
 var publicPictureTypes = map[string]bool{"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "image/avif": true, "image/bmp": true}
 
-type publicPageWords struct{ Wrap, Download, SharedFrom string }
+type publicPageWords struct{ Wrap, Download, SharedFrom, Stays string }
 
 var publicWords = map[string]publicPageWords{
-	"en": {Wrap: "Wrap", Download: "Download", SharedFrom: "Public file shared from Leafen Messenger"},
-	"ko": {Wrap: "래핑", Download: "다운로드", SharedFrom: "리펜 메신저에서 공유한 공개 파일"},
+	"en": {Wrap: "Wrap", Download: "Download", SharedFrom: "Public file shared from Leafen Messenger",
+		Stays: "The workspace that shared this file keeps it from being opened or downloaded here."},
+	"ko": {Wrap: "래핑", Download: "다운로드", SharedFrom: "리펜 메신저에서 공유한 공개 파일",
+		Stays: "이 파일을 공유한 워크스페이스가 여기에서는 열거나 다운로드하지 못하게 했습니다."},
 }
 
 type publicPage struct {
 	Language, Title, Name, Size, Kind, Raw string
 	Lines                                  []string
-	Picture, Video, Sound                  bool
+	Picture, Video, Sound, Stays           bool
 	Words                                  publicPageWords
 }
 
@@ -91,6 +93,7 @@ footer img{width:20px;height:20px}
 {{else if .Picture}}<img class="media" src="{{.Raw}}" alt="{{.Name}}">
 {{else if .Video}}<video class="media" src="{{.Raw}}" controls></video>
 {{else if .Sound}}<audio src="{{.Raw}}" controls></audio>
+{{else if .Stays}}<p>{{.Words.Stays}}</p>
 {{else}}<a class="download" href="{{.Raw}}?download=1">{{.Words.Download}}</a>
 {{end}}
 </main>
@@ -159,7 +162,16 @@ func (w *web) servePublicPage(response http.ResponseWriter, request *http.Reques
 		page.Title = file.Title
 	}
 	media, _, _ := strings.Cut(file.Mimetype, ";")
+	// Kept from being downloaded where it is opened, it is shown where it may be
+	// seen, and has no button; else it says why.
+	kept, err := stays(ctx, data, caller{}, file)
+	if err != nil {
+		refusedStaying(response, err)
+		return
+	}
+	page.Stays = kept != staysNot
 	switch {
+	case kept == staysUnseen:
 	case (strings.HasPrefix(media, "text/") || publicTextTypes[media]) && file.Size <= publicTextMost:
 		content, err := area.Open(ctx, file.StoredKey)
 		if err != nil {
@@ -209,6 +221,14 @@ func (w *web) servePublicFile(response http.ResponseWriter, request *http.Reques
 	file, ok := w.publicFileOf(ctx, data, request.PathValue("key"))
 	if !ok {
 		http.NotFound(response, request)
+		return
+	}
+	if kept, err := stays(ctx, data, caller{}, file); err != nil || kept == staysUnseen ||
+		kept == staysUntaken && (taking(request) || !servedfiles.Decide(file.Name, file.Mimetype, false).InPlace()) {
+		if err == nil {
+			err = refuseStaying()
+		}
+		refusedStaying(response, err)
 		return
 	}
 	content, err := area.Open(ctx, file.StoredKey)

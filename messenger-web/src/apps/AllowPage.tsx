@@ -15,7 +15,7 @@ import { useGivenTitle } from "../useTabTitle";
 import type { Words } from "../words";
 import { AppMark } from "./AppMark";
 import type { Place } from "../sidebar";
-import type { AppAdministers } from "../appsWire.generated";
+import type { OauthAskAnswer } from "../oauthWire.generated";
 import { Administers } from "./Administers";
 import { AskForApp } from "./AskForApp";
 import { AddNow, placesRead, useOrgPlaces } from "./OrgInstall";
@@ -23,28 +23,9 @@ import { grouped, ScopeFold } from "./ScopeFold";
 import { ACTIONS, VIEWS, type ScopeGroup } from "./scopeGroups";
 import "./allow.css";
 
-export type Asked = {
-  app: { id: string; name: string; description?: string; image?: string };
-  bot_scopes: string[];
-  user_scopes: string[];
-  team: string;
-  // The workspace it is installed into: its webhook's channel is one of its.
-  team_id?: string;
-  asks_channel?: boolean;
-  bot_name?: string;
-  unfurl_domains?: string[] | null;
-  // One that may be installed over the whole organization, to its administrators.
-  can_install_org?: boolean;
-  org_name?: string;
-  // Why the reader may not install it in the workspace; where the administrators approve it first, whether they
-  // asked already, may ask, and have to say why.
-  may_not_install?: string;
-  is_requested?: boolean;
-  may_request?: boolean;
-  needs_reason?: boolean;
-  // Of one that asks to administer.
-  administers?: AppAdministers;
-};
+/** What an app asks for, as the server says it (oauth.v2.ask), or as much of
+ * it as whoever looks after one here knows of theirs (InstallAsk.tsx). */
+export type Asked = Pick<OauthAskAnswer, "app" | "bot_scopes" | "user_scopes" | "team"> & Partial<OauthAskAnswer>;
 
 const ICONS: Record<ScopeGroup, typeof I.Person> = { uc: I.Person, cc: I.Bubbles, wc: I.Apps, ua: I.Person, ca: I.Bubbles, wa: I.Apps, aa: I.Gear };
 

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"leafen.org/leafen/leafen-messenger/messenger/store"
+
+	"leafen.org/leafen/internal/account"
 )
 
 // sharing is two servers and a channel of A's, which B's people are invited
@@ -30,8 +32,13 @@ const (
 
 func newSharing(t *testing.T, name string) *sharing {
 	t.Helper()
+	return newSharingChecked(t, name, nil)
+}
+
+func newSharingChecked(t *testing.T, name string, change func(*account.Checks)) *sharing {
+	t.Helper()
 	s := &sharing{t: t}
-	s.a, s.b, s.atA, s.atB = twoServers(t)
+	s.a, s.b, s.atA, s.atB = twoServersChecked(t, change)
 	for _, at := range []string{s.atA, s.atB} {
 		ok(t, callAt(t, at, lineAdmin, "ada@a.test", "admin.teams.create", map[string]string{"team_name": "Team", "team_domain": "team"}), "team")
 		for _, who := range []string{lineAdmin, lineMember, lineThird} {
@@ -160,7 +167,7 @@ func TestCopyTakesWhatItLacks(t *testing.T) {
 		}
 		// As a copy keeping messages for less time has it.
 		if err := s.b.Data().Write(ctx, func(writer *store.Writer) error {
-			if err := writer.Delete(pk, at, time.Now()); err != nil {
+			if err := writer.Delete(pk, at, 0, time.Now()); err != nil {
 				return err
 			}
 			return writer.ForgetTimes(pk, []int64{at})

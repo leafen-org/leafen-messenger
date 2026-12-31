@@ -97,7 +97,7 @@ func (w *web) shutOut(ctx context.Context, me, as caller, definition workflowdoc
 // who manages it, unless the account types keep its posting permissions from
 // them.
 func (w *web) mayAdmitFlow(ctx context.Context, me caller, channel store.Channel) (bool, error) {
-	if kept, err := keptFrom(ctx, me, "edit_posting_permissions"); err != nil || kept {
+	if kept, err := keptIn(ctx, me, channel, "edit_posting_permissions"); err != nil || kept {
 		return false, err
 	}
 	return w.mayManage(ctx, me, channel)

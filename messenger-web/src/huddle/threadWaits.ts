@@ -30,7 +30,7 @@ export function useThreadWaits(channel: string, root: string): boolean {
     }
     if (event.channel !== channel || event.thread_ts !== root) return;
     if (event.type === "thread_seen") setWaits(false);
-    else if (event.type === "thread_waits" || (event.type === "message" && isNews(event as { user?: unknown; subtype?: string }, me))) setWaits(true);
+    else if (event.type === "thread_waits" || (event.type === "message" && !event.is_ephemeral && isNews(event as { user?: unknown; subtype?: string }, me))) setWaits(true);
   });
   return waits;
 }

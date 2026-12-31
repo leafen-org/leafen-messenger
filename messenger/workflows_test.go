@@ -212,6 +212,32 @@ func TestWorkflowForm(t *testing.T) {
 	}
 }
 
+// TestKeywordStartValues has what a message with its words brings: its
+// timestamp and its channel's kind, and of a reply the message its thread is
+// under, which a step answers; of any other both of the thread's are empty.
+func TestKeywordStartValues(t *testing.T) {
+	routes, _, _ := listServer(t)
+	const admin, member = "admin00000000001", "member0000000002"
+	watched, told := channelOf(t, routes, admin, "watched"), channelOf(t, routes, admin, "told")
+	ok(t, call(t, routes, member, "conversations.join", map[string]string{"channel": watched}), "join")
+	workflowOf(t, routes, admin, "Words", map[string]any{"type": "keyword", "channels": []string{watched}, "groups": [][]string{{"printer"}}},
+		step("say", "send_channel", map[string]any{"channel": told, "message": words("at {{trigger.timestamp}} in {{trigger.channel_type}} under [{{trigger.thread}}] {{trigger.parent}}.")}),
+		step("back", "reply", map[string]any{"to": "{{trigger.parent}}", "message": words("Seen below")}))
+	say := func(text, thread string) string {
+		return ok(t, call(t, routes, member, "chat.postMessage", map[string]string{"channel": watched, "text": text, "thread_ts": thread}), "post")["ts"].(string)
+	}
+	first := say("It is broken", "")
+	reply := say("The printer, I mean", first)
+	until(t, "a reply's values", func() bool {
+		return has(textsIn(t, routes, admin, told), "at "+reply+" in public under ["+first+"] ") && has(textsIn(t, routes, admin, told), "/p"+strings.Replace(first, ".", "", 1))
+	})
+	until(t, "the answer to the thread's first message", func() bool {
+		return len(ok(t, call(t, routes, admin, "conversations.replies", map[string]string{"channel": watched, "ts": first}), "replies")["messages"].([]any)) == 3
+	})
+	alone := say("The printer again", "")
+	until(t, "a message's own values", func() bool { return has(textsIn(t, routes, admin, told), "at "+alone+" in public under [] .") })
+}
+
 // TestWorkflowStarts starts workflows by what happens: words in a message, a
 // reaction (once a message), someone joining, a list's item, a web request.
 // What a workflow does starts none.

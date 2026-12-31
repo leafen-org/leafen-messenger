@@ -5,12 +5,18 @@
 import { useEffect } from "react";
 
 import { AlikePlace, AT, ChannelWordsOf } from "./channelMark";
+import { useChannelArchived } from "./channelNames";
 import type { Conversation } from "./Frame";
 import { Message, type MessageActions, type ShownMessage } from "./Message";
 import { ReadEnd } from "./ReadEnd";
 import type { Read } from "./useRead";
 import { SavedFiles } from "./SavedFiles";
 import type { Words } from "./words";
+
+/** The conversation what follows was said in: an archived one keeps what was saved there, and says it is one by its mark. */
+function Where({ id, name }: { id: string; name: string }) {
+  return <div className="m-list-where"><ChannelWordsOf id={id} said={`# ${AT}`} name={name} archived={useChannelArchived(id)} /><AlikePlace id={id} /></div>;
+}
 
 export function SavedPage(props: {
   t: Words;
@@ -37,7 +43,7 @@ export function SavedPage(props: {
         <SavedFiles t={t} none={saved.length === 0} />
         {saved.map((item) => (
           <div key={`${item.channel}-${item.ts}`}>
-            <div className="m-list-where"><ChannelWordsOf id={item.channel} said={`# ${AT}`} name={props.channelName(item.channel) ?? item.channelName ?? ""} /><AlikePlace id={item.channel} /></div>
+            <Where id={item.channel} name={props.channelName(item.channel) ?? item.channelName ?? ""} />
             <Message t={t} language={props.language} message={item} follows={false} actions={{ ...props.actionsIn(placeOf(item)), onThread: undefined }} names={props.names} />
           </div>
         ))}

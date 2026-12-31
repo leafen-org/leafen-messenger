@@ -44,8 +44,8 @@ func (w *web) registerOlder(api *slackapi.API) {
 	api.Handle("blocks.validate", reading(w.blocksValidate))
 	api.Handle("auth.teams.list", reading(w.authTeams))
 	// The messenger's own, for its screens: a person's workspaces (the Web
-	// API's method is an app's alone).
-	api.Handle(clientTeamsMethod, reading(w.authTeams))
+	// API's method is an app's alone), and what they may in each.
+	api.Handle(clientTeamsMethod, reading(w.clientTeams))
 	api.Handle("migration.exchange", reading(w.migrationExchange))
 	// Retired in the Web API (sunset 2025-11-12): answered as it is answered
 	// there now, files.getUploadURLExternal and files.completeUploadExternal in
@@ -225,13 +225,42 @@ func (w *web) blocksValidate(ctx context.Context, call *slackapi.Call) (slackapi
 
 // authTeams are the workspaces a token is for.
 func (w *web) authTeams(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
-	me, err := w.people.member(ctx, call)
+	_, teams, err := w.teamsOf(ctx, call)
+	return slackapi.Answer(clientTeamsAnswer{Teams: teams}), err
+}
+
+// clientTeams are a person's workspaces, each with what they may there: a role
+// given in one is the one they have in it, and may be another in the next.
+func (w *web) clientTeams(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
+	me, teams, err := w.teamsOf(ctx, call)
 	if err != nil {
 		return nil, err
 	}
+	for at := range teams {
+		role, err := me.data.RoleIn(ctx, teams[at].ID, me.user.PK)
+		if err != nil {
+			return nil, err
+		}
+		teams[at].IsAdmin, teams[at].IsOwner = isAdmin(role), isOwner(role)
+		if teams[at].SeesAnalytics, err = seesAnalytics(ctx, me.data, teams[at].ID, role); err != nil {
+			return nil, err
+		}
+		if teams[at].Customizes, err = customizesIn(ctx, me, teams[at].ID, role); err != nil {
+			return nil, err
+		}
+	}
+	return slackapi.Answer(clientTeamsAnswer{Teams: teams}), nil
+}
+
+// teamsOf is a call's caller, and the workspaces their token is for.
+func (w *web) teamsOf(ctx context.Context, call *slackapi.Call) (caller, []clientTeamWire, error) {
+	me, err := w.people.member(ctx, call)
+	if err != nil {
+		return me, nil, err
+	}
 	// A configuration token of one workspace is of that alone.
 	if call.Token != nil && call.Token.Config && !me.orgLogin {
-		return nil, slackapi.Refuse("not_allowed_token_type")
+		return me, nil, slackapi.Refuse("not_allowed_token_type")
 	}
 	var workspaces []store.Workspace
 	if len(me.reached) > 0 {
@@ -241,7 +270,7 @@ func (w *web) authTeams(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		// An organization's installation's are those it is added to.
 		all, err := me.data.Workspaces(ctx)
 		if err != nil {
-			return nil, err
+			return me, nil, err
 		}
 		for _, workspace := range all {
 			if me.installation.Covers(workspace.ID) {
@@ -261,7 +290,7 @@ func (w *web) authTeams(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		}
 		teams = append(teams, team)
 	}
-	return slackapi.Answer(clientTeamsAnswer{Teams: teams}), nil
+	return me, teams, nil
 }
 
 // migrationExchange is migration.exchange, for workspaces that moved into an

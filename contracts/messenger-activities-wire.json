@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-activities",
+  "methods": [
+    { "goName": "appsActivitiesList", "tsName": "activitiesList", "name": "apps.activities.list", "answer": "AppActivitiesAnswer" },
+    { "goName": "adminAppsActivitiesList", "tsName": "adminActivitiesList", "name": "admin.apps.activities.list", "answer": "AppActivitiesAnswer" }
+  ],
+  "records": [
+    {
+      "goName": "appActivityWire",
+      "tsName": "AppActivity",
+      "about": "A line of an app's activity: what happened, to which of its parts, in what\nrun. Its fields in the order their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string", "optional": true, "about": "Whose it is, where the lines of more apps than one are asked: an administrator's." },
+        { "goName": "ComponentID", "jsonName": "component_id", "goType": "string", "tsType": "string" },
+        { "goName": "ComponentType", "jsonName": "component_type", "goType": "string", "tsType": "\"functions\" | \"workflows\" | \"datastore\"" },
+        { "goName": "Created", "jsonName": "created", "goType": "int64", "tsType": "number", "about": "When it was, in microseconds." },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "EventType", "jsonName": "event_type", "goType": "string", "tsType": "string" },
+        { "goName": "Level", "jsonName": "level", "goType": "string", "tsType": "string" },
+        { "goName": "ParentExecutionID", "jsonName": "parent_execution_id", "goType": "string", "tsType": "string", "about": "The run it was within, always \"\"." },
+        { "goName": "Payload", "jsonName": "payload", "goType": "map[string]any", "tsType": "Record<string, unknown>", "about": "What each kind of event says, by its own names." },
+        { "goName": "Source", "jsonName": "source", "goType": "string", "tsType": "\"slack\"" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "TraceID", "jsonName": "trace_id", "goType": "string", "tsType": "string", "about": "The run it was in." }
+      ]
+    },
+    {
+      "goName": "activitiesMetadataWire",
+      "tsName": "ActivitiesMetadata",
+      "fields": [
+        { "goName": "NextCursor", "jsonName": "next_cursor", "goType": "string", "tsType": "string", "about": "The page after this one, \"\" at the end." }
+      ]
+    },
+    {
+      "goName": "appActivitiesAnswer",
+      "tsName": "AppActivitiesAnswer",
+      "about": "A page of an app's activity, the newest first unless asked.",
+      "fields": [
+        { "goName": "Activities", "jsonName": "activities", "goType": "[]appActivityWire", "tsType": "AppActivity[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "activitiesMetadataWire", "tsType": "ActivitiesMetadata" }
+      ]
+    }
+  ]
+}

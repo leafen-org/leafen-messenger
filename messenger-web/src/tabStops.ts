@@ -25,10 +25,12 @@ const LIST = ".m-messages, .m-thread-body";
 // A message, and a line of the messenger's own (LineRow.tsx), which the keys go to as they do to one.
 const ROW = ".m-message, .m-line-row";
 const PARTS = ".m-top, .m-rail-end, .m-rail, .m-sidebar, .m-list-pane, .m-thread:not(.m-talk), .m-view";
-// A window over the screen, on its ground: a file opened large is one.
-const GROUND = ".m-modal-back, .m-viewer-back", WINDOW = ":is(.m-modal-back .m-modal, .m-viewer)";
-// A window over the screen without its ground: a picker, what a button opened under it, a person's or an app's card.
-const SMALL = ".m-emoji-picker, .m-under, .m-quick, .m-profile-card";
+// A window over the screen, on its ground: a file opened large is one, and the workspaces' directory, which is its own ground.
+const GROUND = ".m-modal-back, .m-viewer-back, .m-placedir";
+const WINDOW = ':is(.m-modal-back .m-modal, .m-modal-back > [role="dialog"], .m-viewer, .m-placedir)';
+// A window over the screen without its ground: whatever window stands right after a press's catch (Under.tsx), a picker,
+// a person's or an app's card, a canvas's day and the card of a link in it.
+const SMALL = '.m-menu-catch + [role="dialog"], .m-emoji-picker, .m-under, .m-quick, .m-profile-card, .m-day-pick, .m-canvas-link-card';
 
 const shown = (one: HTMLElement) => one.checkVisibility({ visibilityProperty: true });
 const writing = (one: Element | null) =>
@@ -37,6 +39,8 @@ const writing = (one: Element | null) =>
 /** What Tab may stop at in it, as it stands, but for the rows and lists that are one stop. */
 function all(own: HTMLElement): HTMLElement[] {
   return [...own.querySelectorAll<HTMLElement>(STOPS)]
+    // A link among the words of a box is a part of them.
+    .filter((one) => !one.matches(".m-editor a"))
     // A box written in says -1 of itself with no tabindex of its own, and is one all the same.
     .filter((one) => (one.tabIndex >= 0 || one.matches(`${ROW}, [contenteditable="true"]:not([tabindex])`)) && !(one as HTMLButtonElement).disabled && !one.closest("[inert]") && shown(one));
 }
@@ -74,7 +78,8 @@ export function stopsIn(own: HTMLElement): HTMLElement[] {
     const group = rowOf(one);
     if (group && own.contains(group)) return only(group, entryOf) === one;
     const list = one.closest(LIST);
-    if (!list) return true;
+    // What a small window opened in a list holds is in it as in any other.
+    if (!list || list.contains(own)) return true;
     const message = one.closest(ROW);
     // What stands among them is one while it is in sight, but for the days' names.
     return message ? only(list, messageOf) === message : !one.closest(".m-day") && inSight(list)(one);
@@ -115,14 +120,16 @@ function step(own: HTMLElement, event: KeyboardEvent): boolean {
   return round;
 }
 
-/** The window the keys are in, or the one over the others where they are in none; within one, a small window's own. */
+/** The window the keys are in, or the one over the others where they are in none; within one, a small window's own, and what
+ * the window asks over itself (whether to drop what was picked). */
 function windowOf(at: Element | null): HTMLElement | undefined {
   const own = at?.closest<HTMLElement>(WINDOW);
-  if (own) return at!.closest<HTMLElement>(`:is(.m-modal, .m-viewer) :is(${SMALL})`) ?? own;
+  const small = own && at!.closest<HTMLElement>(`${SMALL}, [role="alertdialog"]`);
+  if (own) return small && own.contains(small) ? small : own;
   const over = (back: HTMLElement) => Number(getComputedStyle(back).zIndex) || 0;
   const backs = [...document.querySelectorAll<HTMLElement>(GROUND)];
-  const front = backs.reduce<HTMLElement | undefined>((top, back) => (!top || over(back) >= over(top) ? back : top), undefined);
-  return front?.querySelector<HTMLElement>(".m-modal, .m-viewer") ?? undefined;
+  const front = backs.reduce<HTMLElement | undefined>((top, back) => (!top || top.contains(back) || over(back) >= over(top) ? back : top), undefined);
+  return front?.matches(WINDOW) ? front : front?.querySelector<HTMLElement>(WINDOW) ?? undefined;
 }
 
 // How often Tab came round one part with nothing else done: someone looking for the next part is told of its keys.

@@ -1,21 +1,48 @@
-// A small window placed at what opened it.
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+// A small window placed at what opened it, each apart from the page: one that can't be drawn closes alone (shared-web boxFault.tsx).
+import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from "react";
+import { Apart } from "@leafen/shared-web/boxFault";
 import { fromStart, sidesOf } from "@leafen/shared-web/readingSides";
 
 /** What lies under an open menu over the whole screen: a press on it, and Esc
  * (useShortcuts.ts), closes the menu. Every menu has one right before it. A
- * field's list (keepFocus) leaves the field typed in where it was. */
+ * field's list (keepFocus) leaves the field typed in where it was. It is had with the menu:
+ * by Menu, InPlace, or one of those below that place themselves. */
 export function Catch({ onClose, keepFocus }: { onClose: () => void; keepFocus?: boolean }) {
   return <div className="m-menu-catch" role="presentation" onMouseDown={keepFocus ? (event) => event.preventDefault() : undefined}
     onClick={(event) => (event.stopPropagation(), onClose())} />;
+}
+
+/** What stands in a menu or a small window: as it is, or as what draws it, which is then drawn there and not by the screen that gives it. */
+type Inside = ReactNode | (() => ReactNode);
+const drawn = (it: Inside) => (typeof it === "function" ? it() : it);
+
+/** The same in a place of its own: a fault in it is of that place. */
+export const Drawn = ({ children }: { children: () => ReactNode }) => <>{children()}</>;
+
+/** What stands open where its own style puts it, by what opened it, over what closes it. All that is in it is drawn here,
+ * so one that can't be drawn closes alone, and the pane or window it is in stays as it was. */
+export function InPlace({ onClose, keepFocus, children }: { onClose: () => void; keepFocus?: boolean; children: () => ReactNode }) {
+  return <Apart onClose={onClose}><Catch onClose={onClose} keepFocus={keepFocus} /><Drawn>{children}</Drawn></Apart>;
+}
+
+/** A menu so: in the holder of the button that opened it (.m-menu-holder), as its class stands. One of fields rather than of rows is a group. */
+export function Menu({ label, className, role = "menu", box, onClose, keepFocus, children, ...its }: {
+  label?: string; role?: "menu" | "dialog" | "group"; box?: Ref<HTMLDivElement>; onClose: () => void; keepFocus?: boolean; children: () => ReactNode;
+} & Pick<HTMLAttributes<HTMLDivElement>, "className" | "style" | "onKeyDown" | "onMouseDown">) {
+  return (
+    <InPlace onClose={onClose} keepFocus={keepFocus}>
+      {() => <div {...its} ref={box} className={className ? `m-menu ${className}` : "m-menu"} role={role} aria-label={label}>{children()}</div>}
+    </InPlace>
+  );
 }
 
 /** A small window at what it belongs to — under it, over it where there is no
  * room, and as low as the screen takes it whole where neither has — closed by a press outside it or Esc. It stands over everything,
  * so no edge of a table or a window cuts it. One in a message or the box (over) goes over it, off what is written under it,
  * and under it only where there is no room above. */
-export function Under({ label, onClose, children, plain, className, role, over, toEnd, before = 0 }: {
-  label: string; onClose: () => void; children: ReactNode; plain?: boolean; className?: string; role?: "dialog" | "menu"; over?: boolean;
+export const Under = (its: ComponentProps<typeof OpenUnder>) => <Apart onClose={its.onClose}><OpenUnder {...its} /></Apart>;
+function OpenUnder({ label, onClose, children, plain, className, role, over, toEnd, before = 0 }: {
+  label: string; onClose: () => void; children: Inside; plain?: boolean; className?: string; role?: "dialog" | "menu"; over?: boolean;
   // Its end at the end of what it belongs to, rather than its start at the start.
   toEnd?: boolean;
   // How far before what it belongs to it starts.
@@ -46,7 +73,7 @@ export function Under({ label, onClose, children, plain, className, role, over, 
   return (
     <>
       <Catch onClose={onClose} />
-      <div ref={own} className={[plain ? "m-under" : "m-menu m-under", className].filter(Boolean).join(" ")} style={place} role={role ?? "dialog"} aria-label={label} onClick={(event) => event.stopPropagation()}>{children}</div>
+      <div ref={own} className={[plain ? "m-under" : "m-menu m-under", className].filter(Boolean).join(" ")} style={place} role={role ?? "dialog"} aria-label={label} onClick={(event) => event.stopPropagation()}>{drawn(children)}</div>
     </>
   );
 }
@@ -64,29 +91,38 @@ export function besideButton(at: DOMRect, width: number, height: number): CSSPro
 
 /** A menu after what opened it as the screen reads, kept whole on the screen: under it
  * where there is no room there. */
-export function Beside({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+export const Beside = (its: ComponentProps<typeof OpenBeside>) => <Apart onClose={its.onClose}><OpenBeside {...its} /></Apart>;
+function OpenBeside({ label, onClose, children }: { label: string; onClose: () => void; children: Inside }) {
   const own = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({ opacity: 0 });
   useLayoutEffect(() => {
     const box = own.current;
-    const at = box?.parentElement?.getBoundingClientRect();
-    if (!box || !at) return;
-    const { end } = sidesOf(at);
-    const room = end + 8 + box.offsetWidth <= window.innerWidth;
-    const lowest = window.innerHeight - box.offsetHeight - 8;
-    setPlace({ insetInlineStart: room ? end + 8 : Math.max(8, window.innerWidth - box.offsetWidth - 8), top: Math.max(8, Math.min(room ? at.top : at.bottom + 4, lowest)) });
+    const from = box?.parentElement;
+    if (!box || !from) return;
+    const set = () => {
+      const at = from.getBoundingClientRect(), { end } = sidesOf(at);
+      const room = end + 8 + box.offsetWidth <= window.innerWidth;
+      const lowest = window.innerHeight - box.offsetHeight - 8;
+      setPlace({ insetInlineStart: room ? end + 8 : Math.max(8, window.innerWidth - box.offsetWidth - 8), top: Math.max(8, Math.min(room ? at.top : at.bottom + 4, lowest)) });
+    };
+    set();
+    // One that grows as it is open stays whole on the screen.
+    const sized = new ResizeObserver(set);
+    sized.observe(box);
+    return () => sized.disconnect();
   }, []);
   return (
     <>
       <Catch onClose={onClose} />
-      <div ref={own} className="m-menu m-under" style={place} role="menu" aria-label={label} onKeyDown={(event) => event.key === "Escape" && onClose()}>{children}</div>
+      <div ref={own} className="m-menu m-under" style={place} role="menu" aria-label={label} onKeyDown={(event) => event.key === "Escape" && onClose()}>{drawn(children)}</div>
     </>
   );
 }
 
 /** A menu under the button that opened it (at: the button's foot and its start), measured once drawn: as low as the window
  * takes it whole, 8px inside it, and scrolling only where the window is lower than it. */
-export function Below({ at, label, className, onClose, children }: { at: { top: number; start: number }; label: string; className?: string; onClose: () => void; children: ReactNode }) {
+export const Below = (its: ComponentProps<typeof OpenBelow>) => <Apart onClose={its.onClose}><OpenBelow {...its} /></Apart>;
+function OpenBelow({ at, label, className, onClose, children }: { at: { top: number; start: number }; label: string; className?: string; onClose: () => void; children: Inside }) {
   const own = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({ position: "fixed", insetInlineStart: at.start, top: at.top, visibility: "hidden" });
   useLayoutEffect(() => {
@@ -101,7 +137,7 @@ export function Below({ at, label, className, onClose, children }: { at: { top: 
   return (
     <>
       <Catch onClose={onClose} />
-      <div ref={own} className={`m-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} style={place}>{children}</div>
+      <div ref={own} className={`m-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} style={place}>{drawn(children)}</div>
     </>
   );
 }
@@ -116,7 +152,8 @@ export function pointPlace(at: { x: number; y: number }, width: number, height: 
 }
 
 /** A menu at the pointer that asked for it (a right-click). */
-export function AtPointer({ at, label, className, onClose, children }: { at: { x: number; y: number }; label: string; className?: string; onClose: () => void; children: ReactNode }) {
+export const AtPointer = (its: ComponentProps<typeof OpenAtPointer>) => <Apart onClose={its.onClose}><OpenAtPointer {...its} /></Apart>;
+function OpenAtPointer({ at, label, className, onClose, children }: { at: { x: number; y: number }; label: string; className?: string; onClose: () => void; children: Inside }) {
   const own = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<CSSProperties>({ position: "fixed", insetInlineStart: fromStart(at.x), top: at.y, insetInlineEnd: "auto", visibility: "hidden" });
   useLayoutEffect(() => {
@@ -126,7 +163,7 @@ export function AtPointer({ at, label, className, onClose, children }: { at: { x
   return (
     <>
       <Catch onClose={onClose} />
-      <div ref={own} className={`m-menu m-conversation-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} style={place}>{children}</div>
+      <div ref={own} className={`m-menu m-conversation-menu${className ? ` ${className}` : ""}`} role="menu" aria-label={label} style={place}>{drawn(children)}</div>
     </>
   );
 }

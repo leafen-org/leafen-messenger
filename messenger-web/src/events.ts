@@ -3,7 +3,7 @@
 // conversations themselves (made, renamed, joined, left, read elsewhere).
 import type { Dispatch, SetStateAction } from "react";
 
-import type { MessageChangedEvent, MessageDeletedEvent } from "./chatWire.generated";
+import type { MessageChangedEvent, MessageDeletedEvent, MessageStreamEvent } from "./chatWire.generated";
 import type { PinEvent } from "./pinsWire.generated";
 import type { ReactionEvent } from "./reactionsWire.generated";
 import type { StarEvent } from "./starsWire.generated";
@@ -128,8 +128,8 @@ export function doneTo(event: LiveEvent, me: string): [ts: string, how: Paramete
   // What an app adds to a message it is writing: its words go on from
   // where they ended. Behind, it comes whole with its next writing down.
   if (event.type === "message_stream") {
-    const { block = 0, from = 0, text = "" } = event as { block?: number; from?: number; text?: string };
-    return [[String(event.ts ?? ""), (old) => {
+    const { ts, block, from, text } = event as unknown as MessageStreamEvent;
+    return [[ts, (old) => {
       const blocks = Array.isArray(old.blocks) ? (old.blocks as { type?: string; text?: string }[]) : [];
       const had = blocks[block]?.text ?? "";
       if (had.length !== from) return old;

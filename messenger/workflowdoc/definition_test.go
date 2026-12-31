@@ -100,7 +100,7 @@ func TestCheck(t *testing.T) {
 }
 
 func TestValues(t *testing.T) {
-	vars := Vars{"trigger.user": {Type: User, Is: "U1"}, "ask.size": {Type: Text, Is: "Big"}, "ask.tags": {Type: Texts, Is: []any{"a", "b"}}, "n.n": {Type: Number, Is: 12.0}}
+	vars := Vars{"trigger.user": {Type: User, Is: "U1"}, "ask.size": {Type: Text, Is: "Big"}, "ask.tags": {Type: Texts, Is: []any{"a", "b"}}, "n.n": {Type: Number, Is: 12.0}, "n.below": {Type: Number, Is: -2.5}}
 	if got := vars.Fill("{{ask.size}} {{n.n}} {{ask.tags}} {{gone.x}}."); got != "Big 12 a, b ." {
 		t.Errorf("filled: %q", got)
 	}
@@ -114,6 +114,15 @@ func TestValues(t *testing.T) {
 		{Condition{"ask.size", "is", "big"}, true}, {Condition{"ask.size", "is_not", "Big"}, false},
 		{Condition{"ask.tags", "contains", "b"}, true}, {Condition{"gone.x", "is_empty", ""}, true},
 		{Condition{"n.n", "greater", "9"}, true},
+		// That number too, by its size: "12" is not less than "9", nor -2.5 more than -2.
+		{Condition{"n.n", "at_least", "12"}, true}, {Condition{"n.n", "at_least", "12.01"}, false}, {Condition{"n.n", "at_least", "9"}, true},
+		{Condition{"n.n", "at_most", "12.0"}, true}, {Condition{"n.n", "at_most", "9"}, false}, {Condition{"n.n", "at_most", "100"}, true},
+		{Condition{"n.below", "at_least", "-2.5"}, true}, {Condition{"n.below", "at_least", "-2"}, false}, {Condition{"n.below", "at_most", "-2"}, true},
+		{Condition{"n.n", "at_least", "{{n.below}}"}, true}, {Condition{"n.n", "at_most", "{{n.below}}"}, false},
+		// An answer left empty, and one that is no number, is neither.
+		{Condition{"gone.x", "at_most", "3"}, false}, {Condition{"gone.x", "at_least", "3"}, false}, {Condition{"ask.size", "at_most", "3"}, false},
+		// One made before asks a number for a part of it as it did.
+		{Condition{"n.n", "contains", "2"}, true},
 	} {
 		if got := one.condition.Holds(vars); got != one.holds {
 			t.Errorf("%+v: %v", one.condition, got)

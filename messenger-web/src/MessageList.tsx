@@ -16,7 +16,7 @@ import { broadcast } from "./liveBus";
 import * as I from "./icons";
 import { Message, followsLast, when, type ShownMessage, type MessageActions } from "./Message";
 import { useLinkAsks } from "./LinkAccessAsk";
-import { newestThere, rowKey } from "./outgoing";
+import { newestCome, rowKey } from "./outgoing";
 import { systemLines, worded } from "./SystemLine";
 import { isNews } from "./quietLines";
 import { useListPlace } from "./useListPlace";
@@ -98,7 +98,7 @@ export function MessageList(props: {
   const locked = useChannelLocked(props.channel ?? "");
   // The newest message, told a screen reader as it comes (SaidAloud.tsx) —
   // of a person the reader hid, not: heard of nowhere, as no notice is.
-  const newest = behind ? undefined : newestThere(messages);
+  const newest = behind ? undefined : newestCome(messages);
   const ways = waysOf(messages, start, Boolean(behind));
   const onDay = props.onDay ?? ((day: Day) => broadcast({ type: "open_day", channel: scrollKey, day }));
   const days: { key: string; at?: number; rows: ReactNode[] }[] = [{ key: "before", rows: [] }];
@@ -151,7 +151,7 @@ export function MessageList(props: {
       last = null;
     }
   }
-  const marked = place.below === 0 && props.newLine?.marked ? messages.filter((one) => !one.sending && Number(one.ts) > Number(props.newLine?.after)).length : 0;
+  const marked = place.below === 0 && props.newLine?.marked ? messages.filter((one) => !one.sending && !one.ephemeral && Number(one.ts) > Number(props.newLine?.after)).length : 0;
   // What came is told of before the search is offered.
   const finds = goneUp.on && marked === 0 && place.below === 0 && props.onFind;
   useDaysUnder(place.box, marked > 0 || place.below > 0 || Boolean(finds), messages);

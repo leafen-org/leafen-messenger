@@ -2,21 +2,26 @@
 // far begins, over what is under the field, Enter taking the first. A press
 // beside the list only closes it — the step's button too, which goes on with
 // the name as typed at the next press.
+import { soNamedFirst } from "@leafen/shared-web/soNamed";
 import { useEffect, useState } from "react";
 
 import { callMethod, list } from "./api";
 import type { ChannelPrefix } from "./teamWire.generated";
-import { Catch } from "./Under";
+import { InPlace } from "./Under";
 
 export type Prefix = ChannelPrefix;
 
-/** The workspace's channel prefixes, read once. */
-export function usePrefixes(): Prefix[] {
+/** The channel prefixes of a workspace of the reader's, "" for their only one, read once. */
+export function usePrefixes(place: string): Prefix[] {
   const [prefixes, setPrefixes] = useState<Prefix[]>([]);
   useEffect(() => {
     // quiet: a channel is named as any other until the prefixes are read.
-    void callMethod("team.channelPrefixes.list").then((answer) => answer.ok && setPrefixes(list(answer, "prefixes") ?? []));
-  }, []);
+    let current = true;
+    void callMethod("team.channelPrefixes.list", place ? { team_id: place } : {}).then((answer) => current && answer.ok && setPrefixes(list(answer, "prefixes") ?? []));
+    return () => {
+      current = false;
+    };
+  }, [place]);
   return prefixes;
 }
 
@@ -24,14 +29,13 @@ export function usePrefixes(): Prefix[] {
 export function prefixHints(prefixes: Prefix[], name: string): Prefix[] {
   const typed = name.toLowerCase();
   if (!typed || typed.includes("-")) return [];
-  return prefixes.filter((one) => one.prefix.toLowerCase().startsWith(typed));
+  return soNamedFirst(prefixes.filter((one) => one.prefix.toLowerCase().startsWith(typed)), typed, (one) => one.prefix);
 }
 
 export function PrefixHints({ hints, onPick, onClose }: { hints: Prefix[]; onPick: (prefix: string) => void; onClose: () => void }) {
   if (hints.length === 0) return null;
   return (
-    <>
-    <Catch onClose={onClose} keepFocus />
+    <InPlace onClose={onClose} keepFocus>{() => (
       <ul className="m-prefix-hints" role="listbox">
         {hints.map((one, at) => (
           <li key={one.prefix} role="option" aria-selected={at === 0}>
@@ -43,6 +47,6 @@ export function PrefixHints({ hints, onPick, onClose }: { hints: Prefix[]; onPic
           </li>
         ))}
       </ul>
-    </>
+    )}</InPlace>
   );
 }

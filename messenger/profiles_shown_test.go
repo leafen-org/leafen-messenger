@@ -147,6 +147,11 @@ func TestProfilesAreToldAsShown(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { socket.Close() })
+		// The line is told of changes from its hello on.
+		_ = socket.SetReadDeadline(time.Now().Add(5 * time.Second))
+		if hello := map[string]any{}; socket.ReadJSON(&hello) != nil || hello["type"] != "hello" {
+			t.Fatalf("%s is greeted by %v", who, hello)
+		}
 		return func() map[string]any {
 			_ = socket.SetReadDeadline(time.Now().Add(5 * time.Second))
 			for {

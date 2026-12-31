@@ -44,6 +44,25 @@ func (store *Store) AdminAppConfigOf(ctx context.Context, app, org string) (Admi
 	return config, nil
 }
 
+// AdminAppPreviews are how much the links of an organization's apps show of
+// what they lead to, by the app, of those it was said of.
+func (store *Store) AdminAppPreviews(ctx context.Context, org string) (map[string]string, error) {
+	rows, err := store.db.QueryContext(ctx, `SELECT app, rich_link_preview_type FROM admin_app_config WHERE org = ? AND rich_link_preview_type NOT IN ('', 'default_to_global_setting')`, org)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	said := map[string]string{}
+	for rows.Next() {
+		var app, shown string
+		if err := rows.Scan(&app, &shown); err != nil {
+			return nil, err
+		}
+		said[app] = shown
+	}
+	return said, rows.Err()
+}
+
 func (w *Writer) SetAdminAppConfig(app, org string, config AdminAppConfig) error {
 	urls, _ := json.Marshal(config.URLs)
 	emails, _ := json.Marshal(config.Emails)

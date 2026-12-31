@@ -21,38 +21,38 @@ import (
 // aren't in stays unread.
 
 func (w *web) registerAdminChannels(api *slackapi.API) {
-	api.Handle("admin.conversations.search", reading(w.adminChannelsSearch))
-	api.Handle("admin.conversations.lookup", reading(w.adminChannelsLookup))
-	api.Handle("admin.conversations.create", changing(w.adminChannelsCreate))
-	api.Handle("admin.conversations.rename", changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, call *slackapi.Call) error {
+	api.Handle(adminConversationsSearchMethod, reading(w.adminChannelsSearch))
+	api.Handle(adminConversationsLookupMethod, reading(w.adminChannelsLookup))
+	api.Handle(adminConversationsCreateMethod, changing(w.adminChannelsCreate))
+	api.Handle(adminConversationsRenameMethod, changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, call *slackapi.Call) error {
 		name, err := channelName(call)
 		if err == nil {
 			_, err = w.renameChannel(ctx, me, channel, name)
 		}
 		return err
 	})))
-	api.Handle("admin.conversations.archive", changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
+	api.Handle(adminConversationsArchiveMethod, changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
 		return w.adminArchive(ctx, me, channel, true)
 	})))
-	api.Handle("admin.conversations.unarchive", changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
+	api.Handle(adminConversationsUnarchiveMethod, changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
 		return w.adminArchive(ctx, me, channel, false)
 	})))
-	api.Handle("admin.conversations.delete", changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
+	api.Handle(adminConversationsDeleteMethod, changing(w.onChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
 		return w.eraseChannel(ctx, me, channel)
 	})))
-	api.Handle("admin.conversations.bulkArchive", changing(w.onChannels(func(ctx context.Context, me caller, channel store.Channel) error {
+	api.Handle(adminConversationsBulkArchiveMethod, changing(w.onChannels(func(ctx context.Context, me caller, channel store.Channel) error {
 		return w.adminArchive(ctx, me, channel, true)
 	})))
-	api.Handle("admin.conversations.bulkDelete", changing(w.onChannels(w.eraseChannel)))
-	api.Handle("admin.conversations.invite", changing(w.onChannel(w.adminInvite)))
-	api.Handle("admin.conversations.kick", changing(w.adminKick))
-	api.Handle("admin.conversations.getTeams", reading(w.adminChannelTeams))
-	api.Handle("admin.conversations.setTeams", changing(w.adminSetTeams))
+	api.Handle(adminConversationsBulkDeleteMethod, changing(w.onChannels(w.eraseChannel)))
+	api.Handle(adminConversationsInviteMethod, changing(w.onChannel(w.adminInvite)))
+	api.Handle(adminConversationsKickMethod, changing(w.adminKick))
+	api.Handle(adminConversationsGetTeamsMethod, reading(w.adminChannelTeams))
+	api.Handle(adminConversationsSetTeamsMethod, changing(w.adminSetTeams))
 	api.Handle(adminConversationsGetConversationPrefsMethod, reading(w.channelPrefs))
-	api.Handle("admin.conversations.setConversationPrefs", changing(w.setChannelPrefs))
-	api.Handle("admin.conversations.getCustomRetention", reading(w.customRetention))
-	api.Handle("admin.conversations.setCustomRetention", changing(w.onChannel(w.keepsChannel(w.setCustomRetention))))
-	api.Handle("admin.conversations.removeCustomRetention", changing(w.onChannel(w.keepsChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
+	api.Handle(adminConversationsSetConversationPrefsMethod, changing(w.setChannelPrefs))
+	api.Handle(adminConversationsGetCustomRetentionMethod, reading(w.customRetention))
+	api.Handle(adminConversationsSetCustomRetentionMethod, changing(w.onChannel(w.keepsChannel(w.setCustomRetention))))
+	api.Handle(adminConversationsRemoveCustomRetentionMethod, changing(w.onChannel(w.keepsChannel(func(ctx context.Context, me caller, channel store.Channel, _ *slackapi.Call) error {
 		return me.data.Write(ctx, func(writer *store.Writer) error { return w.setRetention(writer, me, channel, nil) })
 	}))))
 	api.Handle(conversationsRulesMethod, reading(w.conversationsRules))
@@ -98,7 +98,7 @@ func (w *web) onChannels(do func(context.Context, caller, store.Channel) error) 
 		if len(ids) == 0 || len(ids) > mostAtOnce {
 			return nil, slackapi.Refuse("invalid_arguments")
 		}
-		not := []map[string]any{}
+		not := []adminChannelFailureWire{}
 		for _, id := range ids {
 			channel, err := w.anyChannel(ctx, me, id)
 			if err == nil {
@@ -106,12 +106,12 @@ func (w *web) onChannels(do func(context.Context, caller, store.Channel) error) 
 			}
 			var refusal *slackapi.Error
 			if errors.As(err, &refusal) {
-				not = append(not, map[string]any{"channel_id": id, "errors": []string{refusal.Code}})
+				not = append(not, adminChannelFailureWire{ChannelID: id, Errors: []string{refusal.Code}})
 			} else if err != nil {
 				return nil, err
 			}
 		}
-		return slackapi.Result{"bulk_action_id": bulkActionID(), "not_added": not}, nil
+		return slackapi.Answer(adminChannelsBulkAnswer{BulkActionID: bulkActionID(), NotAdded: not}), nil
 	}
 }
 
@@ -200,7 +200,7 @@ func (w *web) adminChannelsSearch(ctx context.Context, call *slackapi.Call) (sla
 	if after+len(channels) < count {
 		next = strconv.Itoa(after + len(channels))
 	}
-	return slackapi.Result{"conversations": objects, "total_count": count, "next_cursor": next}, nil
+	return slackapi.Answer(adminChannelsAnswer{Conversations: objects, TotalCount: count, NextCursor: next}), nil
 }
 
 // adminChannelsLookup are the channels nothing was said in since a time.
@@ -238,7 +238,7 @@ func (w *web) adminChannelsLookup(ctx context.Context, call *slackapi.Call) (sla
 	if after+len(channels) < count {
 		next = strconv.Itoa(after + len(channels))
 	}
-	return slackapi.Result{"channels": ids, "response_metadata": map[string]any{"next_cursor": next}}, nil
+	return slackapi.Answer(adminChannelIDsAnswer{Channels: ids, ResponseMetadata: conversationsCursorWire{NextCursor: next}}), nil
 }
 
 func (w *web) adminChannelsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -246,8 +246,7 @@ func (w *web) adminChannelsCreate(ctx context.Context, call *slackapi.Call) (sla
 	if err != nil {
 		return nil, err
 	}
-	about := arg(call, "description")
-	if utf8.RuneCountInString(about) > maxTopic {
+	if utf8.RuneCountInString(arg(call, "description")) > maxTopic {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
 	// One the whole organization shares takes a name none of its
@@ -260,21 +259,11 @@ func (w *web) adminChannelsCreate(ctx context.Context, call *slackapi.Call) (sla
 			return nil, slackapi.Refuse("name_taken")
 		}
 	}
-	made, err := w.makeConversation(ctx, call, false, false) // org_wide: in each of its workspaces
+	made, err := w.makeConversation(ctx, call, false) // org_wide: in each of its workspaces
 	if err != nil {
 		return nil, err
 	}
-	id := made["channel"].(conversationWire).ID
-	channel, err := w.anyChannel(ctx, me, id)
-	if err != nil {
-		return nil, err
-	}
-	if about != "" {
-		if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.SetPurpose(channel.PK, about, me.user.PK, w.now()) }); err != nil {
-			return nil, err
-		}
-	}
-	return slackapi.Result{"channel_id": id}, nil
+	return slackapi.Answer(adminChannelMadeAnswer{ChannelID: made["channel"].(conversationWire).ID}), nil
 }
 
 // adminChannelTeams says the workspaces a channel is in — a channel the whole
@@ -295,7 +284,7 @@ func (w *web) adminChannelTeams(ctx context.Context, call *slackapi.Call) (slack
 	if channel.OrgWide && channel.General {
 		return nil, slackapi.Refuse("default_org_wide_channel")
 	}
-	return slackapi.Result{"team_ids": w.channelPlaces(ctx, me, channel), "response_metadata": map[string]any{"next_cursor": ""}}, nil
+	return slackapi.Answer(adminChannelTeamsAnswer{TeamIDs: w.channelPlaces(ctx, me, channel)}), nil
 }
 
 // adminSetTeams puts a channel in workspaces of its organization:
@@ -360,12 +349,15 @@ func (w *web) adminSetTeams(ctx context.Context, call *slackapi.Call) (slackapi.
 		return nil, slackapi.Refuse("name_taken")
 	}
 	before := w.channelPlaces(ctx, me, channel)
-	var added []string
-	for _, id := range places {
-		if !slices.Contains(before, id) {
-			added = append(added, id)
+	missing := func(from, in []string) (left []string) {
+		for _, id := range from {
+			if !slices.Contains(in, id) {
+				left = append(left, id)
+			}
 		}
+		return left
 	}
+	added, gone := missing(places, before), missing(before, places)
 	if err := w.refuseSpreading(ctx, me, channel, added, orgWide); err != nil {
 		return nil, err
 	}
@@ -373,13 +365,25 @@ func (w *web) adminSetTeams(ctx context.Context, call *slackapi.Call) (slackapi.
 	for _, workspace := range all {
 		names[workspace.ID] = workspace.Name
 	}
+	// One deleted since is no workspace it is taken out of now.
+	gone = slices.DeleteFunc(gone, func(id string) bool { return names[id] == "" })
 	org, err := w.orgName(ctx, me.data, channel.Org, "en") // named as the English line names it
 	if err != nil {
 		return nil, err
 	}
-	var addedNames []string
-	for _, id := range added {
-		addedNames = append(addedNames, names[id])
+	called := func(ids []string) string {
+		said := make([]string, 0, len(ids))
+		for _, id := range ids {
+			said = append(said, names[id])
+		}
+		return strings.Join(said, ", ")
+	}
+	// "Team, another Acme workspace", "Team, Ops, other Acme workspaces".
+	of := func(ids []string) string {
+		if len(ids) > 1 {
+			return called(ids) + ", other " + org + " workspaces."
+		}
+		return called(ids) + ", another " + org + " workspace."
 	}
 	// Whose people find a public one now; a private one is only there to be
 	// added to.
@@ -388,12 +392,22 @@ func (w *web) adminSetTeams(ctx context.Context, call *slackapi.Call) (slackapi.
 	case orgWide && !channel.OrgWide:
 		text, finds = "has made #"+channel.Name+" available to all of "+org+".", org
 	case len(added) > 1:
-		text, finds = "has added #"+channel.Name+" to "+strings.Join(addedNames, ", ")+", other "+org+" workspaces.", "those workspaces"
+		text, finds = "has added #"+channel.Name+" to "+of(added), "those workspaces"
 	case len(added) > 0:
-		text, finds = "has added #"+channel.Name+" to "+strings.Join(addedNames, ", ")+", another "+org+" workspace.", "that workspace"
+		text, finds = "has added #"+channel.Name+" to "+of(added), "that workspace"
+	case channel.OrgWide && !orgWide:
+		text = "has removed #" + channel.Name + " from all other " + org + " workspaces. It is now in " + called(places) + "."
+		if channel.Kind == "public" {
+			text += " Only members there can now find and join this channel."
+		}
+	case len(gone) > 0:
+		text = "has removed #" + channel.Name + " from " + of(gone)
 	}
-	if text != "" && channel.Kind == "public" {
+	if finds != "" && channel.Kind == "public" {
 		text += " Any member of " + finds + " can now find and join this channel."
+	}
+	if len(added) > 0 && len(gone) > 0 {
+		text += " It is no longer in " + called(gone) + "."
 	}
 	readers, err := me.data.Readers(ctx, channel.PK)
 	if err != nil {
@@ -473,34 +487,13 @@ func (w *web) setChannelPrefs(ctx context.Context, call *slackapi.Call) (slackap
 	if ok, err := structured(call, "prefs", &given); err != nil || !ok {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
-	rules, err := me.data.RulesOfChannel(ctx, channel.PK)
-	if err != nil {
-		return nil, err
-	}
 	before, err := me.data.RulesOfChannel(ctx, channel.PK)
 	if err != nil {
 		return nil, err
 	}
-	for name, raw := range given {
-		switch name {
-		case "who_can_post":
-			rules.Post, err = readWho(raw)
-		case "can_thread":
-			rules.Thread, err = readWho(raw)
-		default:
-			to := rules.Of(name)
-			if to == nil {
-				return nil, slackapi.Refuse("invalid_arguments")
-			}
-			on := store.Switch{Enabled: true}
-			err = json.Unmarshal(raw, &on)
-			if *to = &on; on.Enabled {
-				*to = nil
-			}
-		}
-		if err != nil {
-			return nil, slackapi.Refuse("invalid_arguments")
-		}
+	rules, err := channelRulesGiven(before, given)
+	if err != nil {
+		return nil, err
 	}
 	if err := w.goByRules(ctx, me, channel, before, rules); err != nil {
 		return nil, err
@@ -509,6 +502,34 @@ func (w *web) setChannelPrefs(ctx context.Context, call *slackapi.Call) (slackap
 		return slackapi.Result{}, w.guestsGo(ctx, me, channel)
 	}
 	return slackapi.Result{}, nil
+}
+
+// channelRulesGiven are a channel's rules with those a request gives in place
+// of theirs; the ones it is given are left as they are.
+func channelRulesGiven(rules store.ChannelRules, given map[string]json.RawMessage) (store.ChannelRules, error) {
+	for name, raw := range given {
+		var err error
+		switch name {
+		case "who_can_post":
+			rules.Post, err = readWho(raw)
+		case "can_thread":
+			rules.Thread, err = readWho(raw)
+		default:
+			to := rules.Of(name)
+			if to == nil {
+				return rules, slackapi.Refuse("invalid_arguments")
+			}
+			on := store.Switch{Enabled: true}
+			err = json.Unmarshal(raw, &on)
+			if *to = &on; on.Enabled {
+				*to = nil
+			}
+		}
+		if err != nil {
+			return rules, slackapi.Refuse("invalid_arguments")
+		}
+	}
+	return rules, nil
 }
 
 func (w *web) customRetention(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -526,9 +547,9 @@ func (w *web) customRetention(ctx context.Context, call *slackapi.Call) (slackap
 	}
 	if !own {
 		set, err := rulesOf(ctx, me.data, me.workspace.ID)
-		return slackapi.Result{"is_policy_enabled": false, "duration_days": set.KeepMessages}, err
+		return slackapi.Answer(adminChannelRetentionAnswer{DurationDays: set.KeepMessages}), err
 	}
-	return slackapi.Result{"is_policy_enabled": true, "duration_days": days}, nil
+	return slackapi.Answer(adminChannelRetentionAnswer{IsPolicyEnabled: true, DurationDays: days}), nil
 }
 
 func (w *web) setCustomRetention(ctx context.Context, me caller, channel store.Channel, call *slackapi.Call) error {

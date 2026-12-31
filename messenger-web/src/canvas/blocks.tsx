@@ -18,6 +18,7 @@ import { kindOf, kindWords, markOf } from "../fileKinds";
 import { isSound, isVideo } from "../fileOpening";
 import { givenIn } from "../givenLinks";
 import { PresenceMark } from "../Presence";
+import { zoneKnown } from "../outsiderNow";
 import { localTime } from "../ProfilePane";
 import { useMinute } from "../threadTime";
 import { Avatar } from "../ui";
@@ -73,7 +74,7 @@ export function FileCard({ node, selected, editor, getPos, deleteNode }: NodeVie
         <strong>{file ? <EmojiWords text={file.title || t("untitled")} /> : file === null ? t("fileGone") : "…"}</strong>
         {file && <small>{[kindWords(t, file.name, file.mimetype), who].filter(Boolean).join(" · ")}</small>}
       </span>
-      {file && <a className="m-icon-button" href={file.download} download={file.name} aria-label={t("download")} title={t("download")}><I.Download size={16} /></a>}
+      {file?.download && <a className="m-icon-button" href={file.download} download={file.name} aria-label={t("download")} title={t("download")}><I.Download size={16} /></a>}
     </NodeViewWrapper>
   );
 }
@@ -95,7 +96,7 @@ export function UserCard({ node, selected }: NodeViewProps) {
         {unseen ? <strong>{name}</strong> : <button type="button" onClick={() => openPerson(id)}>{name}</button>}
         {user && <PresenceMark t={t} id={id} />}
       </div>
-      {user && <p><I.Clock size={20} />{t("localTime", { time: localTime({ language }, user) })}</p>}
+      {user && zoneKnown(user) && <p><I.Clock size={20} />{t("localTime", { time: localTime({ language }, user) })}</p>}
     </NodeViewWrapper>
   );
 }

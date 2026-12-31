@@ -30,12 +30,28 @@ CREATE TRIGGER file_shares_made AFTER INSERT ON file_shares
 `
 
 // heldFile says whether a hold in force covers a file, f: one its custodian
-// uploaded in its span, or one shared in a message it covers.
-const heldFile = `(EXISTS (SELECT 1 FROM legal_holds AS h JOIN legal_hold_custodians AS k ON k.hold = h.id
+// uploaded in its span, one shared in a message it covers, a canvas or a list
+// of theirs or of a conversation it covers, or one put in a comment kept for it.
+var heldFile = `(EXISTS (SELECT 1 FROM legal_holds AS h JOIN legal_hold_custodians AS k ON k.hold = h.id
 		WHERE h.org = f.org AND h.released_at IS NULL AND k.user = f.user
 			AND (h.starts_at IS NULL OR f.created_at >= h.starts_at) AND (h.ends_at IS NULL OR f.created_at < h.ends_at))
 	OR EXISTS (SELECT 1 FROM file_shares AS fs JOIN messages AS m ON m.conversation = fs.conversation AND m.ts = fs.ts
-		WHERE fs.file = f.pk AND ` + heldMessage + `))`
+		WHERE fs.file = f.pk AND ` + heldMessage + `)
+	OR ` + heldGiven + `
+	OR f.pk IN (SELECT put.value FROM file_comments_kept AS said, json_each(said.files) AS put))`
+
+// heldGiven says whether a hold in force covers a canvas or a list, f, there in
+// the hold's span: one of someone it names (givenPeople), or one given to a
+// conversation, or its own — one the hold is of, or one someone it names is
+// in, as it covers a message. What it covers is what an export of the same
+// people or conversations has (GivenIn).
+var heldGiven = `(f.filetype IN ` + givenKinds + ` AND EXISTS (SELECT 1 FROM legal_holds AS h WHERE h.org = f.org AND h.released_at IS NULL
+	AND (h.starts_at IS NULL OR f.updated_at >= h.starts_at) AND (h.ends_at IS NULL OR f.created_at < h.ends_at)
+	AND (` + givenPeople(`SELECT user FROM legal_hold_custodians WHERE hold = h.id`) + ` OR EXISTS (SELECT 1 FROM (SELECT f.home AS conversation UNION SELECT conversation FROM file_access WHERE file = f.pk AND conversation IS NOT NULL) AS g
+		WHERE EXISTS (SELECT 1 FROM legal_hold_conversations AS k WHERE k.hold = h.id AND k.conversation = g.conversation)
+			OR EXISTS (SELECT 1 FROM legal_hold_custodians AS k WHERE k.hold = h.id AND (
+				EXISTS (SELECT 1 FROM conversation_members AS cm WHERE cm.conversation = g.conversation AND cm.user = k.user)
+				OR EXISTS (SELECT 1 FROM conversation_members_aside AS ca WHERE ca.conversation = g.conversation AND ca.user = k.user)))))))`
 
 // RetentionPlace is a conversation as its rule is worked out: a rule of its
 // own, whether it was deleted whole, the workspaces it is in (none for

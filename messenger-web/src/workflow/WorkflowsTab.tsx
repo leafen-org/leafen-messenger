@@ -11,6 +11,7 @@ import * as I from "../icons";
 import { keep, keptJSON, useKept } from "../kept";
 import type { Offers } from "../kit/useOffers";
 import { broadcast, useLive } from "../liveBus";
+import { serverNow } from "../reach";
 import { ScreenBoundary } from "../ScreenBoundary";
 import { Under } from "../Under";
 import { useRead } from "../useRead";
@@ -110,7 +111,7 @@ export function useWorkflowsTab(o: {
   useKept(LET_GO);
   const gone = keptJSON<Record<string, number>>(LET_GO, {});
   const letGo = (one: Workflow) => keep(LET_GO, JSON.stringify({
-    ...Object.fromEntries(Object.entries(gone).filter(([id]) => read.items.some((other) => other.id === id))), [one.id]: open === one.id ? Math.max(one.updated, Date.now() / 1000) : one.updated,
+    ...Object.fromEntries(Object.entries(gone).filter(([id]) => read.items.some((other) => other.id === id))), [one.id]: open === one.id ? Math.max(one.updated, serverNow() / 1000) : one.updated,
   }));
   const lately = (one: Workflow) => one.can_manage && one.trigger && !(gone[one.id]! >= one.updated);
   const recent = read.items.filter((one) => lately(one) && one.title.toLowerCase().includes(wanted)).sort((a, b) => b.updated - a.updated).slice(0, 20);

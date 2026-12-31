@@ -33,7 +33,7 @@
   --m-hover-strong: var(--m-ink-line);
   --m-icon: var(--m-ink-soft);
   --m-line: var(--m-ink-line);
-  --m-present: rgb(32, 162, 113);
+  --m-present: var(--m-present-own, rgb(13, 145, 96));
   --m-scroll: rgba(94, 93, 96, 0.45);
   --m-setup-ground: var(--m-sidebar-picked);
   --m-text: var(--m-ink-soft);
@@ -55,11 +55,49 @@
     [data-palette="plum"], [data-palette="wine"], [data-palette="pine"], [data-palette="jam"], [data-palette="cherry"],
     [data-palette="celadon"], [data-palette="dusk"], [data-palette="inkwell"], [data-palette="glacier"], [data-palette="strawberry"], [data-custom-top="light"]
   ) :is(.m-top, .m-rail, .m-crumbs) {
+  --m-present: var(--m-present-own, rgb(2, 85, 54));
   --m-rail-icon: var(--m-ink-line);
   --m-search: var(--m-ink-line);
   --m-search-text: var(--m-ink);
   /* The two-color themes veil it in their ink (themes-paired-light.css). */
   --m-search-over: var(--m-top-veil, transparent);
+}
+
+/* The grounds between light and dark — a top bar and rail beside a light sidebar, and kelp's and maple's all over: the
+   dot of whoever is here is lighter yet, and the quiet count of messages stands on the theme's own shade, as words are
+   not read on a veil of white over it. So is the dot at the yellow end of yellow's and citron's in the dark. */
+:root[data-mode="light"]:not([data-focus="on"]):is(
+    [data-palette="orange"], [data-palette="green"], [data-palette="moss"], [data-palette="citron"], [data-palette="deep-sea"],
+    [data-palette="kelp"], [data-palette="maple"]
+  ) :is(.m-top, .m-rail, .m-crumbs),
+:root[data-mode="light"]:not([data-focus="on"]):is([data-palette="kelp"], [data-palette="maple"]) :is(.m-sidebar, .m-dms, .m-landing) {
+  --m-present: rgb(141, 255, 197);
+}
+:root[data-mode="dark"]:not([data-focus="on"]):is([data-palette="yellow"], [data-palette="citron"]) :is(.m-top, .m-rail, .m-crumbs) {
+  --m-present: rgb(98, 218, 161);
+}
+:root[data-mode="light"]:not([data-focus="on"]):is(
+    [data-palette="orange"], [data-palette="green"], [data-palette="moss"], [data-palette="citron"], [data-palette="kelp"], [data-palette="maple"]
+  ) :is(.m-rail, .m-crumbs, .m-landing) .m-rail-quiet {
+  --m-rail-icon: color-mix(in srgb, var(--m-theme-deep), var(--m-rail-badge-text));
+}
+/* Pine's rail is darker than any other light ground: a veil of white under its ink there, not of the ink. */
+:root[data-palette="pine"][data-mode="light"]:not([data-focus="on"]) .m-rail-quiet {
+  --m-rail-icon: rgba(255, 255, 255, 0.35);
+}
+/* On the page of a light sidebar's tabs, white under the count's ink. */
+:root[data-mode="light"]:not([data-focus="on"]):is(
+    [data-palette="orange"], [data-palette="green"], [data-palette="moss"], [data-palette="citron"], [data-palette="deep-sea"],
+    [data-palette="yellow"], [data-palette="pink"], [data-palette="gray"],
+    [data-palette="plum"], [data-palette="wine"], [data-palette="pine"], [data-palette="jam"], [data-palette="cherry"],
+    [data-palette="celadon"], [data-palette="dusk"], [data-palette="inkwell"], [data-palette="glacier"], [data-palette="strawberry"], [data-custom-side="light"]
+  ) .m-landing .m-rail-quiet {
+  --m-quiet-under: var(--m-view);
+  --m-rail-icon: var(--m-ink-line);
+}
+/* Citron's ground goes from green to yellow, and from right to left the rail is at the yellow. */
+:root[data-palette="citron"][data-mode="light"][dir="rtl"]:not([data-focus="on"]) .m-rail {
+  --m-present: rgb(1, 59, 36);
 }
 
 /* Focus mode grays the theme's color, whichever it is. */

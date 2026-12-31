@@ -1,21 +1,29 @@
 // An agent's Messages tab, as Slack's agent_view: what it says of itself,
 // what to ask it — a press sends it — and what it does; opening it tells
-// the agent the conversation its person came from.
-import { useEffect } from "react";
+// the agent the conversation its person came from or, open beside the
+// conversations, the one they are at, and each they go on to.
+import { useEffect, useRef } from "react";
 
 import { callMethod } from "../api";
-import { cameFrom } from "../placeTrail";
+import { cameFrom, useOpenNow } from "../placeTrail";
 import type { Words } from "../words";
 import type { AppInfo } from "./AppHome";
 import { SCREEN } from "./screen";
 
-export function AgentIntro({ t, info, onAsk }: { t: Words; info: AppInfo; onAsk: (words: string) => void }) {
+export function AgentIntro({ t, info, beside, onAsk }: { t: Words; info: AppInfo; beside?: boolean; onAsk: (words: string) => void }) {
   const agent = info.agent;
+  const at = useOpenNow(), told = useRef("");
   useEffect(() => {
     if (!agent) return;
-    const from = cameFrom();
+    const from = beside ? at : cameFrom();
+    told.current = from;
     void callMethod("apps.home.open", { app_id: info.id, tab: "messages", screen: SCREEN, ...(from ? { context_channel_id: from } : {}) }).then(() => undefined);
   }, [info.id]);
+  useEffect(() => {
+    if (!agent || !beside || told.current === at) return;
+    told.current = at;
+    void callMethod("apps.context.set", { app_id: info.id, context_channel_id: at }).then(() => undefined);
+  }, [info.id, beside, at]);
   if (!agent) return null;
   return (
     <div className="m-agent-intro">

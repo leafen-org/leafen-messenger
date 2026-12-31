@@ -19,6 +19,8 @@ import (
 // theirs (users.profile.set, fields), and an app reads them by the Web API's
 // names.
 
+// mostProfileFields is how many of its own a workspace may have, beside the
+// standard ones.
 const mostProfileFields = 50
 
 // profileFieldTypes are the kinds a field may be: a person's is the people

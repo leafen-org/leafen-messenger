@@ -21,7 +21,7 @@ import (
 // yesterday, the last whole one. Workspace administrators read them.
 
 func (w *web) registerAnalytics(api *slackapi.API) {
-	api.Handle("admin.analytics.getFile", reading(w.analyticsGetFile))
+	api.Handle(adminAnalyticsGetFileMethod, reading(w.analyticsGetFile))
 	// The messenger's own, for its admin pages.
 	api.Handle("analytics.overview", reading(w.analyticsOverview))
 	api.Handle("analytics.members", reading(w.analyticsMembers))

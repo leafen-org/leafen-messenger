@@ -52,7 +52,7 @@ func (groups *companyGroups) run() {
 	}
 	ctx, ticker := groups.web.loops.ctx(), time.NewTicker(companyGroupsEvery)
 	defer ticker.Stop()
-	for {
+	for groups.web.unheld() {
 		guard.Failed("company groups followed", groups.follow(ctx, false))
 		select {
 		case <-ticker.C:
@@ -162,7 +162,7 @@ func (groups *companyGroups) followIn(ctx context.Context, me caller, workspaces
 			mine = append(mine, one)
 		}
 	}
-	if _, err := groups.web.keepCompanyGroups(ctx, me.data, org, mine, shown); err != nil {
+	if _, err := groups.web.keepCompanyGroups(ctx, me.data, org, calledAmong(mine, among), shown); err != nil {
 		return err
 	}
 	for _, one := range was {
@@ -182,7 +182,7 @@ func (groups *companyGroups) followIn(ctx context.Context, me caller, workspaces
 		// Another name, or nobody of the organization in it any more: the
 		// people who may call on it see so.
 		if at >= 0 && group.On && (was[at].Name != group.Name || was[at].Shown != group.Shown) || at >= 0 && group.Gone && was[at].On {
-			groups.web.tellGroupAgain(ctx, me, group.ID)
+			_, _ = groups.web.tellGroup(ctx, me, group.ID, subteamUpdatedEvent)
 		}
 		if group.Gone {
 			continue
@@ -326,13 +326,21 @@ func (groups *companyGroups) usersFollow(ctx context.Context, me caller, group s
 		return false, err
 	}
 	for len(came)+len(left) > 0 {
-		if err := me.data.Write(ctx, func(writer *store.Writer) error {
-			if err := writer.ChangeGroupUsers(group.ID, came, left, w.now()); err != nil {
+		var gone []leaving
+		if err := me.data.Write(ctx, func(writer *store.Writer) (err error) {
+			if err = writer.ChangeGroupUsers(group.ID, came, left, w.now()); err != nil {
 				return err
 			}
-			return groupPeople(writer, me, before, came, left, w.now())
+			if err = groupPeople(writer, me, before, came, left, w.now()); err != nil {
+				return err
+			}
+			gone, err = w.leaveKept(ctx, writer, me, group.ID, left)
+			return err
 		}); err != nil {
 			return true, err
+		}
+		for _, one := range gone {
+			w.tellTakenOut(ctx, me, one)
 		}
 		if came, left, err = me.data.GroupUsersDiffer(ctx, org, group.ID, groupListAtOnce); err != nil {
 			return true, err
@@ -340,9 +348,6 @@ func (groups *companyGroups) usersFollow(ctx context.Context, me caller, group s
 	}
 	now, err := me.data.Usergroup(ctx, org, group.ID)
 	if err != nil {
-		return true, err
-	}
-	if err := w.keepToGroups(ctx, me, group.ID, without(before.Users, now.Users)); err != nil {
 		return true, err
 	}
 	if before.DisabledAt != 0 {
@@ -353,10 +358,10 @@ func (groups *companyGroups) usersFollow(ctx context.Context, me caller, group s
 		if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.EnableUsergroup(now, false, w.now()) }); err != nil {
 			return true, err
 		}
-		w.tellGroupAgain(ctx, me, group.ID)
+		_, _ = w.tellGroup(ctx, me, group.ID, subteamUpdatedEvent)
 		return true, nil
 	}
-	w.tellGroup(ctx, me, now, false)
+	_, _ = w.tellGroup(ctx, me, group.ID, subteamUpdatedEvent)
 	w.tellMembersChanged(ctx, me, before, now, without(now.Users, before.Users))
 	return true, nil
 }

@@ -111,34 +111,32 @@ func (w *web) serveOIDCConfig(response http.ResponseWriter, request *http.Reques
 
 // personClaims are a person as Slack's OpenID claims say them, by the
 // scopes given.
-func (w *web) personClaims(ctx context.Context, me caller, scopes []string) (map[string]any, error) {
+func (w *web) personClaims(ctx context.Context, me caller, scopes []string) (openidUserInfoAnswer, error) {
 	person, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
 	if err != nil {
-		return nil, err
+		return openidUserInfoAnswer{}, err
 	}
-	claims := map[string]any{"sub": person.ID, "https://slack.com/user_id": person.ID, "https://slack.com/team_id": me.workspace.ID,
-		"https://slack.com/team_name": me.workspace.Name, "https://slack.com/team_domain": me.workspace.Domain}
+	claims := openidUserInfoAnswer{Sub: person.ID, UserID: person.ID, TeamID: me.workspace.ID, TeamName: me.workspace.Name, TeamDomain: me.workspace.Domain}
 	if slices.Contains(scopes, "email") && person.Profile.Email != "" {
 		since, verified := w.emailVerified(ctx, person)
-		claims["email"], claims["email_verified"] = person.Profile.Email, verified
+		claims.Email, claims.EmailVerified = person.Profile.Email, &verified
 		if verified {
-			claims["date_email_verified"] = since.Unix()
+			claims.DateEmailVerified = since.Unix()
 		}
 	}
 	if slices.Contains(scopes, "profile") {
 		name := strings.TrimSpace(person.RealName)
 		given, family, _ := strings.Cut(name, " ")
-		claims["name"], claims["given_name"], claims["family_name"], claims["locale"] = name, given, family, w.callerLocale(ctx, me)
-		picture := w.wholePhotoURL(person.Profile, personPicture)
-		claims["picture"] = picture
-		for _, side := range []string{"24", "32", "48", "72", "192", "512"} {
-			claims["https://slack.com/user_image_"+side] = picture
+		locale, picture := w.callerLocale(ctx, me), w.wholePhotoURL(person.Profile, personPicture)
+		team, unset := w.wholePhotoURL(store.Profile{PhotoKey: me.workspace.Icon}, teamPicture), me.workspace.Icon == ""
+		claims.Name, claims.GivenName, claims.FamilyName, claims.Locale, claims.Picture, claims.TeamImageDefault = &name, &given, &family, &locale, &picture, &unset
+		// One picture serves at every size.
+		for _, side := range []**string{&claims.UserImage24, &claims.UserImage32, &claims.UserImage48, &claims.UserImage72, &claims.UserImage192, &claims.UserImage512} {
+			*side = &picture
 		}
-		team := w.wholePhotoURL(store.Profile{PhotoKey: me.workspace.Icon}, teamPicture)
-		for _, side := range []string{"34", "44", "68", "88", "102", "132", "230"} {
-			claims["https://slack.com/team_image_"+side] = team
+		for _, side := range []**string{&claims.TeamImage34, &claims.TeamImage44, &claims.TeamImage68, &claims.TeamImage88, &claims.TeamImage102, &claims.TeamImage132, &claims.TeamImage230} {
+			*side = &team
 		}
-		claims["https://slack.com/team_image_default"] = me.workspace.Icon == ""
 	}
 	return claims, nil
 }
@@ -167,10 +165,11 @@ func (w *web) idToken(ctx context.Context, issuer string, me caller, client, non
 	if err != nil {
 		return "", err
 	}
-	claims, err := w.personClaims(ctx, me, scopes)
+	person, err := w.personClaims(ctx, me, scopes)
 	if err != nil {
 		return "", err
 	}
+	claims := slackapi.Fields(person)
 	now := w.now().Unix()
 	sum := sha256.Sum256([]byte(access))
 	claims["iss"], claims["aud"], claims["iat"], claims["exp"], claims["auth_time"] = issuer, client, now, now+3600, now
@@ -258,11 +257,11 @@ func (w *web) openidToken(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	result := slackapi.Result{"access_token": tokens["user"], "token_type": "Bearer", "id_token": id}
+	answer := openidTokenAnswer{AccessToken: tokens["user"], TokenType: "Bearer", IDToken: id}
 	if refresh := tokens["user_refresh"]; refresh != "" {
-		result["refresh_token"], result["expires_in"] = refresh, int(rotationLife.Seconds())
+		answer.RefreshToken, answer.ExpiresIn = refresh, int(rotationLife.Seconds())
 	}
-	return result, nil
+	return slackapi.Answer(answer), nil
 }
 
 // openidUserInfo is openid.connect.userInfo: the person a token with
@@ -284,5 +283,5 @@ func (w *web) openidUserInfo(ctx context.Context, call *slackapi.Call) (slackapi
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result(claims), nil
+	return slackapi.Answer(claims), nil
 }

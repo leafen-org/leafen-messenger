@@ -1,0 +1,229 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-analytics",
+  "methods": [
+    { "goName": "adminAnalyticsGetFile", "tsName": "file", "name": "admin.analytics.getFile" },
+    { "goName": "adminAnalyticsMembersActivity", "tsName": "members", "name": "admin.analytics.members.activity", "answer": "MembersActivityAnswer" },
+    { "goName": "adminAnalyticsChannelsActivity", "tsName": "channels", "name": "admin.analytics.channels.activity", "answer": "ChannelsActivityAnswer" },
+    { "goName": "adminAnalyticsMessagesActivity", "tsName": "messages", "name": "admin.analytics.messages.activity", "answer": "MessagesActivityAnswer" },
+    { "goName": "adminAnalyticsMembersMetadata", "tsName": "membersMetadata", "name": "admin.analytics.members.metadata", "answer": "MembersMetadataAnswer" },
+    { "goName": "adminAnalyticsChannelsMetadata", "tsName": "channelsMetadata", "name": "admin.analytics.channels.metadata", "answer": "ChannelsMetadataAnswer" },
+    { "goName": "adminAnalyticsMessagesMetadata", "tsName": "messagesMetadata", "name": "admin.analytics.messages.metadata", "answer": "MessagesMetadataAnswer" }
+  ],
+  "records": [
+    {
+      "goName": "activityDatesWire",
+      "tsName": "ActivityDates",
+      "about": "The days there is something kept of.",
+      "fields": [
+        { "goName": "EndDate", "jsonName": "end_date", "goType": "string", "tsType": "string" },
+        { "goName": "StartDate", "jsonName": "start_date", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "memberActivityWire",
+      "tsName": "MemberActivity",
+      "about": "What a member did in a day. Its fields in the order their names sort, as\nthe answer writes them.",
+      "fields": [
+        { "goName": "AccountType", "jsonName": "account_type", "goType": "string", "tsType": "string" },
+        { "goName": "ActiveDayCount", "jsonName": "active_day_count", "goType": "int", "tsType": "number" },
+        { "goName": "AIUsageCount", "jsonName": "ai_usage_count", "goType": "int", "tsType": "number", "about": "Always 0." },
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "DateLastActive", "jsonName": "date_last_active", "goType": "int64", "tsType": "number" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "FilesAddedCount", "jsonName": "files_added_count", "goType": "int", "tsType": "number" },
+        { "goName": "IsAdmin", "jsonName": "is_admin", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsOwner", "jsonName": "is_owner", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsPrimaryOwner", "jsonName": "is_primary_owner", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsRestricted", "jsonName": "is_restricted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsUltraRestricted", "jsonName": "is_ultra_restricted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "MessageCount", "jsonName": "message_count", "goType": "int", "tsType": "number" },
+        { "goName": "ReactionCount", "jsonName": "reaction_count", "goType": "int", "tsType": "number" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "membersActivityAnswer",
+      "tsName": "MembersActivityAnswer",
+      "fields": [
+        { "goName": "AvailableDateRange", "jsonName": "available_date_range", "goType": "activityDatesWire", "tsType": "ActivityDates" },
+        { "goName": "Date", "jsonName": "date", "goType": "string", "tsType": "string" },
+        { "goName": "Members", "jsonName": "members", "goType": "[]memberActivityWire", "tsType": "MemberActivity[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*conversationsCursorWire", "tsType": "ConversationsCursor", "optional": true, "about": "Where the next page begins, while there is one." },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "channelActivityWire",
+      "tsName": "ChannelActivity",
+      "about": "What was done in a channel in a day. Its fields in the order their names\nsort, as the answer writes them.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "MemberMessageCount", "jsonName": "member_message_count", "goType": "int", "tsType": "number" },
+        { "goName": "MembersWhoPosted", "jsonName": "members_who_posted_count", "goType": "int", "tsType": "number" },
+        { "goName": "MembersWhoReacted", "jsonName": "members_who_reacted_count", "goType": "int", "tsType": "number" },
+        { "goName": "MembersWhoViewed", "jsonName": "members_who_viewed_count", "goType": "int", "tsType": "number" },
+        { "goName": "MessageCount", "jsonName": "message_count", "goType": "int", "tsType": "number" },
+        { "goName": "ReactionCount", "jsonName": "reaction_count", "goType": "int", "tsType": "number" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "channelsActivityAnswer",
+      "tsName": "ChannelsActivityAnswer",
+      "fields": [
+        { "goName": "AvailableDateRange", "jsonName": "available_date_range", "goType": "activityDatesWire", "tsType": "ActivityDates" },
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]channelActivityWire", "tsType": "ChannelActivity[]" },
+        { "goName": "Date", "jsonName": "date", "goType": "string", "tsType": "string" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*conversationsCursorWire", "tsType": "ConversationsCursor", "optional": true, "about": "Where the next page begins, while there is one." },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "messageViewsWire",
+      "tsName": "MessageViews",
+      "about": "How many saw a message, by where they saw it.",
+      "fields": [
+        { "goName": "Desktop", "jsonName": "desktop_views_count", "goType": "int", "tsType": "number" },
+        { "goName": "Mobile", "jsonName": "mobile_views_count", "goType": "int", "tsType": "number" },
+        { "goName": "Web", "jsonName": "web_views_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "messageOrgStatsWire",
+      "tsName": "MessageOrgStats",
+      "fields": [
+        { "goName": "Clicks", "jsonName": "clicks", "goType": "int", "tsType": "number" },
+        { "goName": "Reactions", "jsonName": "reactions", "goType": "int", "tsType": "number" },
+        { "goName": "Shares", "jsonName": "shares", "goType": "int", "tsType": "number" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "Views", "jsonName": "views", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "messageActivityWire",
+      "tsName": "MessageActivity",
+      "about": "What people did with a message. Its fields in the order their names sort,\nas the answer writes them.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "Timestamp", "jsonName": "timestamp", "goType": "string", "tsType": "string" },
+        { "goName": "ByDepartment", "jsonName": "unique_stats_by_department", "goType": "[]string", "tsType": "never[]", "about": "Always empty." },
+        { "goName": "ByOrg", "jsonName": "unique_stats_by_org", "goType": "[]messageOrgStatsWire", "tsType": "MessageOrgStats[]" },
+        { "goName": "Clicks", "jsonName": "unique_user_clicks_count", "goType": "int", "tsType": "number", "about": "Always 0." },
+        { "goName": "Reactions", "jsonName": "unique_user_reactions_count", "goType": "int", "tsType": "number" },
+        { "goName": "Shares", "jsonName": "unique_user_shares_count", "goType": "int", "tsType": "number" },
+        { "goName": "Views", "jsonName": "unique_user_views_count", "goType": "int", "tsType": "number" },
+        { "goName": "ViewsClient", "jsonName": "unique_views_client", "goType": "messageViewsWire", "tsType": "MessageViews" }
+      ]
+    },
+    {
+      "goName": "messagesActivityAnswer",
+      "tsName": "MessagesActivityAnswer",
+      "fields": [
+        { "goName": "MessageActivities", "jsonName": "message_activities", "goType": "[]messageActivityWire", "tsType": "MessageActivity[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*conversationsCursorWire", "tsType": "ConversationsCursor", "optional": true, "about": "Where the next page begins, while there is one." }
+      ]
+    },
+    {
+      "goName": "memberMetadataWire",
+      "tsName": "MemberMetadata",
+      "about": "Who a member is. Its fields in the order their names sort, as the answer\nwrites them.",
+      "fields": [
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "DisplayName", "jsonName": "display_name", "goType": "string", "tsType": "string" },
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "RealName", "jsonName": "real_name", "goType": "string", "tsType": "string" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" },
+        { "goName": "UserTitle", "jsonName": "user_title", "goType": "string", "tsType": "string" },
+        { "goName": "Username", "jsonName": "username", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "membersMetadataAnswer",
+      "tsName": "MembersMetadataAnswer",
+      "fields": [
+        { "goName": "Members", "jsonName": "members", "goType": "[]memberMetadataWire", "tsType": "MemberMetadata[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*conversationsCursorWire", "tsType": "ConversationsCursor", "optional": true, "about": "Where the next page begins, while there is one." },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "channelMetadataWire",
+      "tsName": "ChannelMetadata",
+      "about": "What a channel is. Its fields in the order their names sort, as the\nanswer writes them.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "LastPosted", "jsonName": "date_last_message_posted", "goType": "int64", "tsType": "number", "optional": true },
+        { "goName": "FullMembers", "jsonName": "full_member_count", "goType": "int", "tsType": "number" },
+        { "goName": "GuestMembers", "jsonName": "guest_member_count", "goType": "int", "tsType": "number" },
+        { "goName": "IsExtShared", "jsonName": "is_ext_shared", "goType": "bool", "tsType": "boolean", "about": "Always false." },
+        { "goName": "IsOrgShared", "jsonName": "is_org_shared", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsPrivate", "jsonName": "is_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Purpose", "jsonName": "purpose", "goType": "string", "tsType": "string" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "Topic", "jsonName": "topic", "goType": "string", "tsType": "string" },
+        { "goName": "TotalMembers", "jsonName": "total_member_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "channelsMetadataAnswer",
+      "tsName": "ChannelsMetadataAnswer",
+      "fields": [
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]channelMetadataWire", "tsType": "ChannelMetadata[]" },
+        { "goName": "Date", "jsonName": "date", "goType": "string", "tsType": "string" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*conversationsCursorWire", "tsType": "ConversationsCursor", "optional": true, "about": "Where the next page begins, while there is one." },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "messageReactionCountWire",
+      "tsName": "MessageReactionCount",
+      "fields": [
+        { "goName": "Count", "jsonName": "count", "goType": "int", "tsType": "number" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "messageFileMetadataWire",
+      "tsName": "MessageFileMetadata",
+      "fields": [
+        { "goName": "Created", "jsonName": "created", "goType": "int64", "tsType": "number" },
+        { "goName": "Filetype", "jsonName": "filetype", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Mimetype", "jsonName": "mimetype", "goType": "string", "tsType": "string" },
+        { "goName": "PrettyType", "jsonName": "pretty_type", "goType": "string", "tsType": "string" },
+        { "goName": "Timestamp", "jsonName": "timestamp", "goType": "int64", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "messageMetadataWire",
+      "tsName": "MessageMetadata",
+      "about": "A message without its words. Its fields in the order their names sort, as\nthe answer writes them.",
+      "fields": [
+        { "goName": "ClientMsgID", "jsonName": "client_msg_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "DisplayAsBot", "jsonName": "display_as_bot", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Files", "jsonName": "files", "goType": "[]messageFileMetadataWire", "tsType": "MessageFileMetadata[]" },
+        { "goName": "Reactions", "jsonName": "reactions", "goType": "[]messageReactionCountWire", "tsType": "MessageReactionCount[]" },
+        { "goName": "Subtype", "jsonName": "subtype", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "CharacterCount", "jsonName": "text_character_count", "goType": "int", "tsType": "number" },
+        { "goName": "ThreadTS", "jsonName": "thread_ts", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"message\"" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "messagesMetadataAnswer",
+      "tsName": "MessagesMetadataAnswer",
+      "fields": [
+        { "goName": "Messages", "jsonName": "messages", "goType": "[]messageMetadataWire", "tsType": "MessageMetadata[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "*conversationsCursorWire", "tsType": "ConversationsCursor", "optional": true, "about": "Where the next page begins, while there is one." }
+      ]
+    }
+  ]
+}

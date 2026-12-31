@@ -1,0 +1,181 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-groups",
+  "methods": [
+    { "goName": "adminUsergroupsCreate", "tsName": "create", "name": "admin.usergroups.create", "answer": "AdminSubteamAnswer" },
+    { "goName": "adminUsergroupsUpdate", "tsName": "update", "name": "admin.usergroups.update", "answer": ["AdminSubteamAnswer", "AdministeredSubteamAnswer"] },
+    { "goName": "adminUsergroupsFetch", "tsName": "fetch", "name": "admin.usergroups.fetch", "answer": "AdministeredSubteamAnswer" },
+    { "goName": "adminUsergroupsAddUsers", "tsName": "addUsers", "name": "admin.usergroups.addUsers", "answer": "AdminGroupUsersAnswer" },
+    { "goName": "adminUsergroupsRemoveUsers", "tsName": "removeUsers", "name": "admin.usergroups.removeUsers" },
+    { "goName": "adminUsergroupsUploadUsers", "tsName": "uploadUsers", "name": "admin.usergroups.uploadUsers", "answer": "AdminGroupUploadAnswer" },
+    { "goName": "adminUsergroupsAddTeams", "tsName": "addTeams", "name": "admin.usergroups.addTeams", "answer": "AdminGroupTeamsAnswer" },
+    { "goName": "adminUsergroupsRemoveTeams", "tsName": "removeTeams", "name": "admin.usergroups.removeTeams", "answer": "AdminGroupTeamsAnswer" },
+    { "goName": "adminUsergroupsListChannels", "tsName": "listChannels", "name": "admin.usergroups.listChannels", "answer": "AdminGroupChannelsAnswer" },
+    { "goName": "adminUsergroupsAddChannels", "tsName": "addChannels", "name": "admin.usergroups.addChannels", "answer": "AdminGroupChannelsRefusedAnswer" },
+    { "goName": "adminUsergroupsRemoveChannels", "tsName": "removeChannels", "name": "admin.usergroups.removeChannels", "answer": "AdminGroupChannelsRefusedAnswer" },
+    { "goName": "adminIdpGroupsList", "tsName": "companyGroups", "name": "admin.idpGroups.list", "answer": "CompanyGroupsAnswer" },
+    { "goName": "adminIdpGroupsMembers", "tsName": "companyGroupMembers", "name": "admin.idpGroups.members", "answer": "CompanyGroupMembersAnswer" }
+  ],
+  "records": [
+    {
+      "goName": "administeredGroupWire",
+      "tsName": "AdministeredGroup",
+      "about": "A user group as the administrators' methods show it: what everyone reads of\nit, and beside that where it is one of and what may be changed of it. Its\nfields in the order their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "AutoProvision", "jsonName": "auto_provision", "goType": "bool", "tsType": "boolean", "about": "Whether its people must be in a workspace it is connected to." },
+        { "goName": "AutoType", "jsonName": "auto_type", "goType": "*string", "tsType": "string | null" },
+        { "goName": "ChannelCount", "jsonName": "channel_count", "goType": "int", "tsType": "number" },
+        { "goName": "CreatedBy", "jsonName": "created_by", "goType": "string", "tsType": "string" },
+        { "goName": "DateCreate", "jsonName": "date_create", "goType": "int64", "tsType": "number" },
+        { "goName": "DateDelete", "jsonName": "date_delete", "goType": "int64", "tsType": "number", "about": "When it was disabled, 0 while it is on." },
+        { "goName": "DateUpdate", "jsonName": "date_update", "goType": "int64", "tsType": "number" },
+        { "goName": "DeletedBy", "jsonName": "deleted_by", "goType": "*string", "tsType": "string | null" },
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "EnterpriseSubteamID", "jsonName": "enterprise_subteam_id", "goType": "string", "tsType": "string", "about": "Always \"\"." },
+        { "goName": "Handle", "jsonName": "handle", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsEditingRestricted", "jsonName": "is_editing_restricted", "goType": "bool", "tsType": "boolean", "about": "Whether the server says who is in it." },
+        { "goName": "IsExternal", "jsonName": "is_external", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsIDPGroup", "jsonName": "is_idp_group", "goType": "bool", "tsType": "boolean", "about": "One of the company's groups: who is in it and what it is called are the\nserver's to say, and nobody here changes its people." },
+        { "goName": "IsMembershipLocked", "jsonName": "is_membership_locked", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsOrgLevel", "jsonName": "is_org_level", "goType": "bool", "tsType": "boolean", "about": "Always true." },
+        { "goName": "IsSection", "jsonName": "is_section", "goType": "bool", "tsType": "boolean", "about": "Always false." },
+        { "goName": "IsSubteam", "jsonName": "is_subteam", "goType": "bool", "tsType": "true" },
+        { "goName": "IsUsergroup", "jsonName": "is_usergroup", "goType": "bool", "tsType": "true" },
+        { "goName": "IsVisible", "jsonName": "is_visible", "goType": "bool", "tsType": "boolean", "about": "Whether it may be called on." },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Prefs", "jsonName": "prefs", "goType": "usergroupPrefsWire", "tsType": "UsergroupPrefs" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "Teams", "jsonName": "teams", "goType": "[]string", "tsType": "string[]", "about": "The workspaces it is one of." },
+        { "goName": "UpdatedBy", "jsonName": "updated_by", "goType": "string", "tsType": "string" },
+        { "goName": "UserCount", "jsonName": "user_count", "goType": "int", "tsType": "number" },
+        { "goName": "Users", "jsonName": "users", "goType": "*[]string", "tsType": "string[]", "optional": true, "about": "Its people's IDs, where they were asked for (include_users)." }
+      ]
+    },
+    {
+      "goName": "adminSubteamAnswer",
+      "tsName": "AdminSubteamAnswer",
+      "about": "A group made here, as it was made or changed.",
+      "fields": [
+        { "goName": "Subteam", "jsonName": "subteam", "goType": "usergroupWire", "tsType": "Usergroup" }
+      ]
+    },
+    {
+      "goName": "administeredSubteamAnswer",
+      "tsName": "AdministeredSubteamAnswer",
+      "about": "A group as its administrators read it, and a company's as it was changed.",
+      "fields": [
+        { "goName": "Subteam", "jsonName": "subteam", "goType": "administeredGroupWire", "tsType": "AdministeredGroup" }
+      ]
+    },
+    {
+      "goName": "adminGroupUsersAnswer",
+      "tsName": "AdminGroupUsersAnswer",
+      "about": "People put in a group; with those it could not be done to.",
+      "fields": [
+        { "goName": "InvalidUsers", "jsonName": "invalid_users", "goType": "[]adminUserRefusedWire", "tsType": "AdminUserRefused[]", "optional": true }
+      ]
+    },
+    {
+      "goName": "adminGroupUploadAnswer",
+      "tsName": "AdminGroupUploadAnswer",
+      "about": "People put in a group by a file that names them; refused, whom it named alone.",
+      "fields": [
+        { "goName": "InvalidUsers", "jsonName": "invalid_users", "goType": "[]adminUserRefusedWire", "tsType": "AdminUserRefused[]" },
+        { "goName": "SuccessfulUserCount", "jsonName": "successful_user_count", "goType": "int", "tsType": "number", "optional": true }
+      ]
+    },
+    {
+      "goName": "adminGroupTeamsAnswer",
+      "tsName": "AdminGroupTeamsAnswer",
+      "about": "A group connected to workspaces or taken from them says nothing; refused,\nthose named that are none of the organization's.",
+      "fields": [
+        { "goName": "Errors", "jsonName": "errors", "goType": "[]string", "tsType": "string[]", "optional": true }
+      ]
+    },
+    {
+      "goName": "adminGroupChannelWire",
+      "tsName": "AdminGroupChannel",
+      "about": "A channel a group's people start in.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsPrivate", "jsonName": "is_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "NumMembers", "jsonName": "num_members", "goType": "*int", "tsType": "number", "optional": true, "about": "Where asked for." },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string", "about": "The workspace it is shown as of." }
+      ]
+    },
+    {
+      "goName": "adminGroupChannelsAnswer",
+      "tsName": "AdminGroupChannelsAnswer",
+      "fields": [
+        { "goName": "Channels", "jsonName": "channels", "goType": "[]adminGroupChannelWire", "tsType": "AdminGroupChannel[]" }
+      ]
+    },
+    {
+      "goName": "adminGroupChannelsRefusedAnswer",
+      "tsName": "AdminGroupChannelsRefusedAnswer",
+      "about": "Channels given to a group or taken from it say nothing; refused, those\nnamed that could not be.",
+      "fields": [
+        { "goName": "InvalidChannels", "jsonName": "invalid_channels", "goType": "[]string", "tsType": "string[]", "optional": true }
+      ]
+    },
+    {
+      "goName": "companyGroupTeamWire",
+      "tsName": "CompanyGroupTeam",
+      "about": "A workspace a company group is connected to.",
+      "fields": [
+        { "goName": "AutoProvision", "jsonName": "auto_provision", "goType": "bool", "tsType": "boolean", "about": "Whether its people must be in it." },
+        { "goName": "DateConnected", "jsonName": "date_connected", "goType": "int64", "tsType": "number" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "companyGroupWire",
+      "tsName": "CompanyGroup",
+      "about": "A group of the company's own directory, as those who look after the\nworkspace see it. Its fields in the order their names sort, as the answer\nwrites them.",
+      "fields": [
+        { "goName": "ChannelCount", "jsonName": "channel_count", "goType": "int", "tsType": "number" },
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "Handle", "jsonName": "handle", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsVisible", "jsonName": "is_visible", "goType": "bool", "tsType": "boolean", "about": "Whether it may be called on." },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Teams", "jsonName": "teams", "goType": "[]companyGroupTeamWire", "tsType": "CompanyGroupTeam[]", "about": "The workspaces it is connected to." },
+        { "goName": "UserCount", "jsonName": "user_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "companyGroupsAnswer",
+      "tsName": "CompanyGroupsAnswer",
+      "about": "The company's groups the caller may see, a page at a time.",
+      "fields": [
+        { "goName": "CanConnect", "jsonName": "can_connect", "goType": "bool", "tsType": "boolean", "about": "Whether the caller may connect them." },
+        { "goName": "Groups", "jsonName": "groups", "goType": "[]companyGroupWire", "tsType": "CompanyGroup[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "TotalCount", "jsonName": "total_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "companyGroupMemberWire",
+      "tsName": "CompanyGroupMember",
+      "fields": [
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "companyGroupMembersAnswer",
+      "tsName": "CompanyGroupMembersAnswer",
+      "about": "The organization's people in a company group, a page at a time.",
+      "fields": [
+        { "goName": "GuestCount", "jsonName": "guest_count", "goType": "int", "tsType": "number", "about": "How many of it are guests of the server, whom connecting it brings nowhere." },
+        { "goName": "Members", "jsonName": "members", "goType": "[]companyGroupMemberWire", "tsType": "CompanyGroupMember[]" },
+        { "goName": "OutsideCount", "jsonName": "outside_count", "goType": "int", "tsType": "number", "about": "How many more are in it and not in the organization yet." },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    }
+  ]
+}

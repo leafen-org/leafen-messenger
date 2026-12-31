@@ -12,16 +12,19 @@ import type { FileComment } from "./filesWire.generated";
 import * as I from "./icons";
 import { useLive } from "./liveBus";
 import { filesOf, MessageFiles } from "./MessageFiles";
+import { inBox, wordsAsWere, written } from "./MessageEditor";
 import { MrkdwnText, RichBlocks } from "./MessageText";
 import { richBlocks } from "./richtext";
 import { useCommentsLater } from "./scheduledComments";
 import { useBefore } from "./seen";
 import type { SentFile } from "./sendFiles";
+import { waitingArgs, type WaitingFile } from "./waitingFiles";
 import { SentTime } from "./SentTime";
 import { threadTime, useMinute } from "./threadTime";
 import { Avatar } from "./ui";
 import { PeopleContext } from "./usePeople";
 import { watch } from "./watching";
+import { leave, useChangeLeft, useLeft, type Left } from "./wordsLeft";
 import type { Words } from "./words";
 
 export type Comment = FileComment;
@@ -103,9 +106,6 @@ export function Quoted({ names, user, words }: { names: Record<string, string>; 
   );
 }
 
-// What was being written in a thread's box as another thread took its place: there again as it is opened again, in this window.
-const written = new Map<string, unknown>();
-
 /** A thread: what started it and its replies, with a box to reply in; or,
  * with none yet, the box that starts one. */
 export function TalkView(props: Shared & {
@@ -139,9 +139,12 @@ export function TalkView(props: Shared & {
     return () => look.disconnect();
   }, [here, last?.id]);
   const { edited, ...later } = useCommentsLater({ file: props.file, thread: talk?.first.id ?? "", anchor: props.anchor, quote: props.quote });
-  const box = `${props.file}|${talk?.first.id ?? props.anchor}`;
+  // What was being written in its box as another thread took its place, or the page went, is there again (wordsLeft.ts).
+  const box = `comment|${props.file}|${talk?.first.id ?? props.anchor}`;
+  const { left, known } = useLeft(box);
   // Held here alone: leaving the page asks first, as for any words not on the server (leaving.ts).
-  const keep = async (_text: string, blocks: string) => (blocks ? written.set(box, JSON.parse(blocks)) : written.delete(box), false);
+  const typed = (text: string, blocks: string, files: WaitingFile[]) => leave(box, { text, blocks, files });
+  const keep = async (...what: Parameters<typeof typed>) => (typed(...what), false);
   const add = async (text: string, blocks?: string, files?: SentFile[]) => {
     const answer = await callMethod("files.comments.add", {
       file: props.file,
@@ -151,7 +154,7 @@ export function TalkView(props: Shared & {
       ...(talk ? { thread: talk.first.id } : { anchor: props.anchor, ...(props.quote ? { quote: props.quote.slice(0, 300) } : {}) }),
     });
     if (!answer.ok) return answer.error;
-    written.delete(box);
+    leave(box, null);
     props.put(answer.comment);
     if (!talk) props.onStarted?.(answer.comment);
     // The box goes on under what was said, in view.
@@ -176,7 +179,8 @@ export function TalkView(props: Shared & {
         opensToWrite={!props.reads}
         onSend={(text, _also, blocks) => add(text, blocks)}
         onSendFiles={edited ? undefined : (text, blocks, files) => add(text, blocks, files)}
-        {...later} draft={edited ? edited.blocks : written.get(box)} onDraft={edited ? undefined : keep} editing={edited?.editing}
+        {...later} draft={edited ? edited.blocks : left?.blocks ? JSON.parse(left.blocks) : undefined} draftsKnown={known} draftFiles={edited ? undefined : left?.files}
+        onDraft={edited ? undefined : keep} onTyped={typed} editing={edited?.editing}
       />
     </section>
   );
@@ -185,17 +189,27 @@ export function TalkView(props: Shared & {
 function CommentLine(props: Shared & { comment: Comment; now: Date }) {
   const { t, comment, names } = props;
   const people = usePeopleHere();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<{ was?: Left; again?: boolean } | null>(null);
   const [removing, setRemoving] = useState(false);
   const mine = comment.user === props.me;
+  const change = useChangeLeft(`comment changed|${comment.id}`, mine, (was) => setEditing({ was, again: true }));
+  const ends = () => (change.end(), setEditing(null));
   const who = names[comment.user] ?? comment.user;
   const blocks = richBlocks(comment.blocks);
   const files = useMemo(() => filesOf(comment.files) ?? [], [comment.files]);
   const at = new Date(comment.created);
   const words = blocks.length ? <RichBlocks blocks={blocks} names={names} me={props.me} /> : comment.text && <MrkdwnText text={comment.text} names={names} me={props.me} />;
-  const save = async (text: string, kept?: string) => {
-    const answer = await callMethod("files.comments.edit", { file: props.file, id: comment.id, text, ...(kept ? { blocks: kept } : {}) });
-    if (answer.ok) setEditing(false);
+  // What its box begins with: what was left of a change to it, else what it says.
+  const begins = editing?.was ? { text: editing.was.text, blocks: editing.was.blocks && JSON.parse(editing.was.blocks) } : comment;
+  const asWere = (now: WaitingFile[]) => now.length === files.length && now.every((one, at) => one.id === files[at]!.id);
+  const keep = (what: Left) => change.keep(asWere(what.files ?? []) && wordsAsWere(comment, what.blocks || undefined) ? null : what);
+  // The files it is to have go with its words, where they aren't those it has.
+  const save = async (text: string, kept: string | undefined, now: WaitingFile[]) => {
+    const same = asWere(now);
+    const answer = await callMethod("files.comments.edit", {
+      file: props.file, id: comment.id, text, ...(kept ? { blocks: kept } : {}), ...(!same && { files: waitingArgs(now).files ?? "[]" }),
+    });
+    if (answer.ok) ends();
     return answer.ok ? null : answer.error;
   };
   return (
@@ -204,18 +218,18 @@ function CommentLine(props: Shared & { comment: Comment; now: Date }) {
       <div>
         <strong>{who}</strong> <SentTime t={t} language={props.language} at={at}>{threadTime(t, props.language, at, props.now)}</SentTime>
         {editing ? (
-          <Composer t={t} language={props.language} people={people} names={names} draft={blocks.length ? blocks : [{ type: "rich_text",
-            elements: [{ type: "rich_text_section", elements: [{ type: "text", text: comment.text }] }] }]} inlineEdit={{ onSave: save, onCancel: () => setEditing(false) }} />
+          <Composer t={t} language={props.language} people={people} names={names} draft={written(begins)}
+            draftFiles={editing.was?.files ?? inBox(files)} inlineEdit={{ onSave: save, onCancel: ends, onWords: keep, again: editing.again }} />
         ) : (words || comment.edited) && (
           <div className="m-text">
             {words}
             {comment.edited && <span className="m-edited"> {t("edited")}</span>}
           </div>
         )}
-        {files.length > 0 && <MessageFiles t={t} language={props.language} files={files} me={props.me} sender={who} at={at} />}
+        {files.length > 0 && !editing && <MessageFiles t={t} language={props.language} files={files} me={props.me} sender={who} at={at} />}
       </div>
       <span className="m-comment-tools">
-        {mine && <button type="button" className="m-icon-button" aria-label={t("edit")} title={t("edit")} onClick={() => setEditing(true)}><I.Edit size={16} /></button>}
+        {mine && <button type="button" className="m-icon-button" aria-label={t("edit")} title={t("edit")} onClick={() => setEditing({ was: change.begin() })}><I.Edit size={16} /></button>}
         {(mine || props.owner) && <button type="button" className="m-icon-button" aria-label={t("delete")} title={t("delete")} onClick={() => setRemoving(true)}><I.Trash size={16} /></button>}
       </span>
       {removing && (

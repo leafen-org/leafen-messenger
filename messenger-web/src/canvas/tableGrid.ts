@@ -12,6 +12,17 @@ import { newID } from "./blockIDs";
 export const COLS = "cols";
 /** When a row was put in, on it: none on those the table came with. */
 export const SINCE = "since";
+/** Whether a cell is a header, where it is another by now than it was made: made anew as the other, what someone writes
+ * in it this moment would be lost with it. */
+export const HEAD = "head";
+
+/** Whether a cell is a header. */
+export const isHead = (cell: Node): boolean => (cell.attrs[HEAD] as boolean | null) ?? cell.type.spec.tableRole === "header_cell";
+
+/** A cell of the table that begins at a place made a header, or one like any other. */
+export function asHead(change: Transaction, table: number, { node, at }: Placed, on: boolean): void {
+  if (isHead(node) !== on) change.setNodeAttribute(table + 1 + at, HEAD, on === (node.type.spec.tableRole === "header_cell") ? null : on);
+}
 
 /** A cell where it stands: its columns from left to right, its rows from top to bottom, neither with its end. */
 export type Placed = { node: Node; left: number; right: number; top: number; bottom: number; at: number };
@@ -198,7 +209,7 @@ export function laid(cells: Placed[], names: string[], widths: number[], height:
   if (cells.length === 0) return grid.map(() => []);
   const { cell: plain, header_cell: header } = tableNodeTypes(cells[0]!.node.type.schema);
   // The first row and the first column may be headers: past where they meet, what is beside one tells.
-  const heads = (line: (Placed | null)[]) => line.slice(1).some(Boolean) && line.slice(1).every((one) => !one || one.node.type === header);
+  const heads = (line: (Placed | null)[]) => line.slice(1).some(Boolean) && line.slice(1).every((one) => !one || isHead(one.node));
   const of = (node: Node, left: number, right: number, rowspan: number, at: number): Made => {
     const width = widths.slice(left, right);
     const cols = names.slice(left, right).join(" ");

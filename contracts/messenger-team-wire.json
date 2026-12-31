@@ -109,8 +109,9 @@
     {
       "goName": "teamPrefsAnswer",
       "tsName": "TeamPrefsAnswer",
-      "about": "What every member's screens follow of the workspace (team.prefs.get).",
+      "about": "What every member's screens follow of the workspace (team.prefs.get), and,\nasked for all of the caller's (every), of each of theirs, by its ID.",
       "fields": [
+        { "goName": "Places", "jsonName": "places", "goType": "map[string]teamPrefsWire", "tsType": "Record<string, TeamPrefs>", "optional": true },
         { "goName": "Prefs", "jsonName": "prefs", "goType": "teamPrefsWire", "tsType": "TeamPrefs" }
       ]
     },
@@ -405,9 +406,10 @@
     {
       "goName": "teamPrefChangeEventWire",
       "tsName": "TeamPrefChangeEvent",
-      "about": "The live line's word to the workspace that one of what its screens\nfollow changed, as Slack's team_pref_change: by its name, with what it is\nnow where the screens take it as it is.",
+      "about": "The live line's word to the workspace that one of what its screens\nfollow changed, as Slack's team_pref_change: by its name, with what it is\nnow where the screens take it as it is, and which workspace it is of.",
       "fields": [
         { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"team_pref_change\"" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
         { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
         { "goName": "Value", "jsonName": "value", "goType": "any", "tsType": "unknown", "optional": true }
       ]

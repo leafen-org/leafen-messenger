@@ -29,8 +29,9 @@ type canvasPass struct {
 	me             caller
 	host           string
 	room, upstream string
-	// reads is one its person only reads, a barrier here parting them from
-	// someone it is between (partedThere).
+	// reads is one its person only reads: a barrier here parts them from
+	// someone it is between (partedThere), or their sign-in is an agent's to be
+	// asked about before it writes outside (readsThere).
 	reads   bool
 	expires time.Time
 }
@@ -64,7 +65,7 @@ func (rooms *canvasRooms) passThrough(me caller, host store.RemoteServer, answer
 	if reads {
 		access = "read"
 	}
-	return slackapi.Answer(canvasConnectAnswer{URL: socketOrigin(rooms.web.origin()) + Prefix + "canvases", Room: room, Ticket: value, Access: access}), nil
+	return slackapi.Answer(canvasConnectAnswer{URL: socketOrigin(rooms.web.origin()) + Prefix + "canvases", Room: room, Ticket: value, Access: me.opens(access)}), nil
 }
 
 // takePass uses up a ticket for a host's room.
@@ -172,8 +173,17 @@ func (rooms *canvasRooms) pass(response http.ResponseWriter, request *http.Reque
 		}
 	}
 	whole := func([]byte) bool { return true }
-	sent := whole
-	if pass.reads {
+	sent := func(message []byte) bool {
+		if readsAlong(message) {
+			return true
+		}
+		reads, err := rooms.web.readsThere(ctx, pass.me)
+		if err != nil || reads {
+			end(closed{closedAccess, "access_changed"})
+		}
+		return err == nil && !reads
+	}
+	if pass.reads || pass.me.opens("write") == "read" {
 		sent = readsAlong
 	}
 	guard.Go("canvas passed to its host", func() { copyOver(screen, host, sent) })

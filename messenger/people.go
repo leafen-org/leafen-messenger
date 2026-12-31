@@ -56,6 +56,9 @@ type caller struct {
 	acting string
 	// function is the one step of a workflow the app's token is for.
 	function string
+	// behind is the agent a message goes for that was scheduled by it, as its
+	// call was asked about (scheduled_by.go); nil for any other call.
+	behind *agentBehind
 	// outside is a person in none of the workspaces yet, who may only look
 	// for one to join (workspaces.go); workspace is the first, for its
 	// organization.
@@ -447,14 +450,19 @@ func (w *web) teamInfo(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if err != nil {
 		return nil, err
 	}
-	// Whether a member's invitations wait for an administrator (the window says so).
+	// Whether the caller's invitations wait for an administrator, no administrator
+	// themselves (the window says so): each member's, or a frontline member's.
 	kept, err := rulesOf(ctx, me.data, place.ID)
+	if err != nil {
+		return nil, err
+	}
+	frontline, err := me.data.IsFrontline(ctx, place.Org, me.user.PK)
 	if err != nil {
 		return nil, err
 	}
 	return slackapi.Answer(teamInfoAnswer{Team: teamInfoWire{
 		ID: place.ID, Name: place.Name, Domain: place.Domain, EmailDomain: set.emailDomain(), EnterpriseID: place.Org,
-		EnterpriseName: org, Icon: teamIcon(place), NewcomerChannels: newcomers, InvitesNeedApproval: kept.Invites == "admins",
+		EnterpriseName: org, Icon: teamIcon(place), NewcomerChannels: newcomers, InvitesNeedApproval: kept.Invites == "admins" || frontline,
 	}}), nil
 }
 

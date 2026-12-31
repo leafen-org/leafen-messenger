@@ -10,11 +10,7 @@ import { sizeWords } from "../sizeWords";
 import { unheard } from "../unheard";
 import { useRead } from "../useRead";
 import type { AdminShared } from "./AdminPage";
-
-type Made = {
-  id: string; status: "running" | "ready" | "failed" | "expired"; scheduled: boolean; user: string; from: number; to: number;
-  messages: number; size: number; date_created: number; download_url: string;
-};
+import type { WorkspaceExport as Made } from "../adminSecurityWire.generated";
 
 /** The list; `asked` counts the exports asked for on this page, each read at
  * once, and `onRunning` hears whether one is being made. */
@@ -22,7 +18,7 @@ export function ExportsMade(props: AdminShared & { asked: number; onRunning: (ru
   const { t, names } = props;
   const read = useRead<Made>("exports", async () => {
     const answer = await callMethod("admin.export.list");
-    return answer.ok ? { items: list<Made>(answer, "exports") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "exports") ?? [], next: "" } : { why: answer.error };
   });
   const reload = useRef(read.reload);
   reload.current = read.reload;

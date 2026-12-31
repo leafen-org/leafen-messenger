@@ -9,6 +9,7 @@ import { AT, channelText } from "../channelMark";
 import { Confirm } from "../Confirm";
 import { whyWords } from "../FailedLine";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { useLive } from "../liveBus";
 import { listed } from "../namesSaid";
 import { PeoplePicker } from "../PeoplePicker";
@@ -18,6 +19,7 @@ import { sentences, type Word } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { DataTabs } from "./DataTabs";
 import { ImportLines } from "./ImportLines";
+import { usePeopleHere } from "./peopleHere";
 
 // either: those here they may be, where it isn't sure which; named: those of the same name, where nothing says who they are.
 type Person = { id: string; name: string; email?: string; bot?: boolean; gone?: boolean; as?: string; either?: string[]; named?: string[] };
@@ -116,6 +118,7 @@ export default function ImportPage(props: AdminShared) {
 
 function OneImport(props: AdminShared & { one: Import; targets: Target[]; onBack: () => void; onChanged: () => Promise<void> }) {
   const { t, one } = props;
+  const here = usePeopleHere(props);
   const { plan } = one;
   const [people, setPeople] = useState<Record<string, string>>({});
   const [into, setInto] = useState<Record<string, string>>({});
@@ -187,7 +190,7 @@ function OneImport(props: AdminShared & { one: Import; targets: Target[]; onBack
                   {person.either && !(person.id in people) && <><br /><small role="note">{t("importEither", { names: listed(person.either.map((id) => props.names[id] ?? id)) })}</small></>}
                   {person.named && person.named.length > 0 && !(person.id in people) && <><br /><small role="note">{t("importNamed", { names: listed(person.named.map((id) => props.names[id] ?? id)) })}</small></>}</span>
                 <I.ArrowRight size={16} />
-                <PeoplePicker t={t} label={person.name} placeholder={t("importNameOnly")} choices={props.people} picked={asOf(person) ? [asOf(person)] : []}
+                <PeoplePicker t={t} label={person.name} placeholder={t("importNameOnly")} choices={here} picked={asOf(person) ? [asOf(person)] : []}
                   onPick={(ids) => setPeople({ ...people, [person.id]: ids.at(-1) ?? "" })} />
               </div>
             ))}
@@ -204,13 +207,13 @@ function OneImport(props: AdminShared & { one: Import; targets: Target[]; onBack
                   {channel.general && intoOf(channel) === channel.into && <><br /><small role="note">{t("importGeneral")}</small></>}
                 </span>
                 <I.ArrowRight size={16} />
-                <select aria-label={channel.name} value={intoOf(channel)} onChange={(event) => setInto({ ...into, [channel.id]: event.target.value })}>
+                <ListPick aria-label={channel.name} value={intoOf(channel)} onChange={(event) => setInto({ ...into, [channel.id]: event.target.value })}>
                   <option value="new">{t("importNew")}</option>
                   <option value="skip">{t("importSkip")}</option>
                   <optgroup label={t("importInto")}>
                     {props.targets.filter((here) => !here.is_private === (channel.kind === "public")).map((here) => <option key={here.id} value={here.id}>{channelText(`#${AT}`, here.name, here.is_private)}</option>)}
                   </optgroup>
-                </select>
+                </ListPick>
               </div>
             ))}
           </section>
@@ -237,6 +240,7 @@ type Left = { id: string; name: string; email?: string; messages: number; maybe?
  * they are, once they have come. */
 function Unclaimed(props: AdminShared) {
   const { t, say } = props;
+  const here = usePeopleHere(props);
   // The members' addresses, told to who looks after them whatever their profiles show.
   const [mails, setMails] = useState<Record<string, string>>({});
   const [left, setLeft] = useState<Left[]>([]);
@@ -249,7 +253,7 @@ function Unclaimed(props: AdminShared) {
   useEffect(() => void load(), []);
   useEffect(() => {
     // quiet: the two are told apart by their names alone.
-    if (asking) void callMethod("admin.users.list").then((answer) => answer.ok && setMails(Object.fromEntries((list<{ id: string; email?: string }>(answer, "users") ?? []).map((one) => [one.id, one.email ?? ""]))));
+    if (asking) void callMethod("admin.users.list").then((answer) => answer.ok && setMails(Object.fromEntries((list(answer, "users") ?? []).map((one) => [one.id, one.email]))));
   }, [asking]);
   useLive((event) => {
     if ((event.type === "import_changed" && event.status === "completed") || event.type === "team_join" || unheard(event, /^(import_changed|team_join)$/)) void load();
@@ -273,7 +277,7 @@ function Unclaimed(props: AdminShared) {
           <span><strong>{one.name}</strong><br /><small className="m-dim">{[one.email, t("importMessages", { count: one.messages })].filter(Boolean).join(" · ")}</small>
             {one.maybe?.map((id) => <Fragment key={id}><br /><button type="button" className="m-link-button" onClick={() => setAsking({ from: one, to: id })}>{t("importMaybe", { name: nameOf(id) })}</button></Fragment>)}</span>
           <I.ArrowRight size={16} />
-          <PeoplePicker t={t} label={one.name} placeholder={t("wfPickPeople")} choices={props.people} picked={[]} onPick={([to]) => to && setAsking({ from: one, to })} />
+          <PeoplePicker t={t} label={one.name} placeholder={t("wfPickPeople")} choices={here} picked={[]} onPick={([to]) => to && setAsking({ from: one, to })} />
         </div>
       ))}
       {asking && (

@@ -30,6 +30,8 @@ type Outgoing struct {
 	Target, Job string
 	Tries       int
 	LastError   string
+	// Kept is when it was written down, in seconds.
+	Kept int64
 	// Sealed is Job where it carries a secret: kept sealed whole, and read
 	// back as Job. Unread is why it couldn't be opened.
 	Sealed Secret
@@ -52,7 +54,7 @@ func (w *Writer) AddOutgoing(list []Outgoing, at time.Time) error {
 
 // OutgoingTo are the oldest things to go to a target, at most limit.
 func (store *Store) OutgoingTo(ctx context.Context, target string, limit int) ([]Outgoing, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT seq, target, job, tries, last_error FROM outbound WHERE target = ? ORDER BY seq LIMIT ?`, target, limit)
+	rows, err := store.db.QueryContext(ctx, `SELECT seq, target, job, tries, last_error, created_at FROM outbound WHERE target = ? ORDER BY seq LIMIT ?`, target, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +63,7 @@ func (store *Store) OutgoingTo(ctx context.Context, target string, limit int) ([
 	for rows.Next() {
 		one := Outgoing{}
 		job := Secret{}
-		if err := rows.Scan(&one.Seq, &one.Target, &job, &one.Tries, &one.LastError); err != nil {
+		if err := rows.Scan(&one.Seq, &one.Target, &job, &one.Tries, &one.LastError, &one.Kept); err != nil {
 			return nil, err
 		}
 		one.Job, one.Unread = store.Unseal(job)

@@ -124,8 +124,13 @@ func (w *Writer) NewList(id string, owner int64, org, title string, list List, a
 	if err != nil {
 		return File{}, err
 	}
-	_, err = w.exec(`INSERT INTO lists (file, columns, views, description, todo_mode, template, copied_from, edited_by, edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		pk, columns, views, list.Description, list.Tasks, list.Template, list.CopiedFrom, owner, at.Unix())
+	if _, err = w.exec(`INSERT INTO lists (file, columns, views, description, todo_mode, template, copied_from, edited_by, edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		pk, columns, views, list.Description, list.Tasks, list.Template, list.CopiedFrom, owner, at.Unix()); err != nil {
+		return File{}, err
+	}
+	if list.CopiedFrom != "" {
+		err = w.CarryBroughtThing(id, list.CopiedFrom)
+	}
 	return File{PK: pk, ID: id, User: owner, Org: org, Name: title, Title: title, Mimetype: ListMimetype, Filetype: ListFiletype, CreatedAt: at.Unix()}, err
 }
 
@@ -167,20 +172,21 @@ func (w *Writer) ListOf(file int64) (List, error) {
 }
 
 // SaveList keeps a list's columns, views, description and whether it tracks
-// tasks, with its title, and who changed them.
-func (w *Writer) SaveList(list List, title string, by int64, at time.Time) error {
+// tasks, with its title; whether any of them is another than before. It is for
+// the caller to say who edited it then (ListEdited).
+func (w *Writer) SaveList(list List, title string) (bool, error) {
 	columns, views, err := listJSON(list)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if _, err := w.exec(`UPDATE lists SET columns = ?, views = ?, description = ?, todo_mode = ?, template = ? WHERE file = ?`,
-		columns, views, list.Description, list.Tasks, list.Template, list.File); err != nil {
-		return err
+	set, err := w.changes(`UPDATE lists SET columns = ?1, views = ?2, description = ?3, todo_mode = ?4, template = ?5
+		WHERE file = ?6 AND (columns, views, description, todo_mode, template) != (?1, ?2, ?3, ?4, ?5)`,
+		columns, views, list.Description, list.Tasks, list.Template, list.File)
+	if err != nil {
+		return false, err
 	}
-	if _, err := w.exec(`UPDATE files SET name = ?1, title = ?1, search_terms = ?2 WHERE pk = ?3 AND title != ?1`, title, searchTerms(title), list.File); err != nil {
-		return err
-	}
-	return w.ListEdited(list.File, by, at)
+	named, err := w.changes(`UPDATE files SET name = ?1, title = ?1, search_terms = ?2 WHERE pk = ?3 AND title != ?1`, title, searchTerms(title), list.File)
+	return set || named, err
 }
 
 // ListEdited keeps that a list or its items changed, who did it and when —
@@ -313,6 +319,14 @@ func (w *Writer) PlaceAfter(list, after int64) (int64, error) {
 	return 0, errors.New("store: no room between a list's items")
 }
 
+// AlreadyAt says whether an item put at a position would stand where it does:
+// none of the others is between.
+func (w *Writer) AlreadyAt(item, position int64) (already bool, err error) {
+	err = w.row(`SELECT NOT EXISTS (SELECT 1 FROM list_items AS o WHERE o.list = i.list AND o.pk != i.pk
+		AND o.position BETWEEN min(i.position, ?2) AND max(i.position, ?2)) FROM list_items AS i WHERE i.pk = ?1`, item, position).Scan(&already)
+	return already, err
+}
+
 // AddListItem keeps a new item, its position set.
 func (w *Writer) AddListItem(item ListItem) (ListItem, error) {
 	cells, err := json.Marshal(cellsOf(item.Cells))
@@ -347,10 +361,10 @@ func (w *Writer) SaveListItem(item ListItem) error {
 	return err
 }
 
-// ArchiveListItem puts an item and its subtasks away, or back.
-func (w *Writer) ArchiveListItem(item int64, away bool, at time.Time) error {
-	_, err := w.exec(`UPDATE list_items SET archived_at = iif(?, ?, NULL) WHERE pk = ? OR parent = ?`, away, at.Unix(), item, item)
-	return err
+// ArchiveListItem puts an item and its subtasks away, or back; whether any of
+// them wasn't so already.
+func (w *Writer) ArchiveListItem(item int64, away bool, at time.Time) (bool, error) {
+	return w.changes(`UPDATE list_items SET archived_at = iif(?1, ?2, NULL) WHERE (pk = ?3 OR parent = ?3) AND (archived_at IS NOT NULL) != ?1`, away, at.Unix(), item)
 }
 
 // Assign keeps whom an item is assigned to, by their IDs.

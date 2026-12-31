@@ -178,7 +178,7 @@ func (w *web) scheduleShare(ctx context.Context, me caller, call *slackapi.Call,
 	if err != nil {
 		return nil, err
 	}
-	kept, err := keptOfCall(ctx, me, call)
+	kept, err := w.keptOfCall(ctx, me, call)
 	if err != nil {
 		return nil, err
 	}

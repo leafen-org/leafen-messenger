@@ -22,6 +22,7 @@ import { mayShare } from "../askShare";
 import { Under } from "../Under";
 import { useRead } from "../useRead";
 import type { Word, Words } from "../words";
+import { madeHere } from "../workspaceRules";
 
 const PILLS = ["all", "shared", "mine"] as const;
 // What each kind's window says.
@@ -52,7 +53,7 @@ export function GivenAttach(props: {
     setBusy(true);
     const id = kind === "canvas"
       ? await acted("canvases.create", {}).then((answer) => (answer.ok ? answer.canvas_id : ""))
-      : await acted("slackLists.create", emptyList(t)).then((answer) => (answer.ok ? answer.list_id : ""));
+      : await acted("slackLists.create", { ...madeHere(), ...emptyList(t) }).then((answer) => (answer.ok ? answer.list_id : ""));
     setBusy(false);
     if (id) put(id, true);
   };

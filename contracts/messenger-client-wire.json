@@ -73,12 +73,16 @@
     {
       "goName": "clientTeamWire",
       "tsName": "ClientTeam",
-      "about": "A workspace, as Slack's auth.teams.list names one. Its fields in name\norder, as a map's.",
+      "about": "A workspace, as auth.teams.list names one, and to the screens what\nthe reader may there. Its fields in name order, as a map's.",
       "fields": [
+        { "goName": "Customizes", "jsonName": "customizes", "goType": "bool", "tsType": "boolean", "optional": true, "about": "Whether anything of its customize page is the reader's to change (client.teams)." },
         { "goName": "Domain", "jsonName": "domain", "goType": "string", "tsType": "string" },
         { "goName": "Icon", "jsonName": "icon", "goType": "*teamIconWire", "tsType": "TeamIcon", "optional": true, "about": "Its picture, when asked for (include_icon)." },
         { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
-        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+        { "goName": "IsAdmin", "jsonName": "is_admin", "goType": "bool", "tsType": "boolean", "optional": true, "about": "Whether the reader looks after it, by their role there (client.teams)." },
+        { "goName": "IsOwner", "jsonName": "is_owner", "goType": "bool", "tsType": "boolean", "optional": true, "about": "And whether they own it." },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "SeesAnalytics", "jsonName": "sees_analytics", "goType": "bool", "tsType": "boolean", "optional": true, "about": "Whether its analytics are the reader's to see." }
       ]
     },
     {

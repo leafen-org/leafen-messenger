@@ -46,9 +46,9 @@ func (w *Writer) AddChannelReminder(one ChannelReminder) error {
 }
 
 // PutOffChannelReminder has a conversation's reminder that comes again and
-// again come next at a later time.
-func (w *Writer) PutOffChannelReminder(id string, next int64) error {
-	_, err := w.exec(`UPDATE channel_reminders SET due_at = ? WHERE id = ?`, next, id)
+// again come next at another time, how it repeats kept as given.
+func (w *Writer) PutOffChannelReminder(id string, next int64, repeat string) error {
+	_, err := w.exec(`UPDATE channel_reminders SET due_at = ?, recurrence = ? WHERE id = ?`, next, repeat, id)
 	return err
 }
 
@@ -82,7 +82,7 @@ func (store *Store) ChannelReminderByID(ctx context.Context, id string) (Channel
 // all of them, for 0), soonest first; by, when not 0, only those one set.
 func (store *Store) ChannelReminders(ctx context.Context, conversation, by int64) ([]ChannelReminder, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT id, conversation, user, text, due_at, created_at, recurrence FROM channel_reminders
-		WHERE (?1 = 0 OR conversation = ?1) AND (?2 = 0 OR user = ?2) ORDER BY due_at, id`, conversation, by)
+		WHERE (?1 = 0 OR conversation = ?1) AND (?2 = 0 OR user = ?2) ORDER BY due_at, rowid`, conversation, by)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,7 @@ func (store *Store) ChannelReminders(ctx context.Context, conversation, by int64
 
 // DueChannelReminders are the conversations' reminders whose time came.
 func (store *Store) DueChannelReminders(ctx context.Context, now time.Time) ([]ChannelReminder, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT id, conversation, user, text, due_at, created_at, recurrence FROM channel_reminders WHERE due_at <= ? ORDER BY due_at, id LIMIT 200`, now.Unix())
+	rows, err := store.db.QueryContext(ctx, `SELECT id, conversation, user, text, due_at, created_at, recurrence FROM channel_reminders WHERE due_at <= ? ORDER BY due_at, rowid LIMIT 200`, now.Unix())
 	if err != nil {
 		return nil, err
 	}

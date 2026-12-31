@@ -10,25 +10,25 @@ import (
 // only looks so.
 func TestDLPFind(t *testing.T) {
 	for _, one := range []struct {
-		conditions dlpConditions
+		conditions dlpConditionsWire
 		text       string
 		found      bool
 	}{
-		{dlpConditions{Kinds: []string{"card"}}, "pay with 4242 4242 4242 4242 today", true},
-		{dlpConditions{Kinds: []string{"card"}}, "order 4242 4242 4242 4241", false},
-		{dlpConditions{Kinds: []string{"card"}}, "0000 0000 0000 0000", false},
-		{dlpConditions{Kinds: []string{"korean_id"}}, "번호는 900101-1234568입니다", true},
-		{dlpConditions{Kinds: []string{"korean_id"}}, "900101-1234567", false},
-		{dlpConditions{Kinds: []string{"korean_id"}}, "901301-1234568", false},
-		{dlpConditions{Kinds: []string{"us_ssn"}}, "SSN 536-90-4399", true},
-		{dlpConditions{Kinds: []string{"us_ssn"}}, "part 000-12-3456", false},
-		{dlpConditions{Kinds: []string{"iban"}}, "to GB82 WEST 1234 5698 7654 32 please", true},
-		{dlpConditions{Kinds: []string{"iban"}}, "to GB82 WEST 1234 5698 7654 33 please", false},
-		{dlpConditions{Kinds: []string{"aws_key"}}, "AKIAIOSFODNN7EXAMPLE", true},
-		{dlpConditions{Words: []string{"Project Blue"}}, "about project blue.", true},
-		{dlpConditions{Words: []string{"blue"}}, "blueprint", false},
-		{dlpConditions{Words: []string{"인수합병"}}, "인수합병은 비밀", true},
-		{dlpConditions{Patterns: []string{`TOP-\d{4}`}}, "see TOP-1234", true},
+		{dlpConditionsWire{Kinds: []string{"card"}}, "pay with 4242 4242 4242 4242 today", true},
+		{dlpConditionsWire{Kinds: []string{"card"}}, "order 4242 4242 4242 4241", false},
+		{dlpConditionsWire{Kinds: []string{"card"}}, "0000 0000 0000 0000", false},
+		{dlpConditionsWire{Kinds: []string{"korean_id"}}, "번호는 900101-1234568입니다", true},
+		{dlpConditionsWire{Kinds: []string{"korean_id"}}, "900101-1234567", false},
+		{dlpConditionsWire{Kinds: []string{"korean_id"}}, "901301-1234568", false},
+		{dlpConditionsWire{Kinds: []string{"us_ssn"}}, "SSN 536-90-4399", true},
+		{dlpConditionsWire{Kinds: []string{"us_ssn"}}, "part 000-12-3456", false},
+		{dlpConditionsWire{Kinds: []string{"iban"}}, "to GB82 WEST 1234 5698 7654 32 please", true},
+		{dlpConditionsWire{Kinds: []string{"iban"}}, "to GB82 WEST 1234 5698 7654 33 please", false},
+		{dlpConditionsWire{Kinds: []string{"aws_key"}}, "AKIAIOSFODNN7EXAMPLE", true},
+		{dlpConditionsWire{Words: []string{"Project Blue"}}, "about project blue.", true},
+		{dlpConditionsWire{Words: []string{"blue"}}, "blueprint", false},
+		{dlpConditionsWire{Words: []string{"인수합병"}}, "인수합병은 비밀", true},
+		{dlpConditionsWire{Patterns: []string{`TOP-\d{4}`}}, "see TOP-1234", true},
 	} {
 		raw, err := json.Marshal(one.conditions)
 		if err != nil {

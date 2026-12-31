@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import { callMethod } from "./api";
 import type { FileAsked } from "./fileAsked";
+import { staysOf, type Stays } from "./fileStays";
 import { words } from "./words";
 
 // The file this page went on to last in this tab, and when.
@@ -29,25 +30,34 @@ function goOn(file: FileAsked, address: string): boolean {
 
 /** The reader's own addresses of a file, to look at and to save, as this page goes on to them; null for one they can't
  * see, undefined where that couldn't be asked. */
-async function addressesOf(id: string): Promise<{ url: string; download: string } | null | undefined> {
+async function addressesOf(id: string): Promise<{ url: string; download: string; stays?: Stays } | null | undefined> {
   const answer = await callMethod("files.addresses", { files: id, window: "true" });
   if (!answer.ok) return undefined;
   const found = answer.files[id];
-  return found?.url_private ? { url: found.url_private, download: found.url_private_download ?? found.url_private } : null;
+  return found?.url_private ? { url: found.url_private, download: found.url_private_download ?? found.url_private, stays: staysOf(found.url_private) } : null;
+}
+
+/** Whether a browser would only save the file at an address, as the server gives it. */
+async function onlySaved(address: string): Promise<boolean> {
+  const answer = await fetch(address, { credentials: "same-origin", headers: { Range: "bytes=0-0" } }).catch(() => null);
+  return Boolean(answer?.headers.get("Content-Disposition")?.startsWith("attachment"));
 }
 
 export function FilePage({ file }: { file: FileAsked }) {
   const t = words();
   const [saves, setSaves] = useState("");
-  const [why, setWhy] = useState<"" | "fileGone" | "filesFailed">("");
+  const [why, setWhy] = useState<"" | "fileGone" | "filesFailed" | "fileStays" | "fileStaysTaken">("");
   useEffect(() => {
     document.title = file.name;
     let shown = 0;
-    void addressesOf(file.id).then((found) => {
+    void addressesOf(file.id).then(async (found) => {
       if (!found) return setWhy(found === null ? "fileGone" : "filesFailed");
+      if (found.stays === "all") return setWhy("fileStays");
+      // One not to be downloaded here is gone on to only to be seen (fileStays.ts).
+      if (found.stays && (file.download || (await onlySaved(found.url)))) return setWhy("fileStaysTaken");
       const went = goOn(file, file.download ? found.download : found.url);
       // Still here after a while, the file was saved.
-      shown = window.setTimeout(() => setSaves(found.download), went ? 1500 : 0);
+      shown = window.setTimeout(() => (found.stays ? setWhy("fileStaysTaken") : setSaves(found.download)), went ? 1500 : 0);
     });
     return () => window.clearTimeout(shown);
   }, [file]);

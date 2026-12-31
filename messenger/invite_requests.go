@@ -3,6 +3,7 @@ package messenger
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
@@ -18,9 +19,9 @@ import (
 // (admin.inviteRequests.*).
 
 func (w *web) registerInviteRequests(api *slackapi.API) {
-	api.Handle("admin.inviteRequests.list", reading(w.inviteRequests("")))
-	api.Handle("admin.inviteRequests.approved.list", reading(w.inviteRequests("approved")))
-	api.Handle("admin.inviteRequests.denied.list", reading(w.inviteRequests("denied")))
+	api.Handle(adminInviteRequestsListMethod, reading(w.inviteRequests("")))
+	api.Handle(adminInviteRequestsApprovedListMethod, reading(w.inviteRequests("approved")))
+	api.Handle(adminInviteRequestsDeniedListMethod, reading(w.inviteRequests("denied")))
 	api.Handle(adminInviteRequestsApproveMethod, changing(w.inviteDecided("approved")))
 	api.Handle(adminInviteRequestsDenyMethod, changing(w.inviteDecided("denied")))
 }
@@ -50,7 +51,7 @@ func (w *web) askInvite(ctx context.Context, me caller, request store.InviteRequ
 // workspace, or over the organization — of a member's request to invite someone
 // there, as the Events API's invite_requested.
 func (w *web) tellInviteRequested(ctx context.Context, me caller, request askedFor) {
-	told := inviteRequest(ctx, me, request)
+	told := slackapi.Fields(inviteRequest(ctx, me, request))
 	delete(told, "is_resend")
 	told["date_expire"] = nil
 	if request.Role == "member" {
@@ -62,34 +63,36 @@ func (w *web) tellInviteRequested(ctx context.Context, me caller, request askedF
 // inviteRequest is a request to invite someone, as the Web API lists it, the
 // channels it asks for by their IDs: account is the server's account of one
 // with no address, and real_name what they are called.
-func inviteRequest(ctx context.Context, me caller, one askedFor) map[string]any {
+func inviteRequest(ctx context.Context, me caller, one askedFor) inviteRequestWire {
 	channels := []string{}
 	for _, pk := range one.Channels {
 		if channel, err := me.data.ChannelByPK(ctx, me.user.PK, pk); err == nil {
 			channels = append(channels, channel.ID)
 		}
 	}
-	request := map[string]any{"id": one.ID, "channel_ids": channels, "email": one.Email, "date_created": one.CreatedAt, "requester_ids": []string{one.asker.ID}, "real_name": nil,
-		"invite_type": one.Role, "request_reason": one.Reason, "date_expire": 0, "is_resend": false,
-		"team": map[string]any{"id": me.workspace.ID, "name": me.workspace.Name, "domain": me.workspace.Domain}}
+	request := inviteRequestWire{ID: one.ID, ChannelIDs: channels, Email: one.Email, DateCreated: one.CreatedAt, RequesterIDs: []string{one.asker.ID},
+		InviteType: one.Role, RequestReason: one.Reason, Account: one.Account,
+		Team: inviteRequestTeamWire{ID: me.workspace.ID, Name: me.workspace.Name, Domain: me.workspace.Domain}}
 	if one.name != "" {
-		request["real_name"] = one.name
-	}
-	if one.Account != "" {
-		request["account"] = one.Account
+		request.RealName = &one.name
 	}
 	return request
 }
 
 // toAdministrators sends an event to those who look after a workspace.
 func (w *web) toAdministrators(ctx context.Context, me caller, event realtime.Event) {
+	w.toAdministratorsAnd(ctx, me, nil, event)
+}
+
+// toAdministratorsAnd tells some of the workspace's people too.
+func (w *web) toAdministratorsAnd(ctx context.Context, me caller, others []int64, event realtime.Event) {
 	members, err := me.data.Members(ctx, me.workspace)
 	if err != nil {
 		return
 	}
 	accounts := []string{}
 	for _, one := range members {
-		if isAdmin(one.Role) && !one.Deactivated {
+		if (isAdmin(one.Role) || slices.Contains(others, one.PK)) && !one.Deactivated {
 			accounts = append(accounts, one.AccountID)
 		}
 	}
@@ -119,21 +122,30 @@ func (w *web) inviteRequests(decision string) func(context.Context, *slackapi.Ca
 		if err != nil {
 			return nil, err
 		}
-		objects := []map[string]any{}
+		waiting, approved, denied := []inviteRequestWire{}, []approvedInviteRequestWire{}, []deniedInviteRequestWire{}
 		for _, one := range requests {
 			people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{one.DecidedBy})
 			if err != nil {
 				return nil, err
 			}
-			request := inviteRequest(ctx, me, one)
-			if decision == "" {
-				objects = append(objects, request)
-				continue
+			request, by := inviteRequest(ctx, me, one), decidedByWire{ActorType: "user", ActorID: people[one.DecidedBy].ID}
+			switch decision {
+			case "approved":
+				approved = append(approved, approvedInviteRequestWire{InviteRequest: request, ApprovedBy: by, DateApproved: one.DecidedAt})
+			case "denied":
+				denied = append(denied, deniedInviteRequestWire{InviteRequest: request, DeniedBy: by, DateDenied: one.DecidedAt})
+			default:
+				waiting = append(waiting, request)
 			}
-			objects = append(objects, map[string]any{"invite_request": request, decision + "_by": map[string]any{"actor_type": "user", "actor_id": people[one.DecidedBy].ID}, "date_" + decision: one.DecidedAt})
 		}
-		name := map[string]string{"": "invite_requests", "approved": "approved_requests", "denied": "denied_requests"}[decision]
-		return slackapi.Result{name: objects, "response_metadata": map[string]any{"next_cursor": next}}, nil
+		cursor := conversationsCursorWire{NextCursor: next}
+		switch decision {
+		case "approved":
+			return slackapi.Answer(approvedInviteRequestsAnswer{ApprovedRequests: approved, ResponseMetadata: cursor}), nil
+		case "denied":
+			return slackapi.Answer(deniedInviteRequestsAnswer{DeniedRequests: denied, ResponseMetadata: cursor}), nil
+		}
+		return slackapi.Answer(inviteRequestsAnswer{InviteRequests: waiting, ResponseMetadata: cursor}), nil
 	}
 }
 

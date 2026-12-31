@@ -9,7 +9,7 @@ import (
 
 // Tab is something a conversation keeps at its top beside its messages: a
 // canvas or a list, by its file's ID (Target), under its own name there
-// (Label, "" for the file's title).
+// (Label, "" for the file's title); or a link, by its address (Link).
 type Tab struct {
 	ID     string
 	Kind   string
@@ -29,6 +29,8 @@ type Tab struct {
 	// where one another server keeps is kept.
 	Had     bool
 	Address string
+	// Icon is where the icon is of the site a link leads to, "" for none known.
+	Icon string
 }
 
 // stepTabFiles finds the conversations a canvas or a list is a tab of: asked
@@ -42,11 +44,11 @@ func (store *Store) Tabs(ctx context.Context, conversation int64) ([]Tab, error)
 	rows, err := store.db.QueryContext(ctx, `SELECT t.id, t.kind, ifnull(t.target, ''), t.label, ifnull(f.title, ifnull(b.title, '')),
 			ifnull(f.filetype = '`+CanvasFiletype+`' AND c.file IS NOT NULL AND ifnull(c.words, '') = '', 0), t.no_updates, t.hidden,
 			ifnull(f.hidden = 0 AND (f.home = t.conversation OR EXISTS (SELECT 1 FROM file_access WHERE file = f.pk AND conversation = t.conversation)
-				OR t.kind = 'custom' AND EXISTS (SELECT 1 FROM file_shares WHERE file = f.pk AND conversation = t.conversation)), 0), ifnull(f.external_url, '')
+				OR t.kind = 'custom' AND EXISTS (SELECT 1 FROM file_shares WHERE file = f.pk AND conversation = t.conversation)), 0), ifnull(f.external_url, ''), ifnull(t.icon, '')
 		FROM conversation_tabs AS t
 		LEFT JOIN files AS f ON f.id = t.target AND f.deleted_at IS NULL LEFT JOIN canvases AS c ON c.file = f.pk
 		LEFT JOIN bookmarks AS b ON t.kind = 'bookmarks' AND b.id = t.target
-		WHERE t.conversation = ? AND (t.kind IN ('pins', 'files', 'workflows') OR f.id IS NOT NULL OR b.id IS NOT NULL) ORDER BY t.position, t.created_at`, conversation)
+		WHERE t.conversation = ? AND (t.kind IN ('pins', 'files', 'workflows') OR f.id IS NOT NULL OR b.id IS NOT NULL OR `+linkTab+`) ORDER BY t.position, t.created_at`, conversation)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +57,7 @@ func (store *Store) Tabs(ctx context.Context, conversation int64) ([]Tab, error)
 	for rows.Next() {
 		tab := Tab{}
 		var hidden sql.NullBool
-		if err := rows.Scan(&tab.ID, &tab.Kind, &tab.Target, &tab.Label, &tab.Title, &tab.Empty, &tab.Quiet, &hidden, &tab.Had, &tab.Address); err != nil {
+		if err := rows.Scan(&tab.ID, &tab.Kind, &tab.Target, &tab.Label, &tab.Title, &tab.Empty, &tab.Quiet, &hidden, &tab.Had, &tab.Address, &tab.Icon); err != nil {
 			return nil, err
 		}
 		if hidden.Valid {
@@ -66,7 +68,7 @@ func (store *Store) Tabs(ctx context.Context, conversation int64) ([]Tab, error)
 	return tabs, rows.Err()
 }
 
-// AddTab puts a file at a conversation's top, after the tabs it has; one
+// AddTab puts a file or a link at a conversation's top, after the tabs it has; one
 // already there stays where it is, and its ID is answered.
 func (w *Writer) AddTab(id string, conversation int64, kind, target, label string, by int64, at time.Time) (string, error) {
 	var kept string

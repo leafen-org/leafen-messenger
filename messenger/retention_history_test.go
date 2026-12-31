@@ -21,6 +21,7 @@ func TestRetentionHistory(t *testing.T) {
 	for _, name := range []string{"left", "filled", "moved", "renamed"} {
 		lists[name] = ok(t, call(t, routes, admin, "slackLists.create", map[string]string{"name": name}), "list")["list_id"].(string)
 	}
+	ok(t, call(t, routes, admin, "slackLists.items.create", map[string]string{"list_id": lists["moved"]}), "the first item")
 	item := ok(t, call(t, routes, admin, "slackLists.items.create", map[string]string{"list_id": lists["moved"]}), "item")["item"].(map[string]any)["id"].(string)
 	body := "synthetic kept"
 	got := ok(t, call(t, routes, admin, "files.getUploadURLExternal", map[string]string{"filename": "kept.txt", "length": strconv.Itoa(len(body))}), "url")

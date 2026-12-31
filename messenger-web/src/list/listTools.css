@@ -69,7 +69,7 @@
 .m-menu.m-under:has(> .m-list-chip-body > .m-list-filter-asks) {
   width: 320px;
 }
-.m-list-filter-asks select,
+.m-list-filter-asks .leafen-list-pick,
 .m-list-filter-asks input {
   flex: 1;
 }
@@ -295,7 +295,7 @@
 .m-list-chip-row > span {
   min-inline-size: 0;
 }
-.m-list-chip-body .m-view-line select {
+.m-list-chip-body .m-view-line .leafen-list-pick {
   min-inline-size: 96px;
 }
 .m-list-chip-body .m-view-line > .m-icon-button {

@@ -11,6 +11,7 @@
 // words before it staying before it; the filters turned on under the box do the
 // same, and the clock lists what was searched lately.
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
+import { soNamedFirst } from "@leafen/shared-web/soNamed";
 import { KeyCap } from "@leafen/shared-web/keyCap";
 import { fromStart, readsFromRight, sidesOf, wayOf } from "@leafen/shared-web/readingSides";
 import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
@@ -30,7 +31,7 @@ import { emojiClosed, namesOne, settled, spelled } from "./search/spelled";
 import { dayWritten, MODIFIERS, pieces, type Modifier, type Piece } from "./search/query";
 import { QuickFilters } from "./search/QuickFilters";
 import { Line, sayingOf, Token } from "./search/Token";
-import { calledBy, besideName } from "./peopleNames";
+import { allNames, calledBy, besideName } from "./peopleNames";
 import { listed, noted } from "./namesSaid";
 import { marked, rank, sought } from "./nameMatch";
 import type { Filed } from "./readFiles";
@@ -224,7 +225,7 @@ export function QuickSearch(props: {
     const at = getComputedStyle(box.current).direction === "rtl" ? field.right - past : field.left + past;
     setOffersAt(fromStart(at) - sidesOf(box.current.closest(".m-quick")!.getBoundingClientRect()).start);
   }, [beginning, held.length]);
-  const { wanted, sign } = sought(held.length ? "" : typed);
+  const { wanted, sign, written } = sought(held.length ? "" : typed);
   const nameOf = (place: QuickPlace): string =>
     place.kind === "channel" ? place.channel.name : place.kind === "person" ? place.person.name : place.kind === "workflow" ? place.workflow.name : place.kind === "file" ? fileName(t, place.file)
       : place.kind === "group" ? place.group.name || listed(place.group.people.map((one) => one.name)) : "";
@@ -272,14 +273,16 @@ export function QuickSearch(props: {
       ...archived.filter((channel) => !props.channels.some((one) => one.id === channel.id)).map((channel) => ({ kind: "channel" as const, channel: { ...channel, archived: true } })),
     ];
     const all = sign ? every.filter((place) => place.kind === (sign === "@" ? "person" : "channel")) : every;
-    const away = (place: QuickPlace) => (place.kind === "channel" && place.channel.archived ? 1 : 0);
-    return all
+    const away = (place: QuickPlace) => place.kind === "channel" && Boolean(place.channel.archived);
+    const near = all
       .map((place, order) => ({ place, order, rank: ranked(place) }))
       .filter((one) => one.rank >= 0)
-      .sort((a, b) => away(a.place) - away(b.place) || a.rank - b.rank || a.order - b.order)
-      .slice(0, PLACES)
+      .sort((a, b) => a.rank - b.rank || a.order - b.order)
       .map((one) => one.place);
-  }, [wanted, sign, props.channels, props.others, props.people, props.apps, props.groups, props.workflows, archived]);
+    // The one named just so before the rest, the archived after all there still are.
+    const first = (places: QuickPlace[]) => soNamedFirst(places, written, (place) => (place.kind === "person" ? allNames(place.person) : nameOf(place)));
+    return [...first(near.filter((place) => !away(place))), ...first(near.filter(away))].slice(0, PLACES);
+  }, [written, sign, props.channels, props.others, props.people, props.apps, props.groups, props.workflows, archived]);
   const files: QuickPlace[] = useFilesNamed(t, sign || held.length || beginning ? "" : typed.trim()).slice(0, PLACES - found.length).map((file) => ({ kind: "file", file }));
   // The line in the conversation open now alone: its modifier for it is taken as said.
   const asked = pieces(line), places = asked.filter((one) => one.modifier === "in" && !one.out);

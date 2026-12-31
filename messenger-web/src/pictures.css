@@ -39,6 +39,11 @@
   max-height: var(--picture-tall);
   cursor: zoom-in;
 }
+/* One that stays (fileStays.ts) comes as a few of its colours, drawn as large as it is and without their edges. */
+.m-file-picture[data-stays="all"] > .m-picture-in > img {
+  filter: blur(12px);
+  cursor: pointer;
+}
 /* Why one didn't come (FilePicture.tsx), in its frame. */
 .m-picture-in > .m-picture-not-read {
   max-width: 100%;

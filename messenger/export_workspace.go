@@ -30,11 +30,11 @@ import (
 const exportFilesLife = 30 * 24 * time.Hour
 
 func (w *web) registerExport(api *slackapi.API) {
-	api.Handle("admin.export.link", changing(w.exportLink))
-	api.Handle("admin.export.start", changing(w.exportStart))
-	api.Handle("admin.export.list", reading(w.exportsList))
-	api.Handle("admin.export.schedule.get", reading(w.exportScheduleGet))
-	api.Handle("admin.export.schedule.set", changing(w.exportScheduleSet))
+	api.Handle(adminExportLinkMethod, changing(w.exportLink))
+	api.Handle(adminExportStartMethod, changing(w.exportStart))
+	api.Handle(adminExportListMethod, reading(w.exportsList))
+	api.Handle(adminExportScheduleGetMethod, reading(w.exportScheduleGet))
+	api.Handle(adminExportScheduleSetMethod, changing(w.exportScheduleSet))
 }
 
 func workspaceExport(team, person, from, to string) string {
@@ -61,7 +61,7 @@ func (w *web) exportLink(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	}); err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"download_url": address}, nil
+	return slackapi.Answer(exportLinkAnswer{DownloadURL: address}), nil
 }
 
 // exportDays are the times a call asks an export between (from, to), 0 for

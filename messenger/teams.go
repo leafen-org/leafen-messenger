@@ -93,6 +93,8 @@ func (w *web) teamsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		}
 	}
 	set := firstSettings()
+	// Its owners alone look after its apps until they choose who does with them.
+	set.AppManagers = "owners"
 	if flag(call, "signup_by_domain") {
 		if domains, err := emailDomains([]string{account.OwnDomain(call.Person.Email)}); err == nil && len(domains) == 1 {
 			set.DomainsJoin, set.Domains = true, domains
@@ -167,10 +169,13 @@ func (w *web) teamsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Re
 				return err
 			}
 		}
+		// Begun with nothing else said, it keeps that alone: a setting unsaid is
+		// as every workspace has it, and no choice of this one's.
+		var said any = set
 		if started == "" && !set.DomainsJoin {
-			return nil
+			said = map[string]string{"app_managers": set.AppManagers}
 		}
-		if kept, err := json.Marshal(set); err != nil {
+		if kept, err := json.Marshal(said); err != nil {
 			return err
 		} else if err := writer.SetWorkspaceSetting(workspace, settingsKey, string(kept)); err != nil {
 			return err
@@ -192,7 +197,7 @@ func (w *web) teamsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Re
 			return nil, err
 		}
 	}
-	return slackapi.Result{"team": workspace}, nil
+	return slackapi.Answer(adminTeamMadeAnswer{Team: workspace}), nil
 }
 
 // teamBilling is the Web API's team.billing.info: the plan a workspace is on.

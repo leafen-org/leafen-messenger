@@ -72,7 +72,7 @@ func (w *Writer) RefuseComment(id, why string) error {
 
 func (store *Store) scheduledComments(ctx context.Context, where string, args ...any) ([]ScheduledComment, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT s.id, s.file, s.user, s.workspace, s.anchor, s.quote, s.thread, s.text, s.blocks, s.post_at, s.created_at, s.refused,
-		f.id, f.title, f.filetype, f.org FROM scheduled_comments AS s JOIN files AS f ON f.pk = s.file WHERE `+where+` ORDER BY s.post_at, s.id`, args...)
+		f.id, f.title, f.filetype, f.org FROM scheduled_comments AS s JOIN files AS f ON f.pk = s.file WHERE `+where+` ORDER BY s.post_at, s.rowid`, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -2,10 +2,10 @@
 // here, where it says what is kept from then on, who sees it, and since when.
 import { useCallback, useEffect, useState } from "react";
 
-import type { SlackAnswer } from "../api";
 import { ReadFailed } from "../FailedLine";
 import { callMethod, sayWhy } from "./adminCalls";
 import type { AdminShared } from "./AdminPage";
+import type { DownloadsKeptAnswer } from "../adminSecurityWire.generated";
 
 export function DownloadRecords({ t, language, several, onChanged }: Pick<AdminShared, "t" | "language"> & { several: boolean; onChanged: () => void }) {
   // Since when they are kept (unix seconds), 0 while they aren't; null until read.
@@ -14,7 +14,7 @@ export function DownloadRecords({ t, language, several, onChanged }: Pick<AdminS
   const [busy, setBusy] = useState(false);
   // Whether the reader may set it: the organization's owners do.
   const [may, setMay] = useState(false);
-  const took = (answer: SlackAnswer) => setSince(answer.enabled === true ? Number(answer.since) : 0);
+  const took = (answer: DownloadsKeptAnswer) => setSince(answer.enabled ? answer.since ?? 0 : 0);
   const read = useCallback(() => {
     setWhy("");
     void callMethod("admin.logs.downloads.get").then((answer) => (answer.ok ? (took(answer), setMay(answer.can_set === true)) : setWhy(answer.error || "network")));

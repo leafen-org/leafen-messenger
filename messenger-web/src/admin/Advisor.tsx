@@ -20,8 +20,7 @@ import { ReadEnd } from "../ReadEnd";
 import { useRead } from "../useRead";
 import type { Word } from "../words";
 import { AdminHead, type AdminPart, type AdminShared } from "./AdminPage";
-
-type Advice = { id: string; state: string; good: boolean; at?: number; date_archived?: number };
+import type { Advice } from "../adminWorkspaceWire.generated";
 
 // Each card's title, why it matters, what each of its states says, and where
 // its setting is: a part of these pages, or a page of the server's.
@@ -42,7 +41,7 @@ export default function Advisor(props: AdminShared) {
   const [open, setOpen] = useState<string[] | null>(null);
   const read = useRead<Advice>("admin-advisor", async () => {
     const answer = await callMethod("admin.advisor.list");
-    return answer.ok ? { items: (list<Advice>(answer, "cards") ?? []).filter((one) => CARDS[one.id]?.says[one.state]), next: "" } : { why: answer.error };
+    return answer.ok ? { items: (list(answer, "cards") ?? []).filter((one) => CARDS[one.id]?.says[one.state]), next: "" } : { why: answer.error };
   });
   const archived = read.items.filter((one) => one.date_archived);
   const active = read.items.filter((one) => !one.date_archived);

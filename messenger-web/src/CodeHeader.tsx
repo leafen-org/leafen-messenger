@@ -4,10 +4,11 @@
 // apps are in it, how the reader hears of it, and its ⋮, where the call and
 // the search of it are. Its tabs stand under it once its agent sets some.
 import { useState, type MouseEvent } from "react";
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 
 import { AT, ChannelMark, channelText, useChannelLocked } from "./channelMark";
-import type { CodeChannelInfo } from "./CodeChannel";
+import type { CodeChannelShown } from "./agentsWire.generated";
 import { CodeRename } from "./CodeRename";
 import { ConversationTabs } from "./ConversationTabs";
 import type { Conversation, FrameProps } from "./Frame";
@@ -43,7 +44,7 @@ export function CodeHeader(props: {
   move?: MovePlaces;
   notify?: FrameProps["notify"];
   names: Record<string, string>;
-  info: CodeChannelInfo | null;
+  info: CodeChannelShown | null;
   mayPost?: boolean;
   narrow?: boolean;
   tabless?: boolean;
@@ -64,9 +65,9 @@ export function CodeHeader(props: {
     <>
       <div className="m-header m-code-head" role="toolbar" aria-label={t("toolsHead")} data-view-head="">
         <PhoneBack t={t} />
-        {!outside && !archived && props.onStar
+        <Boxes>{!outside && !archived && props.onStar
           ? <MoveButton t={t} className="m-code-box" starred={props.starred} onStar={props.onStar} move={props.move}>{box}</MoveButton>
-          : <span className="m-code-box" aria-hidden="true">{box}</span>}
+          : <span className="m-code-box" aria-hidden="true">{box}</span>}</Boxes>
         <span className="m-code-title">
           <button type="button" className="m-title" onContextMenu={props.onTitleMenu} title={name} aria-label={channelText(t("channelDetails", { channel: AT }), name, locked)}
             onClick={() => props.onDetails?.("about")}>
@@ -90,7 +91,7 @@ export function CodeHeader(props: {
               <I.Apps size={16} />{props.apps}
             </button>
           )}
-          {props.notify && !outside && !folded && (
+          <Boxes>{props.notify && !outside && !folded && (
             <NotifyMenu t={t} of={current} pref={props.notify.prefs[id]} global={props.notify.global} onSet={(how, value, until) => props.notify?.set(id, how, value, until)} />
           )}
           {props.onStar && (!outside || archived) ? (
@@ -117,13 +118,13 @@ export function CodeHeader(props: {
             />
           ) : (
             <IconButton label={t("channelActions")} onClick={() => props.onDetails?.("about")}><I.Kebab size={18} /></IconButton>
-          )}
+          )}</Boxes>
           {props.onClose && <span data-close=""><IconButton label={t("close")} onClick={props.onClose}><I.Close size={18} /></IconButton></span>}
         </div>
       </div>
-      <ConversationTabs key={id} t={t} me={props.me} channel={id} where={name} names={props.names} archived={archived} member={!outside} ruled view={props.view} pins={props.pins}
+      <Boxes><ConversationTabs key={id} t={t} me={props.me} channel={id} where={name} names={props.names} archived={archived} member={!outside} ruled view={props.view} pins={props.pins}
         onView={props.onView} coded onEditTabs={props.onDetails && (() => props.onDetails?.("tabs"))} splits={!props.narrow && offered}
-        hidden={props.tabless} waits={props.waits} />
+        hidden={props.tabless} waits={props.waits} /></Boxes>
       {renaming && <CodeRename t={t} channel={{ id, name, isPrivate: locked }} onClose={() => setRenaming(false)} />}
     </>
   );

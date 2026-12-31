@@ -47,10 +47,16 @@ func (turn *turn) list(ctx context.Context, step workflowdoc.Step) error {
 			if err != nil {
 				return err
 			}
+			if err := turn.wrote(ctx, open.file.ID); err != nil {
+				return err
+			}
 			return turn.giveItem(ctx, step, open, item)
 		}
 		made, err := turn.call(ctx, slackListsItemsCreateMethod, map[string]any{"list_id": open.file.ID, "initial_fields": cells})
 		if err != nil {
+			return err
+		}
+		if err := turn.wrote(ctx, open.file.ID); err != nil {
 			return err
 		}
 		kept, _ := made["item"].(listRecordWire)
@@ -107,7 +113,7 @@ func (turn *turn) list(ctx context.Context, step workflowdoc.Step) error {
 		}
 		id, _ := made["list_id"].(string)
 		turn.give(step, "list", workflowdoc.List, turn.given(workflowdoc.List, id, name))
-		return nil
+		return turn.wrote(ctx, id)
 	case "list_share":
 		return turn.shareGiven(ctx, slackListsAccessSetMethod, "list_id", open.file.ID, turn.people(step, "users"), turn.id(step, "channel"), step.Word("access"))
 	case "list_due_digest", "list_due_remind":

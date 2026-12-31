@@ -3,18 +3,21 @@
 import { lazy, Suspense, useEffect, type ReactNode } from "react";
 
 import { broadcast } from "../liveBus";
+import { customizes } from "../adminPlaces";
 import type { Choice } from "../PeoplePicker";
 import * as I from "../icons";
 import { ScreenBoundary } from "../ScreenBoundary";
+import type { Place } from "../sidebar";
 import type { Words } from "../words";
 import { pagesOf } from "./adminCalls";
 import { useGuest } from "../guest";
-import { useOrgAdmin, useOrgOwner } from "../orgAdmin";
+import { useOrgOwnersOwn, useOrgStanding } from "../orgAdmin";
 import { useApprovesApps } from "../standing";
-import { GROUPS, ORG_ANALYTICS, ORG_PARTS, partWord, type AdminPart } from "./parts";
+import { GROUPS, ORG_ANALYTICS, ORG_PARTS, ORG_ROLES, partWord, type AdminPart } from "./parts";
 
 const Workspaces = lazy(() => import("./Workspaces"));
 const Members = lazy(() => import("./Members"));
+const OrgPeople = lazy(() => import("./OrgPeople"));
 const Groups = lazy(() => import("./Groups"));
 const Invitations = lazy(() => import("./Invitations"));
 const Rules = lazy(() => import("./Rules"));
@@ -69,14 +72,15 @@ export type AdminShared = {
   // Opens another part, of another workspace of the reader's where one is named.
   onPart: (part: AdminPart, place?: string) => void;
   // The workspaces the reader is in, whose pages they can open.
-  theirs: { id: string }[];
+  theirs: Place[];
   // Opens a channel, leaving these pages.
   onChannel: (id: string) => void;
 };
 
 // What one who doesn't look after the workspace sees of these pages: what it
 // is and who looks after it, and its analytics, but each member's. Any other part, opened by its address, says
-// it is the administrators' under its own title, as the tab names it.
+// it is the administrators' under its own title, as the tab names it. The customize page is theirs too while something of
+// it is theirs to change (customizes).
 const MEMBERS_SEE: AdminPart[] = ["thisWorkspace", "analytics", "analyticsChannels"];
 
 // What its owners alone look after: bringing another workspace's messages in,
@@ -92,43 +96,52 @@ export function AdminPage(props: AdminShared & { heading: string; admin: boolean
   // What its parts ask is of the workspace they are of, the organization's of all of it.
   pagesOf(ORG_PARTS.includes(part) ? "" : props.place);
   useEffect(() => () => pagesOf(""), []);
-  // The organization's own analytics are its administrators', listed where it has several workspaces.
-  const orgAdmin = useOrgAdmin(props.organizes);
-  // Its owners own their own workspace too: nobody else is asked about.
-  const orgOwner = useOrgOwner(props.owner && props.organizes);
-  const ofOrg = ORG_ANALYTICS.includes(part);
+  // The organization's own analytics and people are its administrators', listed where it has several workspaces.
+  const standing = useOrgStanding(props.organizes);
+  const orgAdmin = standing && standing.is_admin;
+  // Its owners own their own workspace too.
+  const orgOwner = props.owner && props.organizes ? standing && standing.is_owner : false;
+  const ofOrg = ORG_ANALYTICS.includes(part) || ORG_ROLES.includes(part);
   const ofOwners = ORG_OWNERS_SEE.includes(part);
-  // A guest sees none of them: they are told of the people in their channels alone.
-  const guest = useGuest();
+  // A guest sees none of them: they are told of the people in their channels alone. One who looks after this workspace
+  // is none here, whatever they are in their own.
+  const guest = useGuest() && !props.admin;
   // Those chosen to look after its apps, administrators or not, see what is asked of them there.
   const approvesApps = useApprovesApps(props.place, props.home);
   // Its workspaces and groups are listed to whoever looks after their own one
   // (organizes), beside the pages of another they look after or don't.
   const sees = (id: AdminPart) =>
     !guest &&
-    (ORG_ANALYTICS.includes(id)
-      ? orgAdmin === true
-      : ORG_PARTS.includes(id)
-        ? props.organizes
-        : ORG_OWNERS_SEE.includes(id) && props.owner
-          ? orgOwner === true
-          : props.admin
-            ? props.owner || !(OWNERS_SEE.includes(id) || ORG_OWNERS_SEE.includes(id))
-            : MEMBERS_SEE.includes(id) || (id === "apps" && approvesApps));
+    (id === "orgTransferOwnership"
+      ? standing?.can_transfer === true
+      : ORG_ANALYTICS.includes(id) || ORG_ROLES.includes(id)
+        ? orgAdmin === true
+        : ORG_PARTS.includes(id)
+          ? props.organizes
+          : ORG_OWNERS_SEE.includes(id) && props.owner
+            ? orgOwner === true
+            : props.admin
+              ? props.owner || !(OWNERS_SEE.includes(id) || ORG_OWNERS_SEE.includes(id))
+              : MEMBERS_SEE.includes(id) || (id === "apps" && approvesApps) || (id === "customize" && props.theirs.some((one) => one.id === props.place && customizes(one))));
   const theirs = sees(part);
-  // Until what they are in the organization is known, and else why they don't see it.
-  const asking = !guest && ((ofOrg && orgAdmin === null) || (ofOwners && orgOwner === null));
+  // Until what they are in the organization is known, and else why they don't see it: whose it is, which who looks after
+  // the workspace may not be, and nor may its owner.
+  const orgsOwn = useOrgOwnersOwn(props.place, ofOwners && !guest && !props.owner);
+  const asking = !guest && ((ofOrg && orgAdmin === null) || (ofOwners && (orgOwner === null || orgsOwn === null)));
   const whyNot = guest
     ? "adminNotGuests"
-    : ofOrg
-      ? "anOrgOnly"
-      : ofOwners && props.owner
-        ? "why_not_an_org_owner"
-        : props.admin && !ORG_PARTS.includes(part)
-          ? "why_not_an_owner"
-          : "why_not_an_admin";
+    : part === "orgTransferOwnership"
+      ? "why_not_org_primary_owner"
+      : ofOrg
+        ? "anOrgOnly"
+        : ofOwners && (props.owner || orgsOwn)
+          ? "why_not_an_org_owner"
+          : ofOwners || OWNERS_SEE.includes(part)
+            ? "why_not_an_owner"
+            : "why_not_an_admin";
   const groups = GROUPS.flatMap(([label, parts]) => {
-    const seen = parts.filter(([id]) => sees(id) && (props.several || !ORG_ANALYTICS.includes(id)));
+    const listed = (id: AdminPart) => (ORG_ROLES.includes(id) ? standing?.several : props.several || !ORG_ANALYTICS.includes(id));
+    const seen = parts.filter(([id]) => sees(id) && listed(id));
     return seen.length ? [[label, seen] as (typeof GROUPS)[number]] : [];
   });
   const shown: Record<AdminPart, ReactNode> = {
@@ -137,7 +150,7 @@ export function AdminPage(props: AdminShared & { heading: string; admin: boolean
     groups: <Groups {...props} />,
     invites: <Invitations {...props} />,
     profiles: <ProfileFields {...props} />,
-    rules: <Rules {...props} />,
+    rules: <Rules {...props} approvesApps={Boolean(approvesApps)} />,
     about: <About {...props} />,
     thisWorkspace: <ThisWorkspace {...props} />,
     channels: <Channels {...props} />,
@@ -161,6 +174,8 @@ export function AdminPage(props: AdminShared & { heading: string; admin: boolean
     connections: <Connections {...props} />,
     connectInvites: <ConnectRequests {...props} />,
     accountTypes: <AccountTypes {...props} />,
+    orgPeople: <OrgPeople {...props} />,
+    orgTransferOwnership: <TransferOwnership {...props} org />,
     orgOverview: <AnalyticsOverview {...props} org />,
     orgWorkspaces: <OrgWorkspacesAnalytics {...props} />,
     orgMembers: <OrgMembersAnalytics {...props} />,

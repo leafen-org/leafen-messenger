@@ -34,7 +34,7 @@ import { calledBy } from "./peopleNames";
 import { TabCount } from "./TabCount";
 import { channelArchivedNow } from "./channelNames";
 import { isOutsider } from "./outsiders";
-import { useNameRules } from "./quick";
+import { HOME, useRules } from "./workspaceRules";
 
 type Tab = "about" | "members" | "tabs" | "settings";
 
@@ -89,8 +89,9 @@ export function GroupDetails(props: {
   };
   useEffect(load, [props.id]);
   const everyone = [...props.people, props.me].sort((a, b) => a.name.localeCompare(b.name, props.language));
-  const rules = useNameRules();
-  const may = useChannelMay();
+  // A private channel made of it is one of the reader's own workspace.
+  const rules = useRules(HOME);
+  const may = useChannelMay(HOME);
   const wanted = query.trim().toLowerCase();
   const title = props.name || peopleNames(props.people);
   // Asked over the conversation itself, the details gone.
@@ -156,7 +157,8 @@ export function GroupDetails(props: {
                 .filter((person) => kind === "everyone" || (kind === "guests") === guest(person.id))
                 .filter((person) => calledBy(person, wanted))
                 .map((person) => (
-                  <MemberRow key={person.id} t={t} id={person.id} name={person.name} me={props.me.id} />
+                  <MemberRow key={person.id} t={t} id={person.id} name={person.name} me={props.me.id}
+                    onOpen={() => (props.onClose(), broadcast({ type: "open_profile", user: person.id }))} />
                 ))}
             </>
           ) : (

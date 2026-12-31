@@ -236,7 +236,7 @@ button.m-thread-where:hover {
   border-radius: 8px;
   background: var(--m-raised);
   box-shadow: 0 0 0 1px var(--m-shadow-soft), 0 4px 12px var(--m-shadow-mid);
-  /* Over the early access card, which stands over the newest messages. */
+  /* Over a card in the window's corner, which stands over the newest messages. */
   z-index: 9;
 }
 /* Reached by the keys, not merely pressed on, it keeps them too; and while
@@ -347,6 +347,10 @@ button.m-thread-where:hover {
   padding: 4px 16px;
   border-radius: 4px;
   text-align: start;
+}
+/* A picture at an item's end is in the middle of its line. */
+.m-menu button:where(:has(> svg:last-child)) {
+  align-items: center;
 }
 /* An item led by its icon stands at the left with it. */
 .m-menu button:has(> svg:first-child),

@@ -9,6 +9,7 @@
 // Enter or Tab pick, Esc closes. The names picked are kept for the rich text the box sends
 // (picked: the words shown → the token sent); one typed whole is picked too, where it is one's alone (namesTyped.ts).
 import { fieldEnter } from "@leafen/shared-web/fieldKeyBoundary";
+import { foldedWords, nameForm, nameHolds } from "@leafen/shared-web/soNamed";
 import { keyboardAnew } from "@leafen/shared-web/keyboardAnew";
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 
@@ -35,7 +36,7 @@ import { useChannelRules } from "./channelRules";
 import { useFrontline, useGuest } from "./guest";
 import { enabledGroups } from "./usergroups";
 import type { Words } from "./words";
-import { allNames, callsOn, personCalled } from "./peopleNames";
+import { allNames, callsOn, personCalled, soCalledFirst } from "./peopleNames";
 import { namesIn, pickedAs } from "./richtext";
 
 // A ":name:" whole before the caret, and one begun with two letters or more.
@@ -252,10 +253,10 @@ export function useSuggestions(o: {
     const hash = /(?:^|[\s([{"'“‘「『（])#([^\s#]{0,80})$/u.exec(before);
     if (hash) {
       query.current = hash[1]!;
-      const wanted = hash[1]!.toLowerCase();
-      const found = openedLast([...channelPicks(), ...archivedPicks()].filter((one) => one.name.toLowerCase().includes(wanted)), (one) => one.id);
-      const begins = (one: (typeof found)[number]) => one.name.toLowerCase().startsWith(wanted);
-      const called = [...found.filter(begins), ...found.filter((one) => !begins(one))].slice(0, MOST_LINES);
+      const wanted = nameForm(hash[1]!);
+      const found = openedLast([...channelPicks(), ...archivedPicks()].filter((one) => nameHolds(one.name, wanted)), (one) => one.id);
+      const begins = (one: (typeof found)[number]) => nameForm(one.name).startsWith(wanted);
+      const called = soCalledFirst([...found.filter(begins), ...found.filter((one) => !begins(one))], wanted).slice(0, MOST_LINES);
       show(called.map((channel) => ({ name: channel.name, token: `<#${channel.id}>`, channel })), hash[1]!.length);
       return;
     }
@@ -265,7 +266,7 @@ export function useSuggestions(o: {
     if (calling.current === "" && o.current) void readInside(o.current.id);
     calling.current = before;
     query.current = match[1]!;
-    const wanted = match[1]!.toLowerCase();
+    const wanted = foldedWords(match[1]!);
     const found = o.people.flatMap((person) => {
       const called = personCalled(person, wanted);
       return called === null ? [] : [{ person, called, outside: outside(person) }];
@@ -278,7 +279,7 @@ export function useSuggestions(o: {
       .filter((word) => callsOn([word], wanted) === 0)
       .map((word): Suggestion => ({ name: word, token: `<!${word}>`, call: { word, off: mayCall[word] === false } }));
     // What @here and @channel do is read whole where it fits.
-    show(withCalls(people, calls, groups, wanted, MOST_LINES), match[1]!.length);
+    show(withCalls(people, calls, groups, match[1]!, MOST_LINES), match[1]!.length);
   }
 
   // Whether what is typed begins a longer name than one picked already: Tester, picked, is where Tester B begins.

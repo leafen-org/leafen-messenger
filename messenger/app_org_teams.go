@@ -23,16 +23,16 @@ func (w *web) registerOrgApps(api *slackapi.API) {
 	// The messenger's own, for its screens: the organization's installed
 	// apps, and adding one installed over it to workspaces or taking it out of
 	// them.
-	api.Handle("admin.apps.installed.list", reading(w.adminInstalledApps))
-	api.Handle("admin.apps.teams.add", changing(w.adminAppTeams(true)))
-	api.Handle("admin.apps.teams.remove", changing(w.adminAppTeams(false)))
+	api.Handle(adminAppsInstalledListMethod, reading(w.adminInstalledApps))
+	api.Handle(adminAppsTeamsAddMethod, changing(w.adminAppTeams(true)))
+	api.Handle(adminAppsTeamsRemoveMethod, changing(w.adminAppTeams(false)))
 }
 
 // What an agent's person is asked before it adds such an app to workspaces
 // or takes it out of them, as of any app an administrator decides on.
 func init() {
-	adminQuestions["admin.apps.teams.add"] = asking{ko: "앱을 워크스페이스에 추가", en: "Add an app to workspaces", about: (*question).appPolicy}
-	adminQuestions["admin.apps.teams.remove"] = asking{ko: "앱을 워크스페이스에서 제거", en: "Take an app out of workspaces", about: (*question).appPolicy}
+	adminQuestions["admin.apps.teams.add"] = asking{ko: "앱을 워크스페이스에 추가", en: "Add an app to workspaces", about: (*question).appTeams}
+	adminQuestions["admin.apps.teams.remove"] = asking{ko: "앱을 워크스페이스에서 제거", en: "Take an app out of workspaces", about: (*question).appTeams}
 }
 
 // mostTeamsAtInstall is how many workspaces an app installed over an
@@ -320,7 +320,7 @@ func (w *web) adminInstalledApps(ctx context.Context, call *slackapi.Call) (slac
 	if err != nil {
 		return nil, err
 	}
-	rows := []map[string]any{}
+	rows := []installedAppWire{}
 	for _, one := range installations {
 		if one.Workspace != "" && one.Workspace != me.workspace.ID && !every {
 			continue
@@ -345,26 +345,30 @@ func (w *web) adminInstalledApps(ctx context.Context, call *slackapi.Call) (slac
 		if err != nil {
 			return nil, err
 		}
-		row := map[string]any{"app": object, "is_enterprise_install": one.Workspace == "", "team_ids": one.Places(), "default_for_future_teams": one.ForNewTeams,
-			"scopes": slices.Concat(one.BotScopes, scopes), "date_installed": one.InstalledAt, "resolution": said.Status,
-			"org_deploy_enabled": manifest.Settings.OrgDeploy, "source": appSource(app, me)}
-		if administers != nil {
-			row["administers"] = administers
-		}
+		row := installedAppWire{App: object, IsEnterpriseInstall: one.Workspace == "", TeamIDs: filled(one.Places()), DefaultForFutureTeams: one.ForNewTeams,
+			Scopes: filled(slices.Concat(one.BotScopes, scopes)), DateInstalled: one.InstalledAt, Resolution: said.Status,
+			OrgDeployEnabled: manifest.Settings.OrgDeploy, Source: appSource(app, me), Administers: administers}
 		// The app that manages it, if one does (app_managers.go), by its name.
 		if manager, _, err := me.data.AppManager(ctx, app.ID); err == nil && manager != "" {
 			if them, err := me.data.AppByID(ctx, manager); err == nil {
-				row["manager_app"] = map[string]any{"id": them.ID, "name": them.Name}
+				row.ManagerApp = &namedWire{ID: them.ID, Name: them.Name}
 			}
 		}
+		if every && (len(manifest.Features.Unfurls) > 0 || manifest.Features.RichPreviews != nil && manifest.Features.RichPreviews.Active) && maySayForAll(ctx, me, app) == nil {
+			config, err := me.data.AdminAppConfigOf(ctx, app.ID, me.workspace.Org)
+			if err != nil {
+				return nil, err
+			}
+			row.RichLinkPreviewType = cmpOr(config.Preview, "default_to_global_setting")
+		}
 		if mayOversee(standings[app.ID], nil) == nil {
-			if row["access"], err = w.appAccess(ctx, me, app, manifest); err != nil {
+			if row.Access, err = w.appAccess(ctx, me, app, manifest); err != nil {
 				return nil, err
 			}
 		}
 		rows = append(rows, row)
 	}
-	return slackapi.Result{"installed_apps": rows, "can_manage_org": isAdmin(role), "enterprise_id": me.workspace.Org, "response_metadata": map[string]any{"next_cursor": ""}}, nil
+	return slackapi.Answer(installedAppsAnswer{InstalledApps: rows, CanManageOrg: isAdmin(role), EnterpriseID: me.workspace.Org}), nil
 }
 
 // orgInstallInfo says, of an app whoever looks after it reads, whether they

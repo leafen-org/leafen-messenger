@@ -16,6 +16,7 @@ import { useLive } from "../liveBus";
 import { Message, type ShownMessage } from "../Message";
 import { newestThere, rowKey, useOutgoing, whyNotSent, withWaiting } from "../outgoing";
 import { shownOf, type RawMessage } from "../raw";
+import { isSame } from "../renumbered";
 import { useSeen } from "../seen";
 import { sendFiles } from "../sendFiles";
 import { useKeptAtEnd, useOpensAtEnd } from "../threadEnd";
@@ -66,7 +67,7 @@ export function HuddleThread(props: { t: Words; language: string; names: Record<
     due.current = window.setTimeout(() => void load(), 250);
   });
   const body = useRef<HTMLDivElement>(null);
-  const all = replies && withWaiting(replies, outgoing.waiting.filter((sent) => sent.channel === channel && sent.thread === root));
+  const all = replies && withWaiting(replies, outgoing.waiting.filter((sent) => isSame(sent.channel, channel) && sent.thread === root));
   // Opened at its end and kept there as more comes, but for one who reads higher up; what they write themselves is gone to.
   useOpensAtEnd(body, replies !== null, `${channel}|${root}`);
   useKeptAtEnd(body, replies !== null, false, `${channel}|${root}`);

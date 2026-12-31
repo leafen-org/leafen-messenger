@@ -35,15 +35,44 @@ func (w *web) leftPlaces(ctx context.Context, me caller, places ...string) error
 		if slices.Contains(places, place.ID) {
 			there := me
 			there.workspace = place
-			err = errors.Join(err, w.syncRoleGroups(ctx, there))
+			err = errors.Join(err, w.rolesFollowed(ctx, there))
 		}
 	}
 	return err
 }
 
+// leadsCame keeps a workspace's role groups to its admins and owners as some
+// people came into it: whoever looks after the organization, and whoever was
+// made one before they came, is one from then on.
+func (w *web) leadsCame(ctx context.Context, me caller, place store.Workspace, came ...int64) error {
+	people, err := me.data.PeopleByPK(ctx, place, came)
+	if err != nil {
+		return err
+	}
+	for _, person := range people {
+		if isAdmin(person.Role) {
+			me.workspace = place
+			return w.rolesFollowed(ctx, me)
+		}
+	}
+	return nil
+}
+
+// rolesFollowed is syncRoleGroups once a role was changed: a group whose handle
+// is another's, such as that of another workspace of the organization, isn't
+// kept, which its settings told whoever turned it on; what was done is done.
+func (w *web) rolesFollowed(ctx context.Context, me caller) error {
+	err := w.syncRoleGroups(ctx, me)
+	if refusal := (&slackapi.Error{}); errors.As(err, &refusal) && refusal.Code == "handle_already_exists" {
+		return nil
+	}
+	return err
+}
+
 // syncRoleGroups makes a workspace's role groups hold its admins and owners
-// now, or turns them off.
+// now, or turns them off. One whose handle is taken keeps no other from it.
 func (w *web) syncRoleGroups(ctx context.Context, me caller) error {
+	var taken error
 	set, err := settingsOf(ctx, me.data, me.workspace.ID)
 	if err != nil {
 		return err
@@ -98,7 +127,8 @@ func (w *web) syncRoleGroups(ctx context.Context, me caller) error {
 			if err := me.data.Write(ctx, func(writer *store.Writer) error {
 				return changeGroup(writer, me, group, w.now(), func() error { return writer.EnableUsergroup(group, true, w.now()) })
 			}); errors.Is(err, store.ErrHandleTaken) {
-				return slackapi.Refuse("handle_already_exists")
+				taken = slackapi.Refuse("handle_already_exists")
+				continue
 			} else if err != nil {
 				return err
 			}
@@ -113,9 +143,12 @@ func (w *web) syncRoleGroups(ctx context.Context, me caller) error {
 		if event == "subteam_updated" && group.DisabledAt == 0 && len(without(group.Users, ids)) == 0 && len(without(ids, group.Users)) == 0 {
 			continue
 		}
-		if _, err := w.keepUsergroup(ctx, me, group, holds, nil, event); err != nil {
+		_, err = w.keepUsergroup(ctx, me, group, holds, nil, event)
+		if refusal := (&slackapi.Error{}); errors.As(err, &refusal) && refusal.Code == "handle_already_exists" {
+			taken = err
+		} else if err != nil {
 			return err
 		}
 	}
-	return nil
+	return taken
 }

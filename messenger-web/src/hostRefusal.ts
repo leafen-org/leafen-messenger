@@ -3,6 +3,9 @@
 // way, this server's or the other's (federation_plain.go's plainServed), or
 // that server not reached (serveHostFile).
 const PLAIN = new Set(["plain_address", "peer_plain_address"]);
+// …or a workspace the file is in, here or there, that keeps it from being
+// opened where the reader is (fileStays.ts).
+const STAYS = "file_downloads_off";
 const UNREACHED = "remote_unreachable";
 // This server's own reasons a call is refused for, under a name the Web API
 // has: one the server isn't reached for, or one of a channel in several
@@ -10,7 +13,7 @@ const UNREACHED = "remote_unreachable";
 // lets nobody more into; or an account the server turned off, to be on again
 // there first.
 const OWN = new Set([...PLAIN, "outside_access_off", "closed_in_a_workspace", "every_workspace_admin_only", "archived_by_its_keeper",
-  "nobody_more_by_its_keeper", "account_off_on_server"]);
+  "nobody_more_by_its_keeper", "account_off_on_server", STAYS]);
 
 /**
  * Why a call was refused, said by this server's own name for it: a reason the
@@ -26,7 +29,7 @@ export function ownReason(answer: { error?: unknown; detail?: unknown }): string
 export async function hostRefusalOf(answer: Response): Promise<string> {
   if (answer.status !== 403 && answer.status !== 502) return "";
   const code = (await answer.text()).split("\n", 1)[0]!.trim();
-  return (answer.status === 403 ? PLAIN.has(code) : code === UNREACHED) ? code : "";
+  return (answer.status === 403 ? PLAIN.has(code) || code === STAYS : code === UNREACHED) ? code : "";
 }
 
 /** Asks for a file's first byte only, to learn why it didn't open: "" where it isn't for the server that keeps it. */

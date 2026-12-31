@@ -43,7 +43,7 @@ export class ScreenBoundary extends Component<Placed, Caught> {
   }
 
   componentDidCatch(error: Error) {
-    noteModuleFailure(error);
+    noteModuleFailure();
     void whenPageStays().then(() => this.setState({ going: false }));
     if (!codeGone(error)) return;
     void anotherBuildServed().then((newer) => {

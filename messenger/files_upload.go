@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"leafen.org/leafen/internal/filenames"
+	"leafen.org/leafen/internal/nothingdone"
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -136,9 +137,17 @@ func (w *web) serveUpload(response http.ResponseWriter, request *http.Request) {
 		if wide, high := pictureSize(mimetype, bytes.NewReader(head.read)); err == nil && kept && wide > 0 {
 			err = writer.SetUploadPicture(id, wide, high)
 		}
+		if lines := wordLines(mimetype, stored.Size, head.read); err == nil && kept && lines > 0 {
+			err = writer.SetUploadLines(id, lines)
+		}
 		return err
 	}); err != nil || !kept {
 		_ = area.Delete(context.WithoutCancel(ctx), stored.Key)
+		// The file wasn't free for it: the bytes may come again.
+		if nothingdone.Tell(response.Header(), err) {
+			plain(http.StatusServiceUnavailable, "service_unavailable")
+			return
+		}
 		plain(http.StatusConflict, "upload_failed")
 		return
 	}

@@ -116,6 +116,7 @@ func (w *web) chatUnfurl(ctx context.Context, call *slackapi.Call) (slackapi.Res
 		unfurls = map[string]map[string]any{}
 	}
 	for link, card := range entities {
+		scrubEmbed(one.manifest, card["entity"], w.origin())
 		if had := unfurls[link]; had != nil {
 			had["entity"] = card["entity"]
 		} else {

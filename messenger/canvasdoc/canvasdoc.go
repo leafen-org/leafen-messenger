@@ -257,7 +257,7 @@ func read(block *crdt.YXmlElement) Node {
 			}
 		}
 	}
-	return asCode(node)
+	return asCell(asCode(node))
 }
 
 // Fresh are blocks with no IDs of their own yet, for a copy of them.

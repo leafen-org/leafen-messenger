@@ -30,7 +30,7 @@ import { useRetold } from "./useRetold";
 import { wordsSaid } from "./wordsSaid";
 import { CustomTime } from "./CustomTime";
 import { whenLabel } from "./schedule";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import { clearBox } from "./useAttachments";
 import { isHere, keptAt, type Draft } from "./useDrafts";
 import { goingFiles, partsOf, saidWithGiven, sharesFiles, type WaitingFile } from "./waitingFiles";
@@ -346,16 +346,15 @@ export function Outbox(props: {
                   {tool(t("reschedule"), <I.Clock size={16} />, () => setTimeFor({ item }))}
                   {tool(t("sendMessage"), <I.Send size={16} />, () => sendScheduled(item))}
                   {tool(t("moreActions"), <I.Kebab size={16} />, () => setMenu(menu === `more-${item.id}` ? "" : `more-${item.id}`))}
-                  {menu === `more-${item.id}` && <Catch onClose={() => setMenu("")} />}
                   {menu === `more-${item.id}` && (
-                    <div className="m-menu m-pick-menu m-pick-right" role="menu">
+                    <Menu className="m-pick-menu m-pick-right" onClose={() => setMenu("")}>{() => <>
                       <button type="button" role="menuitem" onClick={(event) => { event.stopPropagation(); setMenu(""); void cancel(item, true); }}>
                         <span>{t("cancelToDraft")}</span>
                       </button>
                       <button type="button" role="menuitem" className="m-danger-item" onClick={(event) => { event.stopPropagation(); setMenu(""); setAskDelete({ item }); }}>
                         <span>{t("deleteMessagePlain")}</span>
                       </button>
-                    </div>
+                    </>}</Menu>
                   )}
                 </span>
               </div>

@@ -42,7 +42,11 @@ function intoBox(editor: HTMLElement) {
 
 // Until when a box takes the focus as it comes: a window closing on the way there doesn't give it back to what opened it.
 let coming = 0;
+let comingTo: Boxes = "conversation";
+export type Boxes = "conversation" | "thread" | "split";
 export const boxComing = () => performance.now() < coming;
+/** No box takes the keys any more, or not such a one: what it is in has closed. */
+export const letBoxGo = (where?: Boxes) => void ((!where || where === comingTo) && (coming = 0));
 
 /** Whether the reader is in the middle of writing: in a field of a window or a list's search, or words in the open conversation's
  * box — what they go on to write is meant for there, and is not to end up in the box of another. */
@@ -59,7 +63,7 @@ export const hasKeys = () => Boolean(document.activeElement && document.activeEl
 /** Puts the focus on the conversation shown, in no field or button of it, where nothing has it: opened from a list that takes
  * no keys, or shown as what the reader wrote in went from the screen with where they were — they go on by the keys from
  * there, and what they go on to type is said nowhere. */
-function focusHere() {
+export function focusHere() {
   const before = document.activeElement;
   const until = performance.now() + 1500;
   const look = () => {
@@ -79,14 +83,15 @@ function focusHere() {
  * thread opened from its message, in the reply's — once it is there: what comes on may be drawn a moment after the key. A screen that
  * takes the focus for a field of its own keeps it, and so does the reader
  * who goes on to something else. */
-export function focusBox(where: "conversation" | "thread" | "split" = "conversation") {
+export function focusBox(where: Boxes = "conversation") {
   if (narrow()) return;
   const before = document.activeElement;
   const until = performance.now() + 1500;
   coming = until;
+  comingTo = where;
   let put: HTMLElement | null = null;
   const look = () => {
-    // Asked for elsewhere since, or let go of (closeThread).
+    // Asked for elsewhere since, or let go of (letBoxGo).
     if (coming !== until) return;
     const now = document.activeElement;
     // What had it as they went: gone back to once the box has had it, it keeps it.
@@ -105,6 +110,8 @@ export function focusBox(where: "conversation" | "thread" | "split" = "conversat
  * of writing; they are on the conversation itself then, where nothing else has the keys. */
 export function focusOpened(how: { jumps: boolean; listed: boolean; begins: boolean; taken: boolean }) {
   const cut = how.taken && writes();
+  // Nor does a box that was to take them, as the one they write in was opened.
+  if (cut) letBoxGo();
   if (!(how.jumps || how.listed || how.begins || cut)) focusBox();
   else if (cut || (how.listed && !how.jumps && !hasKeys())) focusHere();
 }
@@ -116,6 +123,7 @@ export function focusBoxUnder(row: HTMLElement | null | undefined) {
   const editor = row && !narrow() ? boxUnder(row) : undefined;
   if (!editor || !shown(editor)) return;
   coming = performance.now() + 200;
+  comingTo = "conversation";
   requestAnimationFrame(() => {
     coming = 0;
     const now = document.activeElement;
@@ -128,38 +136,28 @@ const ANYWHERE = ":is(.m-thread, .m-view)";
 export const standsIn = (ts: string, thread = "") => (thread && thread !== ts ? ".m-thread" : ANYWHERE);
 
 // The row that shows a message, as the screen comes to show it, for a while.
-function onceShown(ts: string, within: string, found: (row: HTMLElement) => void, still = () => true) {
-  const until = performance.now() + 5000;
+function onceShown(ts: string, within: string, found: (row: HTMLElement) => void, still = () => true, never?: () => void) {
+  const until = performance.now() + (never ? 1000 : 5000);
   const look = () => {
     if (!still()) return;
     const row = [...document.querySelectorAll<HTMLElement>(`${within} [role="listitem"]:is(${rowWith(ts)})`)].find(shown);
     if (row) found(row);
     else if (performance.now() < until) requestAnimationFrame(look);
+    else never?.();
   };
   requestAnimationFrame(look);
 }
 
 /** Puts the focus on a message gone to — in its conversation or its thread, or
  * in one of them alone (within) —, once it is there; the reader who goes on
- * meanwhile keeps it. */
-export function focusMessage(ts?: string, within = ANYWHERE) {
+ * meanwhile keeps it. never: what is done instead where it isn't shown there. */
+export function focusMessage(ts?: string, within = ANYWHERE, never?: () => void) {
   const before = document.activeElement;
   if (!ts) return;
   onceShown(ts, within, (row) => row.focus({ preventScroll: true }), () => {
     const now = document.activeElement;
     return !now || now === document.body || now === before;
-  });
-}
-
-/** Closes a thread its reader is in, the keys going back to what it was opened from: its message in the conversation
- * (within), or what is open in the list it stands beside. */
-export function closeThread(ts: string, close: () => void, within?: string) {
-  const open = within ? null : document.querySelector<HTMLElement>(".m-list-pane [aria-current]");
-  const from = open?.matches(CAN_FOCUS) ? open : open?.querySelector<HTMLElement>(CAN_FOCUS);
-  coming = 0;
-  close();
-  if (within) focusMessage(ts, within);
-  else window.requestAnimationFrame(() => document.activeElement === document.body && from?.focus());
+  }, never);
 }
 
 /** A message just sent from further back than the newest, its list being read anew at its end: who went up into the list by

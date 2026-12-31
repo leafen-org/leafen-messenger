@@ -21,18 +21,6 @@ import (
 // accountKinds are the table's columns, in their order.
 var accountKinds = []string{"single_channel_guest", "multi_channel_guest", "member", "admin", "owner", "primary_owner"}
 
-// accountRow is one row: who may, and what changes it.
-type accountRow struct {
-	Key string `json:"key"`
-	// Allowed are the kinds that may.
-	Allowed []string `json:"allowed"`
-	// Rule or Setting is what an administrator's change writes; Kinds the
-	// boxes it changes.
-	Rule    string   `json:"rule,omitempty"`
-	Setting string   `json:"setting,omitempty"`
-	Kinds   []string `json:"editable,omitempty"`
-}
-
 var (
 	ownersUp  = []string{"owner", "primary_owner"}
 	adminsUp  = []string{"admin", "owner", "primary_owner"}
@@ -42,7 +30,7 @@ var (
 
 // accountRows are the table as the workspace's rules and settings have it,
 // and its permissions as they were edited (account_permissions.go).
-func accountRows(set rules, settled settings, edited map[string][]string) []accountRow {
+func accountRows(set rules, settled settings, edited map[string][]string) []accountRowWire {
 	rows := firstAccountRows(set, settled)
 	for at, row := range rows {
 		if _, does := accountDoings[row.Key]; !does || row.Rule != "" || row.Setting != "" {
@@ -59,7 +47,7 @@ func accountRows(set rules, settled settings, edited map[string][]string) []acco
 }
 
 // firstAccountRows are the table as it begins, by the rules and settings.
-func firstAccountRows(set rules, settled settings) []accountRow {
+func firstAccountRows(set rules, settled settings) []accountRowWire {
 	// who is the kinds a rule of "all" (full members) or "admins" lets.
 	who := func(rule string) []string {
 		if rule == "admins" {
@@ -78,7 +66,7 @@ func firstAccountRows(set rules, settled settings) []accountRow {
 	if set.Everyone == "admins" {
 		atChannel = adminsUp
 	}
-	return []accountRow{
+	return []accountRowWire{
 		{Key: "guest_invite_requests", Allowed: adminsUp},
 		{Key: "guest_to_member", Allowed: adminsUp},
 		{Key: "public_message_activity", Allowed: adminsUp},
@@ -137,5 +125,5 @@ func (w *web) accountTypesList(ctx context.Context, call *slackapi.Call) (slacka
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"kinds": accountKinds, "permissions": accountRows(set, settled, edited)}, nil
+	return slackapi.Answer(accountTypesAnswer{Kinds: accountKinds, Permissions: accountRows(set, settled, edited)}), nil
 }

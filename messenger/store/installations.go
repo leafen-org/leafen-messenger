@@ -49,7 +49,7 @@ func scopes(kept string) []string {
 // Installations are an organization's, or an app's of it.
 func (store *Store) Installations(ctx context.Context, org, app string) ([]Installation, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT `+installationColumns+` FROM app_installations AS i
-		WHERE i.org = ?1 AND (?2 = '' OR i.app = ?2) AND i.uninstalled_at IS NULL ORDER BY i.installed_at`, org, app)
+		WHERE i.org = ?1 AND (?2 = '' OR i.app = ?2) AND i.uninstalled_at IS NULL ORDER BY i.installed_at, i.rowid`, org, app)
 	if err != nil {
 		return nil, err
 	}

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { callMethod } from "../api";
 import { refusalWords } from "../FailedLine";
+import { ListPick } from "../ListPick";
 import { useSoon } from "../readFiles";
 import type { SheetFile, SheetTab } from "../workflowsWire.generated";
 import { useKnown } from "./context";
@@ -89,10 +90,10 @@ export function SheetTabPick(props: { label: string; file: string; sheet: string
   if (read.why) return <p className="m-dim" role="alert">{refusalWords(t, read.why) || t("wfSheetsUnread")}</p>;
   if (!read.tabs) return <p className="m-dim">{t("loadingWord")}</p>;
   return (
-    <select value={props.sheet} aria-label={props.label} onChange={(event) => props.onPick(event.target.value)}>
+    <ListPick value={props.sheet} aria-label={props.label} onChange={(event) => props.onPick(event.target.value)}>
       {!props.sheet && <option value="">{t("choosePlaceholder")}</option>}
       {read.tabs.map((one) => <option key={one.name} value={one.name}>{one.name}</option>)}
-    </select>
+    </ListPick>
   );
 }
 

@@ -6,6 +6,7 @@
 // type:, the reader's own reactions after hasmy: — those whose names hold what
 // is typed after the colon. The days (before: …) are picked on a month
 // (Offers.tsx).
+import { nameForm, nameHolds, soNamedFirst } from "@leafen/shared-web/soNamed";
 import type { ReactNode } from "react";
 
 import { findEmoji, frequentlyUsed } from "../emoji";
@@ -58,29 +59,28 @@ const emojis = (typed: string): Offer[] =>
 /** What a modifier may name, undefined for one that names a day. */
 export function offersOf(known: Known, modifier: Modifier, typed: string): Offer[] | undefined {
   const { t } = known;
-  const part = typed.replace(/^[@#:<]+/, "").toLowerCase().trimEnd();
-  const holds = (offer: Offer) => offer.label.toLowerCase().includes(part) || offer.value.includes(part);
+  const written = typed.replace(/^[@#:<]+/, ""), part = nameForm(written);
+  const holds = (offer: Offer) => nameHolds(offer.label, part) || offer.value.includes(part);
+  // One called just what is typed first: a name typed whole is taken before a longer one.
+  const first = (offers: Offer[]) => soNamedFirst(offers, written, (offer) => [offer.label, offer.value]).slice(0, 50);
   // The reader is "me" too, as a line names them.
   const isMe = (one: Person) => Boolean(one.me) && part === "me";
   const called = (one: Person) => calledBy(one, part) || isMe(one);
-  const listed = (all: readonly [string, Word, ReactNode][]) => all.map(([value, word, mark]) => ({ value, label: t(word), mark })).filter(holds);
-  // One called just what is typed first: a name typed whole is taken before a longer one.
-  const people = () => {
-    const found = known.people.filter(called), whole = (one: Person) => isMe(one) || allNames(one).some((name) => name.toLowerCase() === part);
-    return [...found.filter(whole), ...found.filter((one) => !whole(one))].map((one) => person(one, t));
-  };
+  const listed = (all: readonly [string, Word, ReactNode][]) => first(all.map(([value, word, mark]) => ({ value, label: t(word), mark })).filter(holds));
+  // By any name of theirs, the reader by "me".
+  const people = () => soNamedFirst(known.people.filter(called), written, (one) => (isMe(one) ? part : allNames(one))).map((one) => person(one, t));
   if (modifier === "from" || modifier === "to" || modifier === "with") return people().slice(0, 50);
   if (modifier === "in") {
     const groups = (known.groups ?? []).filter((one) => holds(group(one)) || groupCalled(one, part)).map(group);
     const archived = (known.archived ?? []).map((one) => ({ ...channel(one), label: t("archivedName", { channel: one.name }), mark: <I.Archive size={16} /> })).filter(holds);
-    if (typed.startsWith("#")) return [...groups, ...known.channels.map(channel).filter(holds), ...archived].slice(0, 50);
+    if (typed.startsWith("#")) return first([...groups, ...known.channels.map(channel).filter(holds), ...archived]);
     if (typed.startsWith("@")) return people().slice(0, 50);
-    return ([{ value: "activity", label: t("searchInActivity"), mark: <I.Bell size={16} /> }] as Offer[]).filter(holds)
-      .concat((known.sections ?? []).map(section).filter(holds), people(), groups, known.channels.map(channel).filter(holds)).slice(0, 50);
+    return first(([{ value: "activity", label: t("searchInActivity"), mark: <I.Bell size={16} /> }] as Offer[]).filter(holds)
+      .concat((known.sections ?? []).map(section).filter(holds), people(), groups, known.channels.map(channel).filter(holds)));
   }
   if (modifier === "has") return [...listed(HAS), ...emojis(part)];
   if (modifier === "hasmy") return emojis(part);
   if (modifier === "is") return listed(IS);
-  if (modifier === "type") return FILE_KINDS.map(([value, word]) => ({ value, label: t(word), mark: <I.Files size={16} /> })).filter(holds);
+  if (modifier === "type") return listed(FILE_KINDS.map(([value, word]) => [value, word, <I.Files size={16} />]));
   return undefined;
 }

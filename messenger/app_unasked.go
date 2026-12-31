@@ -22,11 +22,12 @@ func aboutApps(method string) bool {
 }
 
 func init() {
-	adminQuestions["oauth.v2.allow"] = asking{ko: "앱에 권한 허용", en: "Let an app in", once: true, about: (*question).letIn}
+	adminQuestions[oauthV2AllowMethod] = asking{ko: "앱에 권한 허용", en: "Let an app in", once: true, about: (*question).letIn}
 	adminQuestions[appsConfigTokensCreateMethod] = asking{ko: "앱 구성 토큰 만들기", en: "Make an app configuration token", once: true, about: (*question).configures}
 	adminQuestions["apps.hosted.authTicket.allow"] = asking{ko: "Slack CLI 로그인 허용", en: "Let the Slack CLI log in", once: true, about: (*question).cliSignsIn}
 	adminQuestions[appsSettingsUpdateMethod] = asking{ko: "앱의 토큰을 쓸 수 있는 주소 바꾸기", en: "Change where an app’s tokens may be used from", about: (*question).tokensFrom}
 	adminQuestions[appsManifestUpdateMethod] = asking{ko: "앱이 소식을 받는 주소 바꾸기", en: "Change where an app is told what happens", about: (*question).toldAt}
+	adminQuestions[appsWebhooksDeleteMethod] = asking{ko: "채널에서 웹훅 제거", en: "Remove a webhook from a channel", final: true, about: (*question).webhookOut}
 	for why, methods := range map[string]string{
 		"an app’s or the command line’s own token alone calls it, never a connection’s key": `
 apps.auth.external.get apps.collaborators.remove apps.connectManager apps.connections.open apps.datastore.bulkDelete apps.datastore.bulkPut
@@ -40,12 +41,11 @@ openid.connect.token tooling.tokens.rotate`,
 		"opens nothing until it is let in, which is asked": "apps.hosted.generateAuthTicket",
 		"using an app that is in already": `
 apps.actions.run apps.auth.external.authMapping.update apps.commands.run apps.dialogs.cancel apps.dialogs.submit apps.home.open
-apps.shortcuts.run apps.threads.start apps.userConnection.connect apps.userConnection.press apps.views.close apps.views.submit`,
+apps.context.set apps.shortcuts.run apps.threads.start apps.userConnection.connect apps.userConnection.press apps.views.close apps.views.submit`,
 		"an app of the person’s own: what it may do waits for it to be installed, which is asked": `
 apps.events.verify apps.icon.set apps.manifest.create`,
 		"asks the administrators for an app, and they decide":              "apps.requests.add",
 		"an outside account an app of the person’s own goes by, let go of": "apps.auth.external.delete",
-		"an address stops taking messages; another is asked about":         "apps.webhooks.delete",
 	} {
 		for method := range strings.FieldsSeq(methods) {
 			appUnasked[method] = why
@@ -64,7 +64,7 @@ func (asked *question) letIn() error {
 		return err
 	}
 	asked.to = quoted(asks.app.Name)
-	asked.add("앱이 쓰는 권한: %s", "What it may use: %s", short(strings.Join(bothScopes(granted.BotScopes, granted.UserScopes), ", "), 400))
+	asked.add("앱이 쓰는 권한: %s", "What it may use: %s", every(bothScopes(granted.BotScopes, granted.UserScopes)))
 	asked.administersNot(granted.UserScopes)
 	switch {
 	case len(granted.UserScopes) == 0:
@@ -73,14 +73,8 @@ func (asked *question) letIn() error {
 	default:
 		asked.add("앱이 회원님의 이름으로 일할 수 있게 됩니다.", "It can then act in your name.")
 	}
-	if granted.Org {
-		name, err := asked.web.orgName(asked.ctx, me.data, me.workspace.Org, asked.web.callerLanguage(asked.ctx, me))
-		if err != nil {
-			return err
-		}
-		asked.add("%s 조직 전체에 설치됩니다.", "It is installed over the whole of %s.", short(name, 80))
-	} else {
-		asked.add("%s 워크스페이스에 설치됩니다.", "It is installed in %s.", short(me.workspace.Name, 80))
+	if err := asked.installsIn(me, granted.Org); err != nil {
+		return err
 	}
 	if back, err := url.Parse(asks.redirect); err == nil && back.Host != "" {
 		asked.add("허용을 받는 곳: %s", "Where the yes is sent: %s", short(back.Host, 200))
@@ -149,7 +143,7 @@ func (asked *question) tokensFrom() error {
 	if len(ranges) == 0 {
 		asked.add("어디에서든 쓸 수 있게 됩니다.", "They can then be used from anywhere.")
 	} else {
-		asked.add("쓸 수 있는 주소: %s", "Where from: %s", short(strings.Join(ranges, ", "), 400))
+		asked.add("쓸 수 있는 주소: %s", "Where from: %s", every(ranges))
 	}
 	return nil
 }
@@ -180,6 +174,6 @@ func (asked *question) toldAt() error {
 		return errNothingToAsk
 	}
 	asked.to = quoted(app.Name)
-	asked.add("새로 받는 곳: %s", "Where it is told from then on: %s", short(strings.Join(now, ", "), 400))
+	asked.add("새로 받는 곳: %s", "Where it is told from then on: %s", every(now))
 	return nil
 }

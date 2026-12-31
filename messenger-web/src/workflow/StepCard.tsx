@@ -37,6 +37,8 @@ export function StepCard(props: {
   onRemove: () => void;
   // A form last in its place: the steps offered after it ("제안된 단계"), by the kind each begins as.
   onSuggest?: (begin: string) => void;
+  // A message whose buttons could each lead to a branch: makes them.
+  onWays?: () => void;
   children?: ReactNode;
 }) {
   const { t } = useKnown();
@@ -85,6 +87,16 @@ export function StepCard(props: {
                 return <button key={type} type="button" className="m-plain m-small" onClick={() => props.onSuggest!(type)}><Mark size={18} /> {t(word)}</button>;
               })}
             </span>
+          </span>
+        </div>
+      )}
+      {done && props.onWays && (
+        <div className="m-wf-suggest">
+          <I.Workflow size={34} />
+          <span>
+            <strong>{t("wfButtonWays")}</strong>
+            <small>{t("wfButtonWaysAbout")}</small>
+            <span className="m-wf-suggest-steps"><button type="button" className="m-plain m-small" onClick={props.onWays}><I.Plus size={18} /> {t("wfButtonWaysAdd")}</button></span>
           </span>
         </div>
       )}

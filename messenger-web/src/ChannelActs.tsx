@@ -7,6 +7,7 @@
 // to it, for its members and for its guests; elsewhere guests have none.
 import { useState } from "react";
 
+import { EditRow } from "./DetailsRow";
 import { AT, ChannelWords } from "./channelMark";
 import { keep, Window } from "./ChannelPermissions";
 import type { ChannelRules, MemberAct } from "./channelRules";
@@ -62,15 +63,14 @@ export function MemberActsRow({ t, channel, rules, manages, several }: Line) {
   const all = several && channel.is_private ? [ADDS, ...ACTS] : ACTS;
   const may = all.filter(([act]) => rules.prefs[act]?.enabled !== false);
   return (
-    <div className="m-card-row">
-      <div>
+    <>
+      <EditRow t={t} label={t("editOf", { what: t("memberActs") })} onEdit={manages && (() => setEditing(true))}>
         <strong>{t("memberActs")}</strong>
         {may.length === 0 && <p>{t("memberActsNone")}</p>}
         {may.map(([act, word]) => <p key={act} className="m-card-state"><I.Check size={16} className="m-state-on" />{t(word)}</p>)}
-      </div>
-      {manages && <button type="button" className="m-link-button" aria-label={t("editOf", { what: t("memberActs") })} onClick={() => setEditing(true)}>{t("edit")}</button>}
+      </EditRow>
       {editing && <MemberActsWindow t={t} channel={channel.id} all={all} may={may.map(([act]) => act)} onClose={() => setEditing(false)} />}
-    </div>
+    </>
   );
 }
 
@@ -100,14 +100,13 @@ export function GuestActsRow({ t, channel, rules, manages, several }: Line) {
   const [editing, setEditing] = useState(false);
   const adds = Boolean(several && channel.is_private), on = rules.prefs.guests_can_add_people?.enabled !== false;
   return (
-    <div className="m-card-row">
-      <div>
+    <>
+      <EditRow t={t} label={t("editOf", { what: t("guestActs") })} onEdit={adds && manages && (() => setEditing(true))}>
         <strong>{t("guestActs")}</strong>
         {adds && on ? <p className="m-card-state"><I.Check size={16} className="m-state-on" />{t("actAddPeople")}</p> : <p>{t("guestActsNone")}</p>}
-      </div>
-      {adds && manages && <button type="button" className="m-link-button" aria-label={t("editOf", { what: t("guestActs") })} onClick={() => setEditing(true)}>{t("edit")}</button>}
+      </EditRow>
       {editing && <GuestActsWindow t={t} channel={channel.id} on={on} onClose={() => setEditing(false)} />}
-    </div>
+    </>
   );
 }
 

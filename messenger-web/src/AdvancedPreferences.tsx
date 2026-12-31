@@ -2,6 +2,7 @@
 // what Enter does), searching (⌘F and ⌘G, ⌘K) and asking before ⌘Z unsends a
 // message just sent.
 import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { useState } from "react";
 
 import { AT, ChannelWordsOf } from "./channelMark";
@@ -86,7 +87,7 @@ function SearchOptions({ t }: { t: Words }) {
   const channels = channelsByName(all.items).filter((one) => one.name && one.is_member).map((one) => ({ id: one.id, name: one.name ?? "" }));
   const [typed, setTyped] = useState("");
   const wanted = typed.trim().toLowerCase();
-  const offered = wanted ? channels.filter((one) => !left.includes(one.id) && one.name.toLowerCase().includes(wanted)).slice(0, 6) : [];
+  const offered = wanted ? foundByName(channels.filter((one) => !left.includes(one.id)), wanted, (one) => one.name).slice(0, 6) : [];
   return (
     <>
       <p className="m-field-label">{t("prefSearchExclude")}</p>

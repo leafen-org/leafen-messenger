@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import * as I from "./icons";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 
 export function Pick<T extends string>(props: { value: T; items: [T, string, ReactNode?][]; onPick: (value: T) => void; right?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -14,9 +14,8 @@ export function Pick<T extends string>(props: { value: T; items: [T, string, Rea
         {mark}{shown}
         <I.Caret size={14} />
       </button>
-      {open && <Catch onClose={() => setOpen(false)} />}
       {open && (
-        <div className={`m-menu m-pick-menu${props.right ? " m-pick-right" : ""}`} role="menu">
+        <Menu className={`m-pick-menu${props.right ? " m-pick-right" : ""}`} onClose={() => setOpen(false)}>{() => <>
           {props.items.map(([value, label, icon]) => (
             <button
               key={value}
@@ -32,7 +31,7 @@ export function Pick<T extends string>(props: { value: T; items: [T, string, Rea
               {icon}<span>{label}</span>
             </button>
           ))}
-        </div>
+        </>}</Menu>
       )}
     </span>
   );

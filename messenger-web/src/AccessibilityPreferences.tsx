@@ -9,13 +9,13 @@ import { AltPolicy } from "./AltWords";
 import { Keys } from "./Keys";
 import { setMyPref, useMyPref } from "./myPrefs";
 import { PrefRadios, PrefTick } from "./prefParts";
-import { useNameRules } from "./quick";
 import { COMMAND } from "./shortcutRows";
 import { narrow } from "./phone";
 import { ReadingPreferences } from "./ReadingPreferences";
 import { setSimple, useSimple } from "./oneAtATime";
 import { broadcast } from "./liveBus";
 import type { Words } from "./words";
+import { EVERY, useRules } from "./workspaceRules";
 
 /** Opens the keyboard shortcuts pane, the preferences closed. */
 function openShortcuts(close: () => void) {
@@ -28,7 +28,7 @@ const plain = (said: string) => <span className="m-pref-plain">{said}</span>;
 
 export function AccessibilityPreferences({ t, language, onNotifications, onClose }: { t: Words; language: string; onNotifications: () => void; onClose: () => void }) {
   // The workspace asks everyone for a picture's words (admin › settings).
-  const forcedAlt = useNameRules().altReminder === "always";
+  const forcedAlt = useRules(EVERY).altReminder === "always";
   const alt = useMyPref("alt_text_reminder") === "true";
   const simple = useSimple();
   return (
@@ -53,7 +53,7 @@ export function AccessibilityPreferences({ t, language, onNotifications, onClose
         <input type="checkbox" checked={forcedAlt || alt} disabled={forcedAlt} onChange={() => void setMyPref("alt_text_reminder", alt ? "" : "true")} />
         <span>{t("altReminderTick")}</span>
       </label>
-      {forcedAlt && <p className="m-preferences-note">{t("altReminderForced")} <AltPolicy t={t} /></p>}
+      {forcedAlt && <p className="m-preferences-note">{t("altReminderForced")} <AltPolicy t={t} where={EVERY} /></p>}
       <h4>{t("a11yOtherDisplay")}</h4>
       {simple ? (
         <label className="m-preferences-choice"><input type="checkbox" checked={false} disabled readOnly /><span>{t("a11yTabPreviews")}</span></label>

@@ -73,7 +73,7 @@ func scanInviteRequest(scan func(...any) error) (InviteRequest, error) {
 // InviteRequests are a workspace's of a decision ("" for those that wait),
 // the latest first.
 func (store *Store) InviteRequests(ctx context.Context, workspace, decision string, after, limit int) ([]InviteRequest, error) {
-	rows, err := store.db.QueryContext(ctx, inviteRequestColumns+` WHERE workspace = ? AND ifnull(decision, '') = ? ORDER BY created_at DESC, id LIMIT ? OFFSET ?`, workspace, decision, limit, after)
+	rows, err := store.db.QueryContext(ctx, inviteRequestColumns+` WHERE workspace = ? AND ifnull(decision, '') = ? ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`, workspace, decision, limit, after)
 	if err != nil {
 		return nil, err
 	}

@@ -73,6 +73,8 @@ func (w *Writer) GroupToChannel(conversation int64, name, workspace string) erro
 	if changed, err := result.RowsAffected(); err != nil || changed == 0 {
 		return err
 	}
-	_, err = w.exec(`INSERT OR IGNORE INTO conversation_workspaces (conversation, workspace) VALUES (?, ?)`, conversation, workspace)
-	return err
+	if _, err = w.exec(`INSERT OR IGNORE INTO conversation_workspaces (conversation, workspace) VALUES (?, ?)`, conversation, workspace); err != nil {
+		return err
+	}
+	return w.LetInHere(workspace, conversation)
 }

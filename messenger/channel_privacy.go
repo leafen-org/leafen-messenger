@@ -19,8 +19,8 @@ import (
 // the change by it (conversations.info's can_change_privacy).
 
 func (w *web) registerChannelPrivacy(api *slackapi.API) {
-	api.Handle("admin.conversations.convertToPrivate", slackapi.Method{Authed: true, Effect: slackapi.Changing, Run: w.convertToPrivate})
-	api.Handle("admin.conversations.convertToPublic", changing(w.convertToPublic))
+	api.Handle(adminConversationsConvertToPrivateMethod, slackapi.Method{Authed: true, Effect: slackapi.Changing, Run: w.convertToPrivate})
+	api.Handle(adminConversationsConvertToPublicMethod, changing(w.convertToPublic))
 }
 
 // mayChangePrivacy says whether the caller may make a channel the other
@@ -34,8 +34,8 @@ func (w *web) mayChangePrivacy(ctx context.Context, me caller, channel store.Cha
 	default:
 		return false, nil
 	}
-	self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
-	if err != nil || self.Role == "primary_owner" {
+	me, role, err := asIn(ctx, me, channel)
+	if err != nil || role == "primary_owner" {
 		return err == nil, err
 	}
 	set, err := rulesOf(ctx, me.data, me.workspace.ID)
@@ -51,7 +51,7 @@ func (w *web) mayChangePrivacy(ctx context.Context, me caller, channel store.Cha
 		return false, err
 	}
 	for _, row := range accountRows(set, settled, edited) {
-		if row.Key == key && slices.Contains(row.Allowed, self.Role) {
+		if row.Key == key && slices.Contains(row.Allowed, role) {
 			return true, nil
 		}
 	}
@@ -130,13 +130,9 @@ func (w *web) convertToPublic(ctx context.Context, call *slackapi.Call) (slackap
 	if err != nil {
 		return nil, err
 	}
-	self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
-	if err != nil {
+	if places, whole, err := administered(ctx, me); err != nil {
 		return nil, err
-	}
-	if org, err := me.data.OrgRole(ctx, me.workspace.Org, me.user.PK); err != nil {
-		return nil, err
-	} else if !isAdmin(self.Role) && !isAdmin(org) {
+	} else if !whole && len(places) == 0 {
 		return nil, slackapi.Refuse("not_an_admin")
 	}
 	channel, err := w.anyChannel(ctx, me, channelsID(call))

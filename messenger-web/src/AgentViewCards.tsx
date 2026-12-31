@@ -3,11 +3,13 @@
 // either opens its tab. One since taken away leaves the line's words alone.
 import { useEffect, useState } from "react";
 
-import { useAgentViews, viewWords, type AgentView } from "./AgentViews";
+import { useAgentViews, viewWords } from "./AgentViews";
+import type { AgentView } from "./agentsWire.generated";
 import { callMethod } from "./api";
 import { diffFiles, type DiffFile } from "./diffFiles";
 import * as I from "./icons";
 import { broadcast } from "./liveBus";
+import type { MessageAgentView } from "./messagesWire.generated";
 import type { Words } from "./words";
 
 // The lines of a diff its card shows; the rest are in its tab.
@@ -46,7 +48,7 @@ function AddedDiff({ t, channel, view, onOpen }: { t: Words; channel: string; vi
   useEffect(() => {
     void callMethod("agents.conversations.getView", { channel_id: channel, view_id: view.view_id }).then((answer) => {
       // quiet: with no card the line still names the tab, which opens it and says why.
-      if (answer.ok) setContent(String((answer.view as { content?: string }).content ?? ""));
+      if (answer.ok) setContent(answer.view.content);
     });
   }, [channel, view]);
   if (content === undefined) return null;
@@ -77,7 +79,7 @@ function AddedPage({ t, view, onOpen }: { t: Words; view: AgentView; onOpen: (vi
 }
 
 /** The cards of a line's tabs, those still there: the diffs, then the pages; the other kinds are named in its words alone. */
-export function AddedViews({ t, channel, views, onOpen }: { t: Words; channel: string; views: AgentView[]; onOpen: (view: string) => void }) {
+export function AddedViews({ t, channel, views, onOpen }: { t: Words; channel: string; views: MessageAgentView[]; onOpen: (view: string) => void }) {
   const now = useAgentViews(channel).filter((one) => views.some((said) => said.view_id === one.view_id));
   return [
     ...now.filter((one) => one.type === "diff").map((one) => <AddedDiff key={one.view_id} t={t} channel={channel} view={one} onOpen={onOpen} />),

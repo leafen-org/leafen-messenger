@@ -9,7 +9,8 @@ import { SelectField } from "./SelectField";
 import { TabCount } from "./TabCount";
 import { TabsManager } from "./TabsManager";
 import { ChannelApps, ChannelAutomation } from "./ChannelApps";
-import { Catch } from "./Under";
+import { useWebhooksHere } from "./channelHooks";
+import { Menu } from "./Under";
 import { PeopleContext } from "./usePeople";
 import { inviteesGone, withWhoCame } from "./invitees";
 import { broadcast, useLive } from "./liveBus";
@@ -17,6 +18,7 @@ import { Confirm } from "./Confirm";
 import { readConversation } from "./channelChanges";
 import { AT, ChannelWords, channelText, MarkOf } from "./channelMark";
 import { useAccountMay } from "./accountMay";
+import { useActsIn, useAdministers } from "./adminPlaces";
 import { acts, tells, useChannelRules } from "./channelRules";
 import { useCopied } from "./copy";
 import { DetailsId, EditRow, GoRow } from "./DetailsRow";
@@ -37,6 +39,7 @@ import { ManagersWindow } from "./ManagersWindow";
 import { ManagerNames } from "./ManagerNames";
 import { listed as inList } from "./namesSaid";
 import { theirsToSay } from "./outsiders";
+import { TakeChannel } from "./TakeChannel";
 
 /** The names of the workspaces a channel is in, as its windows say them. */
 const placeNames = (info: PlacedInfo, places: Place[]) => inList(placedIn(info, places).map((id) => places.find((one) => one.id === id)?.name ?? id));
@@ -96,10 +99,13 @@ export function ChannelDetails(props: {
   const guestKind = useGuest();
   // How a channel is set up, its apps and its workflows are its members' to look into: a guest has the rest.
   const tab = guestKind && (opened === "apps" || opened === "automation" || opened === "settings") ? "about" : opened;
+  // What posts in it without being in it counts among its apps.
+  const hooks = useWebhooksHere(props.channel, !guestKind && !props.only);
+  const appsHere = apps.length + hooks.list.length;
   const rules = useChannelRules(props.channel);
-  const may = useAccountMay();
+  const may = useAccountMay(useActsIn(props.channel));
   const frontline = useFrontline();
-  const [admin, setAdmin] = useState(false);
+  const admin = useAdministers(me, props.channel);
   const [menu, setMenu] = useState("");
   const [asking, setAsking] = useState<{ id: string; what: "make" | "unmake" | "remove" } | null>(null);
 
@@ -114,8 +120,6 @@ export function ChannelDetails(props: {
   useEffect(() => {
     loadInfo();
     loadMembers();
-    // quiet: an administrator's own actions are offered once known.
-    void callMethod("users.info", { user: me }).then((answer) => answer.ok && setAdmin(Boolean(answer.user.is_admin)));
   }, [props.channel]);
   // Who comes and goes while it is open, as its header counts them — an
   // organization taken off it with its people too: read again; made private
@@ -277,7 +281,7 @@ export function ChannelDetails(props: {
           {!guestKind && (
             <>
               <button type="button" role="tab" aria-selected={tab === "apps"} className="m-tab" onClick={() => setTab("apps")}>
-                {apps.length > 0 ? t("appsTab", { count: apps.length }) : t("appsTabNone")}
+                {appsHere > 0 ? t("appsTab", { count: appsHere }) : t("appsTabNone")}
               </button>
               <button type="button" role="tab" aria-selected={tab === "automation"} className="m-tab" onClick={() => setTab("automation")}>
                 {t("automationTab")}
@@ -298,7 +302,7 @@ export function ChannelDetails(props: {
           {why && <p className="m-start-error" role="alert">{whyWords(t, why)}</p>}
           {readWhy && <ReadFailed t={t} why={readWhy} words={t("detailsFailed")} onRetry={retryRead} />}
           {tab === "apps" ? (
-            <ChannelApps t={t} channel={info} apps={apps} nameOf={nameOf} joined={joined} onClose={props.onClose} takesOut={rules.mayTakeOut}
+            <ChannelApps t={t} language={language} hooks={hooks} channel={info} apps={apps} nameOf={nameOf} joined={joined} onClose={props.onClose} takesOut={rules.mayTakeOut}
               workspaceApps={Object.values(users).filter((one) => one.is_bot && !one.deleted).map((one) => ({ id: one.id, name: nameOf(one.id) }))}
               onChanged={() => (loadMembers(), props.onChanged())} />
           ) : tab === "automation" ? (
@@ -376,6 +380,8 @@ export function ChannelDetails(props: {
                 </GoRow>
               ),
               id: <div className="m-card-row"><DetailsId t={t} id={info.id} copied={copied} /></div>,
+              // By whoever manages it, as the server has it (bring_in_pack.go).
+              take: mayManage && !info.is_archived && <TakeChannel id={info.id} />,
               leave: !info.is_general && (!info.is_archived || info.is_member) && !guestKind && !frontline && (
                 <div className="m-card-row">
                   <button type="button" className="m-danger-link" onClick={() => (props.onClose(), props.onLeave())}>{t("leaveChannel")}</button>
@@ -405,7 +411,7 @@ export function ChannelDetails(props: {
                 </button>
               )}
               {listed.map((id) => (
-                <MemberRow key={id} t={t} id={id} name={nameOf(id)} me={me}>
+                <MemberRow key={id} t={t} id={id} name={nameOf(id)} me={me} onOpen={() => (props.onClose(), broadcast({ type: "open_profile", user: id }))}>
                   <span className="m-member-end">
                     {managers.includes(id) && <span className="m-manager-chip">{t("channelManager")}</span>}
                     {rules.mayTakeOut && id !== me && (!theirsToSay(info, id) || (mayManage && managers.includes(id))) && (
@@ -419,9 +425,8 @@ export function ChannelDetails(props: {
                         >
                           <I.Kebab size={16} />
                         </button>
-                        {menu === id && <Catch onClose={() => setMenu("")} />}
                         {menu === id && (
-                          <div className="m-menu m-pick-menu m-pick-right" role="menu">
+                          <Menu className="m-pick-menu m-pick-right" onClose={() => setMenu("")}>{() => <>
                             {mayManage && <button
                               type="button"
                               role="menuitem"
@@ -443,7 +448,7 @@ export function ChannelDetails(props: {
                             >
                               <span>{t("removeFromChannel")}</span>
                             </button>}
-                          </div>
+                          </>}</Menu>
                         )}
                       </span>
                     )}

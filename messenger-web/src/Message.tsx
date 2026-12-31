@@ -4,6 +4,7 @@ import { copyText } from "@leafen/shared-web/copyText";
 import { aheadKey } from "@leafen/shared-web/readingSides";
 import { memo, useContext, useState, type KeyboardEvent, type MouseEvent } from "react";
 
+import { BotWord } from "./BotWord";
 import { useReacts, useStays } from "./channelRules";
 import { emojiChar, useEmojiNames } from "./emoji";
 import { useOwnEmoji } from "./EmojiFace";
@@ -264,7 +265,7 @@ function WholeMessage(props: MessageProps) {
   const channel = useContext(KitPlaceContext)?.channel ?? "";
   const stays = useStays(channel), reacts = useReacts(channel);
   const may = useRights(message, actions);
-  const { editing, edit, editor } = useMessageEdit({ t, language, message, names, actions, to: may.toChannel && !broadcastReply ? may.channel : undefined });
+  const { editing, edit, editor } = useMessageEdit({ t, language, message, names, actions, to: may.toChannel && !broadcastReply ? may.channel : undefined, channel: may.channel, may: may.edit });
   const body = editor ?? (
     <>
       {message.hidden && <div className="m-text m-tombstone">{t("hiddenByRule")}</div>}
@@ -381,7 +382,7 @@ function WholeMessage(props: MessageProps) {
       {/* Edited in place, the box stands where its name and words did. */}
       {editing ? <div>{body}</div> : <div>
         {tombstone ? <span className="m-sender" /> : <SenderName id={props.unnamed ? undefined : message.user} bot={message.bot} who={who} />}
-        {message.bot && !slackbot && !tombstone && <span className="m-bot-word">{t(message.bot.startsWith("Wf") ? "wfWorkflowWord" : "appWord")}</span>}
+        {message.bot && !slackbot && !tombstone && <BotWord t={t} bot={message.bot} user={message.user} />}
         {message.subtype === "slackbot_response" && (
           <span className="m-auto-info" role="img" title={t("autoSetBy")} aria-label={t("autoSetBy")}><I.Info size={14} /></span>
         )}

@@ -3,7 +3,7 @@
 import { useContext, useEffect, useState } from "react";
 
 import { callMethod } from "./api";
-import { fieldName, sectionID, type Field, type Section } from "./profileLayout";
+import { fieldName, reachedBy, sectionID, type Field, type Section } from "./profileLayout";
 import * as I from "./icons";
 import { PeopleContext } from "./usePeople";
 import { ReadFailed } from "./FailedLine";
@@ -61,6 +61,7 @@ export function OwnFields({ t, language, user, place, section = "about", mine, o
       ) : null;
     }
     const link = field.type === "link" ? linkTarget(said.value) : null;
+    const reached = reachedBy(field, said.value);
     const person = field.type === "user" ? people.users[said.value] : undefined;
     return (
       <p key={field.id} className="m-own-field">
@@ -68,6 +69,7 @@ export function OwnFields({ t, language, user, place, section = "about", mine, o
         {link ? <a href={link} target="_blank" rel="noreferrer noopener">{said.alt || said.value}</a>
           : field.type === "date" ? <span>{new Intl.DateTimeFormat(language, { dateStyle: "long" }).format(new Date(`${said.value}T00:00`))}</span>
           : field.type === "user" ? <button type="button" className="m-link-button" onClick={() => people.open?.(said.value)}>{person?.profile?.display_name || person?.real_name || said.value}</button>
+          : reached ? <a href={reached}>{said.value}</a>
           : <span>{said.value}</span>}
       </p>
     );

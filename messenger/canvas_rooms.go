@@ -5,14 +5,16 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/reearth/ygo/crdt"
 	ygowebsocket "github.com/reearth/ygo/provider/websocket"
 
+	"leafen.org/leafen/internal/account"
 	"leafen.org/leafen/internal/roomclosing"
 	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
@@ -45,6 +47,9 @@ type canvasRooms struct {
 	turns map[string]*canvasTurn
 	// editing are the canvases whose update lines wait (canvas_said.go).
 	editing map[string]*canvasEdit
+	// refused is why what the rooms took of a canvas isn't kept yet, by its ID
+	// (canvas_unsaved.go).
+	refused map[string]error
 	// sizes are how large the open canvases are at most (canvas_size.go).
 	sizes map[string]*canvasSize
 	// trying has edits tried on a copy one at a time: each takes as much
@@ -96,7 +101,7 @@ const (
 
 func newCanvasRooms(w *web) *canvasRooms {
 	rooms := &canvasRooms{web: w, open: map[*canvasSocket]struct{}{}, held: map[string]int{}, tickets: map[string]canvasTicket{}, passes: map[string]canvasPass{}, settling: map[string]*time.Timer{},
-		turns: map[string]*canvasTurn{}, editing: map[string]*canvasEdit{}, sizes: map[string]*canvasSize{}}
+		turns: map[string]*canvasTurn{}, editing: map[string]*canvasEdit{}, refused: map[string]error{}, sizes: map[string]*canvasSize{}}
 	server := ygowebsocket.NewServerWithPersistence(canvasKeeper{rooms})
 	server.Authorize = rooms.authorize
 	server.RoomIdleTimeout = time.Minute
@@ -109,6 +114,7 @@ func newCanvasRooms(w *web) *canvasRooms {
 	server.MaxAwarenessClientsPerRoom = 1000
 	server.MaxAwarenessBytesPerRoom = 4 << 20
 	server.MaxPendingItems = mostWaitingParts
+	server.UnsavedTag = canvasUnsavedFrame
 	server.OnLoadDocument = rooms.opened
 	server.OnUnloadDocument = rooms.shut
 	server.OnPeerUpdate = rooms.takeEdit
@@ -170,11 +176,26 @@ func (rooms *canvasRooms) ServeHTTP(response http.ResponseWriter, request *http.
 		http.Error(response, "canvas_not_found", http.StatusNotFound)
 		return
 	}
+	if access, err = rooms.web.opensHere(request.Context(), me, file.ID, access); err != nil {
+		http.Error(response, "canvas_unreadable", http.StatusServiceUnavailable)
+		return
+	}
 	ctx, end := context.WithCancelCause(request.Context())
 	defer end(nil)
 	socket := &canvasSocket{me: me, file: file, access: access, end: end}
 	defer rooms.enter(ctx, socket)()
 	rooms.server.ServeHTTP(response, request.WithContext(context.WithValue(ctx, canvasSocketKey{}, socket)))
+}
+
+// opens is what a caller does in a canvas they have open, of what they may
+// there: a key that only reads (account.GradeRead) only reads it. Its own
+// methods refuse such a key's changes; a ticket to the room, which reading
+// gives, let it write all its person may.
+func (me caller) opens(access string) string {
+	if me.account.Grade == account.GradeRead && access != "" {
+		return "read"
+	}
+	return access
 }
 
 // enter puts a connection among those asked again whether they may stay —
@@ -205,6 +226,9 @@ func (rooms *canvasRooms) authorize(request *http.Request) (ygowebsocket.Connect
 		PersistenceMetadata: socket.me.user.PK,
 		Name:                "canvas " + socket.file.ID,
 		WriteQueueKey:       socket.me.user.ID,
+		Identity:            socket,
+		// A server that takes no changes of its own takes no canvas's either.
+		WriteStopped: rooms.web.checks.WorkHeld,
 	}, true
 }
 
@@ -250,6 +274,9 @@ func (rooms *canvasRooms) check(ctx context.Context, socket *canvasSocket) {
 			if err == nil && parted {
 				parted, err = rooms.web.partedThere(ctx, socket.me, known, canvasesInfoMethod, socket.file.ID)
 			}
+			if err == nil && !parted {
+				parted, err = rooms.web.readsThere(ctx, socket.me)
+			}
 			if err == nil && parted != socket.reads {
 				socket.end(closed{closedAccess, "access_changed"})
 			}
@@ -257,6 +284,9 @@ func (rooms *canvasRooms) check(ctx context.Context, socket *canvasSocket) {
 		return
 	}
 	access, err := socket.me.data.FileAccess(ctx, socket.me.user.PK, socket.file.PK)
+	if err == nil {
+		access, err = rooms.web.opensHere(ctx, socket.me, socket.file.ID, access)
+	}
 	if err != nil || access != socket.access {
 		socket.end(closed{closedAccess, "access_changed"})
 	}
@@ -328,54 +358,32 @@ func (rooms *canvasRooms) recheckPerson(user int64) {
 	}
 }
 
-// change edits a canvas as the caller, in its room, so whoever has it open
-// sees it at once; it is kept once this answers. One deleted before it was
-// is answered as any canvas that isn't there.
+// change edits a canvas as the caller, so whoever has it open sees it at
+// once; it is kept once this answers, and one that couldn't be changed
+// nothing. One deleted before it was is answered as any canvas that isn't
+// there.
 func (rooms *canvasRooms) change(ctx context.Context, me caller, file store.File, changes []canvasdoc.Change) error {
 	return goneCanvas(rooms.bring(ctx, me, file, changes))
 }
 
 // bring does change's work; store.ErrNotFound for a canvas no longer there.
 func (rooms *canvasRooms) bring(ctx context.Context, me caller, file store.File, changes []canvasdoc.Change) error {
-	var refused error
-	rooms.settleOthers(ctx, me.data, file, me.user.PK)
-	size := rooms.sizeOf(file.ID)
-	size.edit.Lock()
-	err := rooms.server.Apply(ctx, file.ID, func(doc *crdt.Doc, transact func(func(*crdt.Transaction))) {
-		fragment := doc.GetXmlFragment(canvasdoc.Fragment)
-		// No other edit comes between, while size.edit is held.
-		changes := canvasdoc.WithNames(doc, changes)
-		transact(func(txn *crdt.Transaction) {
+	edited, err := rooms.edit(ctx, me.data, file, me.user.PK, func(doc *crdt.Doc) (refused error) {
+		fragment, changes := doc.GetXmlFragment(canvasdoc.Fragment), canvasdoc.WithNames(doc, changes)
+		doc.Transact(func(txn *crdt.Transaction) {
 			for _, change := range changes {
 				if refused = canvasdoc.Apply(fragment, txn, change); refused != nil {
 					return
 				}
 			}
 		})
-	})
-	// How large it is now is measured as a screen's next edit comes.
-	rooms.keepSize(size, canvasdoc.Size{}, false)
-	size.edit.Unlock()
-	if refused != nil {
 		return refused
+	})
+	// One that stands as it was asked to already, nobody edited.
+	if edited {
+		rooms.settle(file.ID)
 	}
-	if errors.Is(err, ygowebsocket.ErrNoChanges) {
-		// It stands as it was asked to already: nobody edited it.
-		return nil
-	} else if err != nil {
-		return err
-	}
-	if !rooms.server.FlushRoom(ctx, file.ID) {
-		return errors.New("messenger: a canvas's change wasn't kept")
-	}
-	if err := me.data.Write(ctx, func(w *store.Writer) error {
-		return w.AddCanvasUpdates(file.PK, nil, me.user.PK, rooms.web.now())
-	}); err != nil {
-		return err
-	}
-	rooms.settle(file.ID)
-	rooms.noteEdit(file.ID, me.user.PK)
-	return nil
+	return err
 }
 
 // close ends a canvas's room, as it was deleted.
@@ -404,9 +412,28 @@ func (rooms *canvasRooms) cut(id string) {
 	}
 }
 
+// storeTaken writes what the open canvases took and hold in memory, and what
+// is read of them a moment after an edit; it answers how many it couldn't.
+func (rooms *canvasRooms) storeTaken(ctx context.Context) int {
+	left := rooms.server.FlushRooms(ctx)
+	rooms.mu.Lock()
+	settling := slices.Collect(maps.Keys(rooms.settling))
+	rooms.mu.Unlock()
+	for _, id := range settling {
+		if ctx.Err() == nil {
+			rooms.settle(id)
+		}
+	}
+	return len(left)
+}
+
 // closeAll ends every canvas's room; the screens come back in.
 func (rooms *canvasRooms) closeAll() {
 	for _, id := range rooms.server.Rooms() {
 		rooms.close(id)
 	}
+	// Another file's canvases may stand otherwise.
+	rooms.mu.Lock()
+	defer rooms.mu.Unlock()
+	clear(rooms.sizes)
 }

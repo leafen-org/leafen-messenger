@@ -59,14 +59,31 @@ func (imports *importer) botNames(ctx context.Context, data *store.Store, one st
 	return nil
 }
 
+// ofWorkflow keeps that a bot is a workflow's, where what it wrote says so.
+func ofWorkflow(writer *store.Writer, message slackexport.Message, bot int64) error {
+	if !message.ByWorkflow() {
+		return nil
+	}
+	return writer.BroughtWorkflow(bot)
+}
+
 // writers makes a name for each bot and app that wrote and is no user of
-// the export.
+// the export, and learns which of the bots are workflows'.
 func (imports *importer) writers(ctx context.Context, data *store.Store, one store.Import, messages []slackexport.Message, carry *carrier) error {
 	if err := imports.botNames(ctx, data, one, messages, carry); err != nil {
 		return err
 	}
 	for _, message := range messages {
-		if _, ok := carry.writer(message); ok || message.User == slackbotID {
+		if user, ok := carry.writer(message); ok || message.User == slackbotID {
+			if ok && message.ByWorkflow() && !carry.flows[user.PK] {
+				if err := data.Write(ctx, func(writer *store.Writer) error { return writer.BroughtWorkflow(user.PK) }); err != nil {
+					return err
+				}
+				if carry.flows == nil {
+					carry.flows = map[int64]bool{}
+				}
+				carry.flows[user.PK] = true
+			}
 			continue
 		}
 		key, wanted, bot := message.User, message.User, false
@@ -94,7 +111,7 @@ func (imports *importer) writers(ctx context.Context, data *store.Store, one sto
 			if as != "" {
 				if pk, err := writer.UserNumber(as); err == nil {
 					carry.users[key] = store.User{PK: pk, ID: as}
-					return nil
+					return ofWorkflow(writer, message, pk)
 				}
 			}
 			user, err := writer.ImportedUser(one.Org, wanted, name, "", "", bot, imports.web.now())
@@ -102,6 +119,9 @@ func (imports *importer) writers(ctx context.Context, data *store.Store, one sto
 				return err
 			}
 			carry.users[key] = user
+			if err := ofWorkflow(writer, message, user.PK); err != nil {
+				return err
+			}
 			return writer.Bring(one.SourceTeam, key, "user", user.ID, one.ID)
 		}); err != nil {
 			return err

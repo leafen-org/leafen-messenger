@@ -9,18 +9,19 @@ import type { Editor } from "@tiptap/core";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { sidesOf } from "@leafen/shared-web/readingSides";
+import { foldedWords } from "@leafen/shared-web/soNamed";
 
 import { useCallable } from "../callable";
 import { FRESH, stepped } from "../chosenRow";
 import { useSignedInID } from "../kept";
-import { callsOn, personCalled } from "../peopleNames";
+import { callsOn, personCalled, soCalledFirst } from "../peopleNames";
 import { SuggestList, type Suggestion } from "../SuggestList";
 import { placeUnder } from "../suggestPlace";
 import { PeopleContext } from "../usePeople";
 import type { Words } from "../words";
 import { holdNames, isCode } from "./codeNames";
 
-type Asked = { mark: "@" | "#"; typed: string; from: number; to: number; at: { start: number; top: number; bottom: number } };
+type Asked = { mark: "@" | "#"; typed: string; written: string; from: number; to: number; at: { start: number; top: number; bottom: number } };
 type Found = { id: string; name: string };
 
 // How high the line under the people is.
@@ -37,7 +38,7 @@ function askedAt(editor: Editor): Asked | null {
   const mark = channel ? "#" : "@", typed = match[1] ?? "";
   const from = $from.pos - typed.length - 1;
   const at = editor.view.coordsAtPos(from);
-  return { mark, typed: typed.toLowerCase(), from, to: $from.pos, at: { start: sidesOf(at).start, top: at.top, bottom: at.bottom } };
+  return { mark, typed: foldedWords(typed), written: typed, from, to: $from.pos, at: { start: sidesOf(at).start, top: at.top, bottom: at.bottom } };
 }
 
 export function NamePicker(props: { t: Words; editor: Editor; channels: Found[]; keys: { current: ((event: KeyboardEvent) => boolean) | null } }) {
@@ -64,9 +65,9 @@ export function NamePicker(props: { t: Words; editor: Editor; channels: Found[];
   useEffect(() => setChosen(FRESH), [asked?.typed, asked?.mark]);
   useEffect(() => void (asked || setShut(-1)), [asked]);
   const everyone: Found[] = asked?.mark === "#" ? props.channels : callable;
-  // Those called on from a word's start first, then from further on, then but for a letter.
+  // Whoever is so named, then those called on from a word's start, then from further on, then but for a letter.
   const called = (one: Found) => (asked!.mark === "#" ? callsOn([one.name], asked!.typed) : personCalled(one, asked!.typed));
-  const found = !asked || asked.from === shut ? [] : ([0, 1, 2] as const).flatMap((near) => everyone.filter((one) => called(one) === near)).slice(0, 8);
+  const found = !asked || asked.from === shut ? [] : soCalledFirst(([0, 1, 2] as const).flatMap((near) => everyone.filter((one) => called(one) === near)), asked.written).slice(0, 8);
   const take = (one: Found) => {
     if (!asked) return;
     const node = asked.mark === "#" ? { type: "channel", attrs: { channel: one.id } } : { type: "mention", attrs: { user: one.id } };

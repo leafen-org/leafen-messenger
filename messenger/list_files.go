@@ -138,7 +138,7 @@ func (w *web) listsRestore(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if err != nil {
 		return nil, err
 	}
-	w.tellWatching(ctx, open.me, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
+	w.tellWatching(ctx, open.me.data, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
 	return slackapi.Result{}, nil
 }
 
@@ -147,10 +147,14 @@ func (w *web) listsRestore(ctx context.Context, call *slackapi.Call) (slackapi.R
 // asked. Ours is written as its address is read, so every job is done.
 
 func (w *web) listsDownloadStart(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
-	if _, err := w.list(ctx, call, "list_id", "read"); err != nil {
+	open, err := w.list(ctx, call, "list_id", "read")
+	if err != nil {
 		return nil, err
 	}
 	if _, err := exportFormat(call); err != nil {
+		return nil, err
+	}
+	if err := mayTake(ctx, open.me, open.file); err != nil {
 		return nil, err
 	}
 	job, err := ids.Named(exportJob, 10)
@@ -181,6 +185,9 @@ func (w *web) listsDownloadGet(ctx context.Context, call *slackapi.Call) (slacka
 	}
 	if !strings.HasPrefix(arg(call, "job_id"), exportJob) {
 		return nil, slackapi.Refuse("invalid_arguments")
+	}
+	if err := mayTake(ctx, open.me, open.file); err != nil {
+		return nil, err
 	}
 	address, err := w.listAddress(ctx, open.file.ID, open.file.Title, open.me.user.ID, format, flag(call, "include_archived"), exportWith(call))
 	if err != nil {
@@ -251,6 +258,9 @@ func (w *web) serveList(response http.ResponseWriter, request *http.Request) {
 		return
 	}
 	data := w.service.Data()
+	if listStays(ctx, response, data, query.Get("as"), id) {
+		return
+	}
 	file, err := data.FileByID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		// One a shared channel's host keeps.
@@ -345,6 +355,9 @@ func (w *web) wholeList(ctx context.Context, open openList, archived bool) ([]li
 func (w *web) listsImport(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 	me, err := w.people.member(ctx, call)
 	if err != nil {
+		return nil, err
+	}
+	if err := w.listsAllowed(ctx, me, call); err != nil {
 		return nil, err
 	}
 	title, err := listTitle(call)

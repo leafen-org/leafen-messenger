@@ -5,6 +5,7 @@
 import { useSyncExternalStore } from "react";
 
 import type { ShownMessage } from "./Message";
+import { drawnBy, isSame } from "./renumbered";
 
 /** A message on its way: the ID it has here, where it goes, and its row. */
 export type Waiting = { client: string; channel: string; thread: string; broadcast: boolean; message: ShownMessage };
@@ -23,16 +24,16 @@ export function setWaitingRows(by: keyof typeof kept, next: Waiting[]) {
   if (next.length === 0 && kept[by].length === 0) return;
   kept[by] = next;
   rows = [...kept.left, ...kept.files];
-  for (const one of next) held.delete(one.channel);
+  for (const one of next) held.delete(drawnBy(one.channel));
   for (const heard of listeners) heard();
 }
 
 export const useWaitingRows = (): Waiting[] => useSyncExternalStore(subscribe, () => rows);
 
-// Conversations where one was just left to wait, until its row is here.
+// Conversations (drawnBy) where one was just left to wait, until its row is here.
 const held = new Map<string, number>();
 const HELD_MS = 3_000;
-export const holdBack = (channel: string) => void held.set(channel, Date.now());
+export const holdBack = (channel: string) => void held.set(drawnBy(channel), Date.now());
 
 /** Whether one still waits to go to a conversation: what is written there after it goes after it. */
-export const goesFirst = (channel: string): boolean => Date.now() - (held.get(channel) ?? 0) < HELD_MS || kept.left.some((one) => one.channel === channel && one.message.left === "waits");
+export const goesFirst = (channel: string): boolean => Date.now() - (held.get(drawnBy(channel)) ?? 0) < HELD_MS || kept.left.some((one) => isSame(one.channel, channel) && one.message.left === "waits");

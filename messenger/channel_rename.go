@@ -58,14 +58,14 @@ func (w *web) renamed(ctx context.Context, call *slackapi.Call) (me caller, chan
 // rename, and a guest or a frontline member renames none. The screens ask it
 // to offer it (rulesObject).
 func (w *web) mayRename(ctx context.Context, me caller, channel store.Channel) (bool, error) {
-	self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
-	if err != nil || isGuest(self.Role) {
+	_, role, err := asIn(ctx, me, channel)
+	if err != nil || isGuest(role) {
 		return false, err
 	}
 	if frontline, err := me.data.IsFrontline(ctx, me.workspace.Org, me.user.PK); err != nil || frontline {
 		return false, err
 	}
-	if isAdmin(self.Role) {
+	if isAdmin(role) {
 		return channel.IsMember || channel.Kind == "public", nil
 	}
 	if !channel.IsMember || channel.General {
@@ -104,14 +104,20 @@ func (w *web) renameChannel(ctx context.Context, me caller, channel store.Channe
 	if channel.Archived {
 		return w.renameArchived(ctx, me, channel, name)
 	}
-	said, err := w.saySet(ctx, me, channel, func(writer *store.Writer) error { return w.nameChannel(writer, me, channel, name) },
-		"channel_name", "renamed the channel from \""+channel.Name+"\" to \""+name+"\"",
-		map[string]string{"old_name": channel.Name, "name": name})
+	one := w.renaming(me, channel, name)
+	said, err := w.saySet(ctx, me, channel, one.change, one.subtype, one.text, one.fields)
 	if err != nil {
 		return nil, err
 	}
 	w.tellRenamed(ctx, me, channel, name)
 	return slackapi.Answer(conversationsChannelAnswer{Channel: conversationObject(me, said, nil)}), nil
+}
+
+// renaming is a channel given another name, with the line that says so.
+func (w *web) renaming(me caller, channel store.Channel, name string) saidSet {
+	return saidSet{channel: channel, change: func(writer *store.Writer) error { return w.nameChannel(writer, me, channel, name) },
+		subtype: "channel_name", text: "renamed the channel from \"" + channel.Name + "\" to \"" + name + "\"",
+		fields: map[string]string{"old_name": channel.Name, "name": name}}
 }
 
 // nameChannel keeps a channel's new name, as its people or an administrator

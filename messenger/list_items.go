@@ -211,7 +211,7 @@ func (w *web) itemsChanged(ctx context.Context, open openList, changed []store.L
 		return nil, err
 	}
 	w.lists.settleSoon(open.file.ID)
-	w.tellWatching(ctx, open.me, open.file, listEvent(listItemsChangedEventWire{Type: listItemsChangedEvent, ListID: open.file.ID, Items: docs, Gone: gone}))
+	w.tellWatching(ctx, open.me.data, open.file, listEvent(listItemsChangedEventWire{Type: listItemsChangedEvent, ListID: open.file.ID, Items: docs, Gone: gone}))
 	return docs, nil
 }
 

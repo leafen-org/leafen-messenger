@@ -129,7 +129,7 @@ export function AppHome({ t, info }: { t: Words; info: AppInfo }) {
       setRead(true);
       if (!answer.ok) setWhy(answer.error);
       // Drawn anew while it was read, the newer stays.
-      else setView((now) => now ?? (answer.view as View | undefined) ?? null);
+      else setView((now) => now ?? answer.view ?? null);
     });
     return () => {
       alive = false;

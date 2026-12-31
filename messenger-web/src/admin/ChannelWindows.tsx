@@ -13,12 +13,13 @@ import { whyWords } from "../FailedLine";
 import * as I from "../icons";
 import { theirsToSay } from "../outsiders";
 import { PeoplePicker, type Choice } from "../PeoplePicker";
+import { FindBox } from "./FindBox";
+import { usePeopleOf } from "./peopleHere";
 import type { Words } from "../words";
 import "./channelWindows.css";
 
 export type ChannelOf = { id: string; name: string; is_private?: boolean; nobody_more_by_host?: boolean };
 type Person = { id: string; name: string; email: string };
-type Account = { id: string; full_name?: string; username?: string; email?: string };
 
 /** A window over the admin page: its title (and what it is of), what it holds, Cancel and its own button;
  * ✕ beside its title but where it has none (bare). */
@@ -68,8 +69,10 @@ function useChange(t: Words) {
   return { going, why, run };
 }
 
-export function AddMembers(props: { t: Words; channel: ChannelOf; people: Choice[]; onClose: () => void; onDone: () => void }) {
+/** teams: the workspaces the channel is in, of an organization of several, whose people alone come into it. */
+export function AddMembers(props: { t: Words; channel: ChannelOf; people: Choice[]; teams?: string[]; onClose: () => void; onDone: () => void }) {
   const { t, channel } = props;
+  const people = usePeopleOf(props.people, props.teams);
   const [picked, setPicked] = useState<string[]>([]);
   const change = useChange(t);
   const add = async () => (await change.run([["admin.conversations.invite", { channel_id: channel.id, user_ids: picked.join(",") }]])) && props.onDone();
@@ -78,7 +81,7 @@ export function AddMembers(props: { t: Words; channel: ChannelOf; people: Choice
   const said = (word: "adminChAddTitle" | "adminChAddHelp") => channelText(t(word, { channel: `#${AT}` }), channel.name, channel.is_private);
   return (
     <Window t={t} title={said("adminChAddTitle")} why={change.why} yes={t("add")} ready={!shut && picked.length > 0} going={change.going} onClose={props.onClose} onYes={() => void add()}>
-      {!shut && <PeoplePicker t={t} label={t("adminChAddFind")} placeholder={t("adminChAddFind")} autoFocus choices={props.people} picked={picked} onPick={setPicked} />}
+      {!shut && <PeoplePicker t={t} label={t("adminChAddFind")} placeholder={t("adminChAddFind")} autoFocus choices={people} picked={picked} onPick={setPicked} />}
       <p className="m-dim m-admin-window-help">{shut || said("adminChAddHelp")}</p>
     </Window>
   );
@@ -109,16 +112,15 @@ function useMembers(t: Words, channel: string, managers: boolean) {
       const refused = [info, members, accounts, roles].find((answer) => answer && !answer.ok);
       if (refused && !refused.ok) return setWhy(whyWords(t, refused.error));
       if (!info.ok || !members.ok || !accounts.ok) return;
-      const about = info.channel as { conversation_host_id?: string };
-      const known = new Map((list<Account>(accounts, "users") ?? []).map((one) => [one.id, one]));
-      const ids = (list<string>(members, "members") ?? []).filter((id) => !theirsToSay(about, id));
+      const known = new Map((list(accounts, "users") ?? []).map((one) => [one.id, one]));
+      const ids = (list(members, "members") ?? []).filter((id) => !theirsToSay(info.channel, id));
       const others = new Map<string, string>();
       for (const answer of await Promise.all(askAbout(ids.filter((id) => !known.has(id))))) {
         if (!answer.ok) return setWhy(whyWords(t, answer.error));
         for (const one of answer.users) others.set(one.id, one.real_name || one.name);
       }
       setPeople(ids.map((id) => ({ id, name: known.get(id)?.full_name || known.get(id)?.username || others.get(id) || id, email: known.get(id)?.email ?? "" })));
-      if (roles) setChosen((list<{ user_id: string }>(roles, "role_assignments") ?? []).map((one) => one.user_id));
+      if (roles) setChosen((list(roles, "role_assignments") ?? []).map((one) => one.user_id));
     })();
   }, [channel]);
   return { people, chosen, why };
@@ -150,7 +152,7 @@ function PeopleTable(props: { t: Words; people: Person[]; band: ReactNode; filte
           </span>
         ) : null}
         {props.band}
-        <input type="search" value={find} placeholder={props.filter} aria-label={props.filter} onChange={(event) => setFind(event.target.value)} />
+        <FindBox type="search" said={props.filter} value={find} onChange={setFind} />
       </div>
       <table>
         <thead>
@@ -250,7 +252,7 @@ export function RenameChannel(props: { t: Words; channel: ChannelOf; onClose: ()
 }
 
 /** Who may post in the channel: what it says now read first, then the channel's own window for it. */
-export function EditPosting(props: { t: Words; channel: ChannelOf; people: Choice[]; onClose: () => void }) {
+export function EditPosting(props: { t: Words; channel: ChannelOf; people: Choice[]; teams?: string[]; onClose: () => void }) {
   const { t, channel } = props;
   const [rules, setRules] = useState<ChannelRules | null>(null);
   const [why, setWhy] = useState("");
@@ -259,6 +261,6 @@ export function EditPosting(props: { t: Words; channel: ChannelOf; people: Choic
       answer.ok ? setRules({ ...ANYONE, prefs: answer.prefs, mayRename: true, mayTakeOut: true, bots: answer.bots ?? [] }) : setWhy(whyWords(t, answer.error)),
     );
   }, [channel.id]);
-  if (rules) return <PostingWindow t={t} channel={channel.id} rules={rules} people={props.people} onClose={props.onClose} />;
+  if (rules) return <PostingWindow t={t} channel={channel.id} rules={rules} people={props.people} teams={props.teams} onClose={props.onClose} />;
   return why ? <Window t={t} title={t("adminChPosting")} of={<Named channel={channel} />} why={why} yes={t("save")} ready={false} going={false} onClose={props.onClose} onYes={() => undefined}>{null}</Window> : null;
 }

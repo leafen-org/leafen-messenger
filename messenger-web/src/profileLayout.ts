@@ -21,10 +21,15 @@ export const sectionID = (section: Section) => ({ header: "XsHEADER", contact: "
 const STANDARD: Record<string, Word> = {
   city: "fieldCity", state: "fieldState", country: "fieldCountry", manager: "fieldManager", organization: "fieldOrganization",
   department: "fieldDepartment", division: "fieldDivision", cost_center: "fieldCostCenter", employee_id: "fieldEmployeeId",
+  employee_type: "fieldEmployeeType", alternate_email: "fieldAlternateEmail", work_phone: "fieldWorkPhone", mobile_phone: "fieldMobilePhone",
 };
 
 /** A field's name: its own, or a standard one's as the screens name it. */
 export const fieldName = (t: Words, field: Pick<Field, "label" | "standard">) => field.label || (field.standard && STANDARD[field.standard] ? t(STANDARD[field.standard]!) : "");
+
+/** What pressing a standard field's value does: rings a number, writes to an address; null for any other. */
+export const reachedBy = (field: Pick<Field, "standard">, value: string) =>
+  field.standard === "work_phone" || field.standard === "mobile_phone" ? `tel:${value}` : field.standard === "alternate_email" ? `mailto:${value}` : null;
 
 /** A field's kind, as the configuration says it. */
 export const kindWord = (field: Pick<Field, "type">): Word =>

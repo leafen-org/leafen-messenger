@@ -10,20 +10,10 @@ import { useLive } from "../liveBus";
 import { ReadEnd } from "../ReadEnd";
 import { useRead } from "../useRead";
 import { AdminHead, type AdminShared } from "./AdminPage";
+import { FindBox } from "./FindBox";
 import { GroupDetail } from "./GroupDetail";
+import type { CompanyGroup } from "../adminGroupsWire.generated";
 import "./groups.css";
-
-export type CompanyGroup = {
-  id: string;
-  name: string;
-  handle: string;
-  // Whether it may be mentioned.
-  is_visible: boolean;
-  user_count: number;
-  channel_count: number;
-  // The workspaces it is connected to; auto_provision where its people must be in.
-  teams: { id: string; auto_provision: boolean; date_connected: number }[];
-};
 
 export default function Groups(props: AdminShared) {
   const { t } = props;
@@ -34,8 +24,8 @@ export default function Groups(props: AdminShared) {
   const read = useRead<CompanyGroup>(`groups|${find.trim()}`, async (cursor) => {
     const answer = await callMethod("admin.idpGroups.list", { query: find.trim(), limit: "50", ...(cursor ? { cursor } : {}) });
     if (!answer.ok) return { why: answer.error };
-    setConnects(answer.can_connect === true);
-    return { items: list<CompanyGroup>(answer, "groups") ?? [], next: nextCursor(answer) };
+    setConnects(answer.can_connect);
+    return { items: list(answer, "groups") ?? [], next: nextCursor(answer) };
   });
   useLive((event) => {
     if (event.type === "idp_groups_changed" || event.type === "workspace_changed") read.reload();
@@ -58,7 +48,7 @@ export default function Groups(props: AdminShared) {
     <>
       <AdminHead title={t("adminGroups")} help={t("igHelp")} />
       <div className="m-admin-bar">
-        <input value={find} placeholder={t("filterByName")} aria-label={t("filterByName")} onChange={(event) => setFind(event.target.value)} />
+        <FindBox said={t("filterByName")} value={find} onChange={setFind} />
       </div>
       <div className="m-admin-table">
         <table>

@@ -18,7 +18,12 @@ func (api *API) addressed(request *http.Request) context.Context {
 	if api.Address == nil {
 		return ctx
 	}
-	return context.WithValue(ctx, addressKey{}, api.Address(request))
+	return WithAddress(ctx, api.Address(request))
+}
+
+// WithAddress is a request's context that says the address it came from.
+func WithAddress(ctx context.Context, address string) context.Context {
+	return context.WithValue(ctx, addressKey{}, address)
 }
 
 // AddressOf is the address a call came from, "" where none is known.

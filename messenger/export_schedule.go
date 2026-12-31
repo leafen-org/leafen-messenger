@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"leafen.org/leafen/internal/delivery"
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
@@ -34,7 +35,7 @@ type exportSchedule struct {
 // An agent's person is asked before it schedules the workspace's exports,
 // as before it exports it (admin_questions.go).
 func init() {
-	adminQuestions["admin.export.schedule.set"] = asking{ko: "워크스페이스 데이터 내보내기 예약", en: "Schedule the workspace’s data exports", once: true}
+	adminQuestions["admin.export.schedule.set"] = asking{ko: "워크스페이스 데이터 내보내기 예약", en: "Schedule the workspace’s data exports", once: true, about: (*question).exportScheduled}
 }
 
 func exportScheduleOf(ctx context.Context, data *store.Store, workspace string) (exportSchedule, error) {
@@ -61,7 +62,7 @@ func (w *web) exportScheduleGet(ctx context.Context, call *slackapi.Call) (slack
 	if every == "" {
 		every = "none"
 	}
-	return slackapi.Result{"frequency": every, "user": schedule.By}, nil
+	return slackapi.Answer(exportScheduleAnswer{Frequency: every, User: schedule.By}), nil
 }
 
 // exportScheduleSet has the export made weekly, monthly or no more, for the
@@ -188,6 +189,7 @@ func (w *web) tellOwnAs(ctx context.Context, me caller, told, line, link, label 
 		said["told"] = told
 	}
 	metadata, _ := json.Marshal(said)
+	searchengine.LoadKoreanFor(text)
 	var ts int64
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		ts, err = writer.Post(store.Message{Conversation: channel.PK, Text: text, Blocks: string(blocks), Metadata: string(metadata), At: w.now()})

@@ -6,9 +6,10 @@ import { callMethod } from "./adminCalls";
 import { whyWords } from "../FailedLine";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { WorkspaceIconPart } from "./WorkspaceIconPart";
+import type { AdminTeamSettings } from "../adminWorkspaceWire.generated";
 
 export default function About({ t, say, place }: AdminShared) {
-  const [was, setWas] = useState<{ name: string; description: string; domain: string; url: string } | null>(null);
+  const [was, setWas] = useState<AdminTeamSettings | null>(null);
   const [name, setName] = useState("");
   const [about, setAbout] = useState("");
   const [domain, setDomain] = useState("");
@@ -16,7 +17,7 @@ export default function About({ t, say, place }: AdminShared) {
   useEffect(() => {
     void callMethod("admin.teams.settings.info", { team_id: place }).then((answer) => {
       if (!answer.ok) return setWhy(answer.error);
-      const team = answer.team as { name: string; description: string; domain: string; url: string };
+      const team = answer.team;
       setWas(team);
       setName(team.name);
       setAbout(team.description);

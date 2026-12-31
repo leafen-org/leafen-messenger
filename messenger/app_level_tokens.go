@@ -274,8 +274,8 @@ func (w *web) rotateAppLevel(ctx context.Context, data *store.Store, app store.A
 	}); err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"access_token": access, "token_type": "app_level", "expires_in": int(rotationLife.Seconds()), "refresh_token": refresh,
-		"scope": strings.Join(scopes, ","), "app_id": app.ID}, nil
+	return slackapi.Answer(oauthAppLevelAnswer{AccessToken: access, TokenType: "app_level", ExpiresIn: int(rotationLife.Seconds()), RefreshToken: refresh,
+		Scope: strings.Join(scopes, ","), AppID: app.ID}), nil
 }
 
 // exchangeAppLevel trades an app's long-lived app-level token, once, for an

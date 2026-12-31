@@ -22,6 +22,7 @@ import { Message, when, type MessageActions, type ShownMessage } from "./Message
 import { namesTogether } from "./namesSaid";
 import { rowKey, useOutgoing, whyNotSent, withWaiting } from "./outgoing";
 import { shownOf, type RawMessage } from "./raw";
+import { isSame } from "./renumbered";
 import { scheduleAt, type WaitingAt } from "./scheduled";
 import { useBefore } from "./seen";
 import { sendFiles } from "./sendFiles";
@@ -341,7 +342,7 @@ function OneThread(props: {
       <div className="m-threads-card" onKeyDown={pastLast}>
         <Message t={t} language={language} message={one.root} follows={false} actions={inside} names={names} sent={sentAt(one.root.ts)} />
         {hidden > 0 && <button type="button" className="m-threads-rest" onClick={props.onWhole}>{t("threadsRest", { count: hidden })}</button>}
-        {withWaiting(one.replies, props.outgoing.waiting.filter((sent) => sent.channel === one.channel && sent.thread === one.root.ts)).map((reply) => (
+        {withWaiting(one.replies, props.outgoing.waiting.filter((sent) => isSame(sent.channel, one.channel) && sent.thread === one.root.ts)).map((reply) => (
           <div key={rowKey(reply)}>
             {reply.ts === firstUnread && <div className="m-new-line" role="separator"><span>{t("newItems")}</span></div>}
             <Message t={t} language={language} message={reply} follows={false} actions={inside} names={names} alsoIn={{ channel: place.id, kind: place.kind }} sent={sentAt(reply.ts)} />

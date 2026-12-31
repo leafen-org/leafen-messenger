@@ -108,6 +108,7 @@ export function customTokens(custom: Custom, light: boolean): { tokens: Record<s
     "--m-setup-line": side ? at(nav, 0.45, 0.12, 0.13) : tint(0.22),
     "--m-setup-done-text": dark ? at(nav, 0.92, 0.1, 0.6) : withAlpha(ink, 0.6),
     "--m-present": custom.colors[2],
+    "--m-present-own": custom.colors[2],
     "--m-ink": ink,
     "--m-ink-soft": withAlpha(ink, 0.8),
     "--m-ink-line": withAlpha(ink, 0.13),

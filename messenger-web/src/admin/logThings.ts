@@ -4,7 +4,7 @@
 import { listed } from "../namesSaid";
 import type { Word, Words } from "../words";
 import { fieldSaid } from "./logSettings";
-import type { Entry } from "./logWords";
+import type { AuditLog as Entry } from "../adminSecurityWire.generated";
 
 type Named = { id?: string; name?: string };
 type Channel = Named & { privacy?: string };

@@ -36,7 +36,8 @@ func keepsStart(workflow store.Workflow, draft string) error {
 }
 
 // checked says what keeps a definition from being published: what it lacks,
-// what its apps' steps do, or a schedule that starts it no more.
+// what its apps' steps do, a schedule that starts it no more, or a button off
+// from a time gone by.
 func (w *web) checked(ctx context.Context, me caller, definition workflowdoc.Definition) error {
-	return cmp.Or(definition.Check(), w.checkAppSteps(ctx, me, definition), definition.Trigger.Passed(w.now()))
+	return cmp.Or(definition.Check(), w.checkAppSteps(ctx, me, definition), definition.Trigger.Passed(w.now()), definition.ButtonsPassed(w.now()))
 }

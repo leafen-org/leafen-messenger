@@ -1,21 +1,24 @@
 // Where what is typed stands in a name, in the lists that find things by name.
 import type { ReactNode } from "react";
 
+import { foldedWords, nameForm } from "@leafen/shared-web/soNamed";
+
 /** What is typed to find someone or somewhere, in lower case: with "@" before it people alone are asked for, with "#"
- * channels — and groups of people, where one may write to them — alone, by the letters after it if there are any. */
-export function sought(typed: string): { wanted: string; sign: "" | "@" | "#" } {
-  const said = typed.trim().toLowerCase();
+ * channels — and groups of people, where one may write to them — alone, by the letters after it if there are any;
+ * written is those letters as they were typed. */
+export function sought(typed: string): { wanted: string; sign: "" | "@" | "#"; written: string } {
+  const said = nameForm(typed);
   const sign = said.startsWith("@") ? "@" : said.startsWith("#") ? "#" : "";
-  return { wanted: said.slice(sign.length), sign };
+  return { wanted: said.slice(sign.length), sign, written: typed.trim().slice(sign.length) };
 }
 
 /** Its start, a word's start in it, or inside it — the earlier, the higher it
  * ranks; -1 when it isn't there. */
 export function rank(name: string, typed: string): number {
-  const at = name.toLowerCase().indexOf(typed);
+  const folded = foldedWords(name), at = folded.indexOf(typed);
   if (at < 0) return -1;
   if (at === 0) return 0;
-  return /[\s\-_,]/.test(name[at - 1]) ? 1 : 2;
+  return /[\s\-_,]/.test(folded[at - 1]!) ? 1 : 2;
 }
 
 /** A name with the typed letters bold where they stand in it. */

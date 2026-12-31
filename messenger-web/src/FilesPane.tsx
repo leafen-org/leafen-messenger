@@ -2,7 +2,8 @@
 // 미디어 · 링크) and the order (최신 항목 순), then "사진 및 비디오" as a grid,
 // and the other files and the links together in one list in that order: a
 // file's line ("name / ○○님이 공유함 날짜: …", opened as its kind opens when
-// pressed — fileOpening.ts —, its tools on hover — FileTools.tsx), a link's
+// pressed — fileOpening.ts —, or downloaded where that shows nothing of it, as
+// its card is; its tools on hover — FileTools.tsx), a link's
 // (LinkLine.tsx).
 // None found says so.
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { useState } from "react";
 import { callMethod } from "./api";
 import type { ConversationLink } from "./conversationsWire.generated";
 import { EmojiWords } from "./EmojiFace";
-import { isVideo, openFile, openFiled } from "./fileOpening";
+import { downloadFile, isVideo, onlyKept, openFile, openFiled } from "./fileOpening";
 import { SmallPicture } from "./FilePicture";
 import { FileFind } from "./FileFind";
 import { useFileTools } from "./FileTools";
@@ -20,7 +21,7 @@ import { LinkLine } from "./LinkLine";
 import { ReadEnd } from "./ReadEnd";
 import { readFiles, type Filed } from "./readFiles";
 import { FolderFileMark, sharedWords } from "./FolderFileLine";
-import { pressWords } from "./MessageFiles";
+import { PressLine } from "./MessageFiles";
 import { Under } from "./Under";
 import { useFresh } from "./useFresh";
 import { useRead } from "./useRead";
@@ -59,8 +60,10 @@ export function FilesPane(props: { t: Words; language: string; channel: string; 
   });
   useLive((event) => {
     const here = event.type === "message" && event.channel === props.channel;
-    if (event.type === "file_deleted" || (here && event.files)) files.reload();
-    if (here && String(event.text ?? "").includes("<http")) links.reload();
+    // What was on a message goes from here with it.
+    const gone = here && event.subtype === "message_deleted";
+    if (event.type === "file_deleted" || gone || (here && event.files)) files.reload();
+    if (gone || (here && String(event.text ?? "").includes("<http"))) links.reload();
   });
   const wanted = find.trim().toLowerCase();
   const fresh = useFresh(files.items) as Filed[];
@@ -72,12 +75,12 @@ export function FilesPane(props: { t: Words; language: string; channel: string; 
   const pressed = (file: Filed) => openFiled(file, names, { where: props.where, channel: props.channel });
   const fileLine = (file: Filed) => (
     <div key={file.id} className="m-files-line m-files-row">
-      <button type="button" className="m-files-open" onClick={() => pressed(file)}>
+      <button type="button" className="m-files-open" onClick={() => (onlyKept(file) ? downloadFile(file) : pressed(file))}>
         <FolderFileMark file={file} />
         <span className="m-attached-words">
           <strong><EmojiWords text={file.title} /></strong>
           <small className="m-file-kind">{sharedWords(t, props.language, names[file.user] ?? file.user, new Date(file.created * 1000))}</small>
-          <small className="m-file-press">{pressWords(t, file)}</small>
+          <PressLine t={t} file={file} />
         </span>
       </button>
       {tools(file, { sender: names[file.user] ?? file.user, at: new Date(file.created * 1000), channel: props.channel })}

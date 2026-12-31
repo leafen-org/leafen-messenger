@@ -24,7 +24,7 @@ func (w *web) registerConfigTokens(api *slackapi.API) {
 
 // configPair makes a person's configuration token and its refresh token, of
 // a set, in place of that set's; team is what it says it is of.
-func (w *web) configPair(ctx context.Context, data *store.Store, user int64, userID, workspace, team, set string) (slackapi.Result, error) {
+func (w *web) configPair(ctx context.Context, data *store.Store, user int64, userID, workspace, team, set string) (configTokenPair, error) {
 	token, refresh := newSecret("xoxe.xoxp-1-", 32), newSecret("xoxe-1-", 32)
 	now := w.now()
 	if err := data.Write(ctx, func(writer *store.Writer) error {
@@ -36,9 +36,9 @@ func (w *web) configPair(ctx context.Context, data *store.Store, user int64, use
 		}
 		return writer.AddConfigToken(refresh, "refresh", user, workspace, set, 0, now)
 	}); err != nil {
-		return nil, err
+		return configTokenPair{}, err
 	}
-	return slackapi.Answer(configTokenPair{Token: token, RefreshToken: refresh, TeamID: team, UserID: userID, Iat: now.Unix(), Exp: now.Unix() + configLife}), nil
+	return configTokenPair{Token: token, RefreshToken: refresh, TeamID: team, UserID: userID, Iat: now.Unix(), Exp: now.Unix() + configLife}, nil
 }
 
 // configPlace is the caller and the workspace their token is asked for: one
@@ -66,7 +66,11 @@ func (w *web) configTokensCreate(ctx context.Context, call *slackapi.Call) (slac
 	if err != nil {
 		return nil, err
 	}
-	return w.configPair(ctx, me.data, me.user.PK, me.user.ID, place.ID, place.ID, "")
+	pair, err := w.configPair(ctx, me.data, me.user.PK, me.user.ID, place.ID, place.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	return slackapi.Answer(pair), nil
 }
 
 // toolingRotate trades a configuration token's refresh token for a new pair.
@@ -97,7 +101,11 @@ func (w *web) toolingRotate(ctx context.Context, call *slackapi.Call) (slackapi.
 	if me.orgLogin {
 		team = me.workspace.Org
 	}
-	return w.configPair(ctx, data, me.user.PK, me.user.ID, workspace, team, set)
+	pair, err := w.configPair(ctx, data, me.user.PK, me.user.ID, workspace, team, set)
+	if err != nil {
+		return nil, err
+	}
+	return slackapi.Answer(pair), nil
 }
 
 // configCaller is the person a configuration token calls as.

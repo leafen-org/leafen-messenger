@@ -43,6 +43,9 @@ func (w *web) fileRecord(ctx context.Context, file store.File, people map[int64]
 		object.Thumb360 = &address
 		object.OriginalW, object.OriginalH = max(file.Wide, 0), max(file.High, 0)
 	}
+	if ofWords(file.Mimetype) {
+		object.Lines = int(file.Lines)
+	}
 	w.clipObject(ctx, file, &object)
 	w.remoteObject(ctx, file, &object)
 	w.publicObject(ctx, file, &object)

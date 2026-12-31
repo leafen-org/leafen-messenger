@@ -1,6 +1,7 @@
 package messenger
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -12,11 +13,12 @@ import (
 // many letters, and, where someone else its person sees goes by it too, what
 // tells the two apart — the first that is theirs alone of what the screens
 // say in their lists (peopleNames.ts): their name in full, their address
-// where the workspace shows it, their title, and their ID.
+// where the workspace shows it, their title, and their ID. One with no name yet
+// goes by their ID.
 func (asked *question) called(most int, people ...store.Person) ([]string, error) {
 	names, called := []string{}, make([]string, len(people))
 	for at, person := range people {
-		called[at] = short(person.Name(), most)
+		called[at] = short(cmp.Or(person.Name(), person.ID), most)
 		if person.Kind != "bot" && person.Name() != "" {
 			names = append(names, person.Name())
 		}
@@ -32,14 +34,20 @@ func (asked *question) called(most int, people ...store.Person) ([]string, error
 	if err != nil {
 		return nil, err
 	}
+	// Those of each name at hand: a file may name an organization's thousands.
+	byName := map[string][]*store.Person{}
+	for at := range alike {
+		name := alike[at].Name()
+		byName[name] = append(byName[name], &alike[at])
+	}
 	for at, person := range people {
 		others, theirs := 0, map[string]bool{person.Name(): true}
-		for _, one := range alike {
-			if one.PK == person.PK || one.Name() != person.Name() {
+		for _, one := range byName[person.Name()] {
+			if one.PK == person.PK {
 				continue
 			}
 			others++
-			for _, word := range toldOf(off(one.PK).from(one)) {
+			for _, word := range toldOf(off(one.PK).from(*one)) {
 				theirs[word] = true
 			}
 		}
@@ -77,7 +85,7 @@ func (asked *question) toward(people ...store.Person) error {
 	for at, one := range called {
 		called[at] = "‘" + one + "’"
 	}
-	asked.to = short(strings.Join(called, ", "), 400)
+	asked.to = every(called)
 	return err
 }
 

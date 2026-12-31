@@ -21,8 +21,8 @@ export function ExportSchedule({ t, say }: AdminShared) {
     setWhy("");
     void callMethod("admin.export.schedule.get").then((answer) => {
       if (!answer.ok) return setWhy(answer.error || "network");
-      setKept(String(answer.frequency));
-      setEvery(String(answer.frequency));
+      setKept(answer.frequency);
+      setEvery(answer.frequency);
     });
   }, []);
   useEffect(read, [read]);

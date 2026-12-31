@@ -20,7 +20,7 @@ import type { MessageActions } from "./Message";
 import type { Change, InPlace } from "./messageActions";
 import { newestThere, useOutgoing, whyNotSent, withWaiting } from "./outgoing";
 import type { RawChannel, RawMessage, Thread } from "./raw";
-import { drawnBy } from "./renumbered";
+import { drawnBy, isSame } from "./renumbered";
 import type { SplitView } from "./splitView";
 import { useSteadyActions } from "./steadyActions";
 import { PaneResizer } from "./Resizer";
@@ -36,6 +36,8 @@ import { useReadStart } from "./useReadStart";
 import { useRedone } from "./useRedone";
 import { noteSending } from "./lastSent";
 import type { Jump } from "./listPlaces";
+import { asItStands } from "./opensAt";
+import { useKeysBack } from "./paneKeys";
 import { useThreadOpen } from "./useThreadOpen";
 import { threadSeen } from "./unreadMarks";
 import "./splitPane.css";
@@ -82,11 +84,7 @@ function SplitConversation(props: FrameProps & { tools: SplitTools; place: Conve
   // A message it was opened at (a to-do's), brought into view there.
   const at = view.kind === "conversation" ? view.at : undefined;
   // A channel as the App opens one: how many are in it, its topic, the reader in it or not.
-  const raw = tools.raw(id);
-  const current: Conversation = props.place.kind !== "channel" ? props.place : {
-    ...props.place, members: raw?.num_members ?? props.place.members, member: raw ? Boolean(raw.is_member) : props.place.member !== false,
-    topic: raw?.topic?.value, archived: raw?.is_archived, frozen: raw?.is_frozen || raw?.is_archived_by_host,
-  };
+  const current = asItStands(props.place, tools.raw(id));
   const inside = useWhoIsIn(current);
   const currentRef = useRef<Conversation | null>(current);
   currentRef.current = current;
@@ -120,6 +118,7 @@ function SplitConversation(props: FrameProps & { tools: SplitTools; place: Conve
     if (wanted) void openThread(wanted);
     else setThread(null);
   }, [wanted]);
+  useKeysBack(alone ? undefined : wanted, "split", wanted ? { ts: wanted, within: ".m-split-conversation" } : undefined);
 
   // What the live line says of this conversation, as the App's own does to
   // the open one; the counts and the sidebar are the App's.
@@ -152,13 +151,13 @@ function SplitConversation(props: FrameProps & { tools: SplitTools; place: Conve
     if (to.thread) changeThread((now) => (!now || now.parent.ts !== to.thread || now.replies.some((one) => one.ts === message.ts) ? now : { ...now, replies: [...now.replies, message] }));
     if ((!to.thread || to.broadcast) && !history.behind && Number(message.ts) > Number(newestThere(history.messages)?.ts ?? 0)) history.append(message);
   };
-  const waiting = outgoing.waiting.filter((one) => one.channel === id);
+  const waiting = outgoing.waiting.filter((one) => isSame(one.channel, id));
   const messages = useMemo(() => (history.behind ? history.messages : withWaiting(history.messages, waiting.filter((one) => !one.thread || one.broadcast))),
-    [history.messages, history.behind, outgoing.waiting]);
+    [history.messages, history.behind, outgoing.waiting, id]);
   const shownThread = useMemo(() => {
     const replies = thread && withWaiting(thread.replies, waiting.filter((one) => one.thread === thread.parent.ts));
     return thread && replies !== thread.replies ? { ...thread, replies: replies ?? [] } : thread;
-  }, [thread, outgoing.waiting]);
+  }, [thread, outgoing.waiting, id]);
 
   const close = tools.close;
   const here: InPlace = { openThread: (ts) => (tools.thread(ts), focusBox("split")), putBack, unreadFrom: readStart.mark };
@@ -222,7 +221,8 @@ function SplitConversation(props: FrameProps & { tools: SplitTools; place: Conve
     given: (one) => tools.given(one, () => setTab("messages")),
   };
   const app = useAppPlace(current.kind === "dm" && current.person.bot ? current.person.id : "");
-  if (shownThread && (alone || wanted))
+  // A talk with an agent stands in its messages' place, as in the conversation's own.
+  if (shownThread && (alone || wanted) && !app.info?.assistant)
     return <ThreadPane {...pane} current={current} inSplit={alone ? "alone" : "conversation"} edge={props.edge} onBack={alone ? tools.back && (() => (close(), tools.back?.())) : () => tools.thread("")} />;
   if (alone) return <aside className="m-thread m-split-pane" aria-busy="true" />;
   return (

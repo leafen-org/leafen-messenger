@@ -76,10 +76,11 @@ const scheduledColumns = `s.id, s.conversation, c.id, s.user, s.post_at, s.text,
 	ifnull(s.metadata, ''), ifnull(s.thread_ts, 0), s.reply_broadcast, s.created_at`
 
 // scheduled are the scheduled messages a condition picks, with their files
-// and where what they forward stands, soonest first: at most so many (-1 for all).
+// and where what they forward stands, soonest first and those of one time as they
+// were made: at most so many (-1 for all).
 func (store *Store) scheduled(ctx context.Context, most int, query string, args ...any) ([]Scheduled, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT `+scheduledColumns+` FROM scheduled_messages AS s JOIN conversations AS c ON c.pk = s.conversation
-		WHERE `+query+` ORDER BY s.post_at, s.id LIMIT `+strconv.Itoa(most), args...)
+		WHERE `+query+` ORDER BY s.post_at, s.rowid LIMIT `+strconv.Itoa(most), args...)
 	if err != nil {
 		return nil, err
 	}

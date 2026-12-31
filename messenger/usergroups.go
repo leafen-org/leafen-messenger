@@ -174,8 +174,14 @@ func (w *web) changeUsergroup(ctx context.Context, me caller, group store.Usergr
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
+	var gone []leaving
+	var came, elsewhere []joining
 	err = me.data.Write(ctx, func(writer *store.Writer) error {
-		return changeGroup(writer, me, group, now, func() error {
+		was, err := writer.GroupAsKept(group.ID)
+		if err != nil {
+			return err
+		}
+		if err := changeGroup(writer, me, group, now, func() error {
 			if err := writer.KeepUsergroup(group, me.user.PK, me.workspace.ID, now); err != nil {
 				return err
 			}
@@ -190,7 +196,18 @@ func (w *web) changeUsergroup(ctx context.Context, me caller, group store.Usergr
 				return writer.SetUsergroupChannels(group.ID, pks)
 			}
 			return nil
-		})
+		}); err != nil {
+			return err
+		}
+		is, err := writer.GroupAsKept(group.ID)
+		if err != nil {
+			return err
+		}
+		if gone, err = w.leaveKept(ctx, writer, me, group.ID, away(was.Users, is.Users)); err != nil {
+			return err
+		}
+		came, elsewhere, err = w.fillGroup(ctx, writer, me, was, is)
+		return err
 	})
 	if errors.Is(err, store.ErrHandleTaken) {
 		return nil, slackapi.Refuse("handle_already_exists")
@@ -198,25 +215,32 @@ func (w *web) changeUsergroup(ctx context.Context, me caller, group store.Usergr
 	if err != nil {
 		return nil, err
 	}
+	for _, one := range gone {
+		w.tellTakenOut(ctx, me, one)
+	}
+	for _, one := range came {
+		if _, err := w.tellJoined(ctx, me, one); err != nil {
+			return nil, err
+		}
+	}
 	kept, err := me.data.Usergroup(ctx, me.workspace.Org, group.ID)
 	if err != nil {
 		return nil, err
 	}
-	came := without(kept.Users, before.Users)
-	if err := w.fillGroupChannels(ctx, me, kept, came, kept.Channels); err != nil {
+	told, err := w.tellGroup(ctx, me, kept.ID, event)
+	if err != nil {
 		return nil, err
 	}
-	if err := w.fillGroupChannels(ctx, me, kept, without(kept.Users, came), without(kept.Channels, before.Channels)); err != nil {
-		return nil, err
-	}
-	if err := w.keepToGroups(ctx, me, kept.ID, without(before.Users, kept.Users)); err != nil {
-		return nil, err
-	}
-	w.sendToOrg(ctx, me, realtime.Event(slackapi.Fields(subteamEventWire{Type: event, Subteam: usergroupObject(me.workspace, kept, true)})))
 	if event == "subteam_updated" {
-		w.tellMembersChanged(ctx, me, before, kept, came)
+		w.tellMembersChanged(ctx, me, before, kept, without(kept.Users, before.Users))
 	}
-	return slackapi.Answer(usergroupAnswer{Usergroup: usergroupObject(me.workspace, kept, true)}), nil
+	// A channel another server keeps is asked for once all that is this one's stands.
+	for _, one := range elsewhere {
+		if _, err := w.addPeople(ctx, me, one.channel, one.people); err != nil {
+			return nil, err
+		}
+	}
+	return slackapi.Answer(usergroupAnswer{Usergroup: usergroupObject(me.workspace, told, true)}), nil
 }
 
 // tellMembersChanged tells who came into a group and who left it, as
@@ -261,40 +285,6 @@ func without(list, others []string) []string {
 		}
 	}
 	return kept
-}
-
-// fillGroupChannels brings some of a group's people into some of its
-// channels, while it is on.
-func (w *web) fillGroupChannels(ctx context.Context, me caller, group store.Usergroup, users, channels []string) error {
-	if group.DisabledAt != 0 || len(channels) == 0 || len(users) == 0 {
-		return nil
-	}
-	people, err := w.groupPeople(ctx, me, users)
-	if err != nil {
-		return err
-	}
-	for _, id := range channels {
-		channel, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, id)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && (channel.Archived || channel.NobodyMore)) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		// Those of its workspaces alone: the group's others can't see it (channel_places.go).
-		in := []store.Person{}
-		for _, person := range people {
-			if outside, err := me.data.OutsidePlaces(ctx, channel.PK, person.PK); err != nil {
-				return err
-			} else if !outside {
-				in = append(in, person)
-			}
-		}
-		if _, err := w.addPeople(ctx, me, channel, in); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (w *web) usergroupsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -378,10 +368,9 @@ func (w *web) usergroupsEnable(on bool) func(context.Context, *slackapi.Call) (s
 		}
 		// Turned on again, its people are not brought back into channels
 		// they left.
-		if group, err = me.data.Usergroup(ctx, me.workspace.Org, group.ID); err != nil {
+		if group, err = w.tellGroup(ctx, me, group.ID, subteamUpdatedEvent); err != nil {
 			return nil, err
 		}
-		w.sendToOrg(ctx, me, realtime.Event(slackapi.Fields(subteamEventWire{Type: subteamUpdatedEvent, Subteam: usergroupObject(me.workspace, group, true)})))
 		return slackapi.Answer(usergroupAnswer{Usergroup: usergroupObject(me.workspace, group, true)}), nil
 	}
 }

@@ -122,6 +122,17 @@ func (w *web) serveFederatedFile(response http.ResponseWriter, request *http.Req
 		http.NotFound(response, request)
 		return
 	}
+	// Who reads it there, and where, isn't known here: one kept from computers is
+	// kept from all of theirs, but for what their own people put up.
+	if !theirOwn(request, data, file, server) {
+		if kept, err := stays(slackapi.WithAddress(ctx, ""), data, caller{}, file); err != nil || kept == staysUnseen {
+			if err == nil {
+				err = refuseStaying()
+			}
+			refusedStaying(response, err)
+			return
+		}
+	}
 	if file.StoredKey == "" {
 		// One in a third server's canvas or list at the top of a channel kept
 		// here is passed on from there.

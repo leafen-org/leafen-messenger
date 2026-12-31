@@ -4,36 +4,29 @@
 // the tip of "/remind list"; when one is to come, where that wasn't said
 // (RemindAsk.tsx); a share link's Copy link, once one was made; and adding whom
 // they mentioned who isn't in the channel.
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { boldWords, sentencePlaces } from "@leafen/shared-web/sentencePlaces";
 import { copyText } from "@leafen/shared-web/copyText";
 
 import { AT, ChannelWordsOf } from "./channelMark";
 import { act } from "./act";
-import { broadcast } from "./liveBus";
+import { callMethod } from "./api";
+import { broadcast, useLive } from "./liveBus";
 import { setListed } from "./myPrefs";
 import { listed as listNames } from "./namesSaid";
 import { listReminders, sayAlone, unsay, type ReminderNote } from "./remind";
 import { RemindAsk } from "./RemindAsk";
 import type { ReminderObject } from "./remindersWire.generated";
 import { sayWhen } from "./remindSay";
-import type { Words } from "./words";
+import type { Word, Words } from "./words";
 
 export function ReminderNoteView({ t, note, ts }: { t: Words; note: ReminderNote; ts: string }) {
   const gone = () => unsay(ts);
   const drop = async (id: string, after: () => void) => {
     if (await act("reminders.delete", { reminder: id })) after();
   };
-  if (note.kind === "shareLink") {
-    return (
-      <div className="m-reminder-note">
-        <div className="m-reminder-buttons">
-          <button type="button" className="m-green" onClick={() => void copyText(note.url)}>{t("shareLinkCopy")}</button>
-        </div>
-      </div>
-    );
-  }
+  if (note.kind === "shareLink") return <ShareLinkAgain t={t} url={note.url} invite={note.invite} />;
   if (note.kind === "alone") {
     return (
       <div className="m-reminder-note">
@@ -107,6 +100,28 @@ export function ReminderNoteView({ t, note, ts }: { t: Words; note: ReminderNote
       <div className="m-reminder-tip">
         {sentencePlaces({ command: <code>/remind list</code> }, (at) => t("remindTip", at), boldWords)}
       </div>
+    </div>
+  );
+}
+
+/** A share link made here, to copy again while it lets anyone in: turned off since, it says so instead. */
+function ShareLinkAgain({ t, url, invite }: { t: Words; url: string; invite: string }) {
+  const [ended, setEnded] = useState<Word | "">("");
+  useLive((event) => {
+    if (event.type !== "connect_invites_changed" || ended) return;
+    // quiet: its button stays, and the next change looks again.
+    void callMethod("conversations.listConnectInvites", { include_decided: "true" }).then((answer) => {
+      const status = answer.ok ? answer.invites.find((one) => one.invite.id === invite)?.status : undefined;
+      if (status === "revoked" || status === "expired") setEnded(status === "revoked" ? "connectInviteOff" : "connectInviteExpired");
+    });
+  });
+  return (
+    <div className="m-reminder-note">
+      {ended ? <span className="m-dim" role="status">{t(ended)}</span> : (
+        <div className="m-reminder-buttons">
+          <button type="button" className="m-green" onClick={() => void copyText(url)}>{t("shareLinkCopy")}</button>
+        </div>
+      )}
     </div>
   );
 }

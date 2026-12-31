@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -42,6 +43,7 @@ type hostMessage struct {
 
 // message reads a message as a channel's host tells it; false for none.
 func (said hostSays) message(ctx context.Context, object map[string]any) (hostMessage, bool) {
+	searchengine.LoadKoreanFor(object)
 	one := hostMessage{}
 	ts, ok := store.ParseTS(mcpArg(object, "ts"))
 	subtype := mcpArg(object, "subtype")
@@ -402,6 +404,7 @@ func (w *web) takeChanged(ctx context.Context, me caller, host hostSays, event r
 		return nil
 	}
 	text := cutTo(mcpArg(message, "text"), maxText)
+	searchengine.LoadKoreanFor(text)
 	blocks, attachments, metadata := host.dress(ctx, message)
 	// What someone here said is changed only by them.
 	theirs := people[before.User].Kind != "remote"
@@ -463,7 +466,7 @@ func (w *web) takeDeleted(ctx context.Context, me caller, host hostSays, event r
 	if ours, err := fromHere(ctx, me.data, message.User); err != nil || ours && message.User != 0 {
 		return err
 	}
-	err = me.data.Write(ctx, func(writer *store.Writer) error { return writer.Delete(host.channel.PK, ts, w.now()) })
+	err = me.data.Write(ctx, func(writer *store.Writer) error { return writer.Delete(host.channel.PK, ts, 0, w.now()) })
 	if errors.Is(err, store.ErrNotFound) {
 		return nil
 	}
@@ -536,6 +539,7 @@ func (w *web) takePinned(ctx context.Context, me caller, host hostSays, event re
 
 // keepHostFiles has a copy's message carry the host's files it came with.
 func (w *web) keepHostFiles(ctx context.Context, data *store.Store, conversation, ts, user int64, org, server string, files []any) {
+	searchengine.LoadKoreanFor(files)
 	for _, one := range files {
 		file, _ := one.(map[string]any)
 		id := mcpArg(file, "id")
@@ -554,7 +558,7 @@ func (w *web) keepHostFiles(ctx context.Context, data *store.Store, conversation
 		_ = data.Write(ctx, func(writer *store.Writer) error {
 			_, _, err := writer.ShareOld(store.OldFile{ID: id, Org: org, Name: mcpArg(file, "name"), Title: mcpArg(file, "title"), Mimetype: mcpArg(file, "mimetype"),
 				Filetype: mcpArg(file, "filetype"), User: user, Size: size, CreatedAt: created, URL: url,
-				Wide: wide, High: high}, conversation, ts)
+				Wide: wide, High: high, Lines: linesSaid(file)}, conversation, ts)
 			if err == nil {
 				wanted, err = writer.OwnWanted(url)
 			}

@@ -5,6 +5,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { sidesOf } from "@leafen/shared-web/readingSides";
+import { foundByName } from "@leafen/shared-web/soNamed";
 
 import * as I from "./icons";
 import type { Place } from "./sidebar";
@@ -44,7 +45,7 @@ export function PlacePicker({ t, places, place, onPick, placeholder, first, up }
     return () => (window.removeEventListener("scroll", put, true), window.removeEventListener("resize", put));
   }, [open, up]);
   const chosen = places.find((one) => one.id === place);
-  const shown = places.filter((one) => one.name.toLowerCase().includes(typed.trim().toLowerCase()));
+  const shown = foundByName(places, typed, (one) => one.name);
   const icon = (one: Place) => <span className="m-place-chip-icon"><PlaceIcon place={one} /></span>;
   const list = (words: string) => (setTyped(words), setAt(0), setOpen(true));
   const pick = (one: Place) => (onPick(one.id), setOpen(false));

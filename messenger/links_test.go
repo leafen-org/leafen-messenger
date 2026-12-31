@@ -2,6 +2,10 @@ package messenger
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,12 +17,13 @@ import (
 // conversation: each person sees its card as that service lets them —
 // what it is where they can open it, nothing of it where they can't, that
 // it was deleted where it was; a link to the web has none. Whoever put it
-// there hears who in the conversation can't open it and gives them access,
+// there hears who in the conversation can't open it and who of them comes in as
+// a guest, and gives them access,
 // which the holding service gives on a person's own yes and refuses to an
 // app no one asked about.
 func TestServiceLinks(t *testing.T) {
 	routes, service, ids := listServer(t)
-	const admin, member = "admin00000000001", "member0000000002"
+	const admin, member, third = "admin00000000001", "member0000000002", "third00000000003"
 	opens := map[string]bool{admin: true}
 	var given servicelinks.Share
 	set := &servicelinks.Set{}
@@ -33,7 +38,7 @@ func TestServiceLinks(t *testing.T) {
 				case path == "/p/gone":
 					cards = append(cards, servicelinks.Card{Gone: true})
 				case opens[viewer.UserID]:
-					cards = append(cards, servicelinks.Card{Kind: "page", ID: "p1", CanOpen: true, Role: servicelinks.Writer, CanShare: true, Title: "Plans"})
+					cards = append(cards, servicelinks.Card{Kind: "page", ID: "p1", CanOpen: true, Role: servicelinks.Writer, CanShare: viewer.UserID != third, Title: "Plans"})
 				default:
 					cards = append(cards, servicelinks.Card{})
 				}
@@ -48,6 +53,12 @@ func TestServiceLinks(t *testing.T) {
 				}
 			}
 			return cant, nil
+		},
+		Guests: func(_ context.Context, _ account.Identity, _ string, people []string) ([]string, error) {
+			if slices.Contains(people, admin) {
+				t.Errorf("one who can open it is asked about: %v", people)
+			}
+			return slices.DeleteFunc(slices.Clone(people), func(one string) bool { return one != third }), nil
 		},
 		Share: func(_ context.Context, share servicelinks.Share) (servicelinks.Shared, error) {
 			if !share.Yes() {
@@ -82,8 +93,41 @@ func TestServiceLinks(t *testing.T) {
 	}
 
 	reach := ok(t, call(t, routes, admin, "links.reach", map[string]string{"channel": channel, "link": page}), "links.reach")
-	if cant := reach["cant"].([]any); len(cant) != 1 || cant[0] != memberID {
+	if cant := reach["cant"].([]any); len(cant) != 1 || cant[0] != memberID || len(reach["guests"].([]any)) != 0 {
 		t.Fatalf("who in the channel can't open it: %v", reach)
+	}
+	// Said of each by whether it brings them in as a guest, and to nobody it isn't open to.
+	outside := channelOf(t, routes, admin, "with-a-guest")
+	ok(t, call(t, routes, admin, "conversations.invite", map[string]string{"channel": outside, "users": memberID + "," + ids[third]}), "invite")
+	with := ok(t, call(t, routes, admin, "links.reach", map[string]string{"channel": outside, "link": page}), "links.reach")
+	if guests := with["guests"].([]any); len(with["cant"].([]any)) != 2 || len(guests) != 1 || guests[0] != ids[third] {
+		t.Fatalf("who comes in as a guest: %v", with)
+	}
+	// An app that would share it says so to the person it asks, of that one alone.
+	set.UseAppAccess(func(context.Context, account.Identity, string) (account.AppMay, error) {
+		return account.AppChanges, nil
+	})
+	asks := func(who string) (account.AppQuestion, error) {
+		sharing := httptest.NewRequest(http.MethodPost, Prefix+"api/links.share", strings.NewReader(`{"channel":"`+outside+`","link":"`+page+`","role":"reader"}`))
+		sharing.Header.Set("Content-Type", "application/json; charset=utf-8")
+		return service.AppQuestion(sharing.WithContext(account.NewContext(sharing.Context(),
+			account.Identity{UserID: who, SessionID: "s", App: account.App{ID: "app:test.notes"}})), "en")
+	}
+	if question, err := asks(admin); err != nil || !slices.Contains(question.Details, "Guest: Tess Third") {
+		t.Fatalf("what an app's share asks of who comes in as a guest: %q %v", question.Details, err)
+	}
+	// One who opens it without sharing it is asked nothing, and told of no one's standing.
+	opens[third] = true
+	refused := account.AppRefusal{}
+	if question, err := asks(third); !errors.As(err, &refused) || !strings.Contains(asJSON(t, refused.Body), "not_permitted") {
+		t.Fatalf("a share that isn't theirs to give: %q %v", question.Details, err)
+	}
+	if got := ok(t, call(t, routes, third, "links.reach", map[string]string{"channel": outside, "link": page}), "links.reach"); len(got["cant"].([]any)) != 1 || len(got["guests"].([]any)) != 0 {
+		t.Fatalf("who comes in as a guest, told to one who can't share it: %v", got)
+	}
+	delete(opens, third)
+	if got := call(t, routes, member, "links.reach", map[string]string{"channel": outside, "link": page}); got["ok"] == true {
+		t.Fatalf("who comes in as a guest, told to one who can't open it: %v", got)
 	}
 	if got := call(t, routes, admin, "links.reach", map[string]string{"channel": channel, "link": "https://example.com/x"}); got["error"] != "link_not_found" {
 		t.Fatalf("a link to the web: %v", got)

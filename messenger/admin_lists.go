@@ -17,11 +17,11 @@ import (
 // workspace is set to.
 
 func (w *web) registerAdminLists(api *slackapi.API) {
-	api.Handle("admin.teams.list", reading(w.adminTeams))
-	api.Handle("admin.teams.admins.list", reading(w.adminTeamRoles("admin_ids", "admin", "owner", "primary_owner")))
-	api.Handle("admin.teams.owners.list", reading(w.adminTeamRoles("owner_ids", "owner", "primary_owner")))
-	api.Handle("admin.users.getExpiration", reading(w.adminExpiration))
-	api.Handle("admin.users.invite", changing(w.adminUserInvite))
+	api.Handle(adminTeamsListMethod, reading(w.adminTeams))
+	api.Handle(adminTeamsAdminsListMethod, reading(w.adminTeamRoles(func(ids []string) any { return adminTeamAdminsAnswer{AdminIDs: ids} }, "admin", "owner", "primary_owner")))
+	api.Handle(adminTeamsOwnersListMethod, reading(w.adminTeamRoles(func(ids []string) any { return adminTeamOwnersAnswer{OwnerIDs: ids} }, "owner", "primary_owner")))
+	api.Handle(adminUsersGetExpirationMethod, reading(w.adminExpiration))
+	api.Handle(adminUsersInviteMethod, changing(w.adminUserInvite))
 	api.Handle(adminWorkflowsSearchMethod, reading(w.adminWorkflows))
 	api.Handle(adminWorkflowsUnpublishMethod, changing(w.adminWorkflowsUnpublish))
 	api.Handle(adminWorkflowsCollaboratorsAddMethod, changing(w.adminWorkflowPeople(true)))
@@ -49,22 +49,22 @@ func (w *web) adminTeams(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	if err != nil {
 		return nil, err
 	}
-	teams := []map[string]any{}
+	teams := []adminTeamWire{}
 	for _, place := range all {
 		if place.Org != me.workspace.Org {
 			continue
 		}
-		team := map[string]any{"id": place.ID, "name": place.Name, "discoverability": discoverabilityWord(place.Discoverability),
-			"team_url": origin + Prefix, "icon": teamIcon(place)}
+		team := adminTeamWire{ID: place.ID, Name: place.Name, Discoverability: discoverabilityWord(place.Discoverability),
+			TeamURL: origin + Prefix, Icon: teamIcon(place)}
 		if card := cards[place.ID]; card != nil && card.Owner != "" {
-			team["primary_owner"] = map[string]any{"user_id": card.Owner, "email": card.OwnerEmail}
+			team.PrimaryOwner = &adminTeamOwnerWire{UserID: card.Owner, Email: card.OwnerEmail}
 		}
 		teams = append(teams, team)
 	}
-	return slackapi.Result{"teams": teams, "response_metadata": map[string]any{"next_cursor": ""}}, nil
+	return slackapi.Answer(adminTeamsAnswer{Teams: teams}), nil
 }
 
-func (w *web) adminTeamRoles(name string, roles ...string) func(context.Context, *slackapi.Call) (slackapi.Result, error) {
+func (w *web) adminTeamRoles(answer func(ids []string) any, roles ...string) func(context.Context, *slackapi.Call) (slackapi.Result, error) {
 	return func(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 		me, err := w.adminOf(ctx, call)
 		if err != nil {
@@ -80,7 +80,7 @@ func (w *web) adminTeamRoles(name string, roles ...string) func(context.Context,
 				found = append(found, one.ID)
 			}
 		}
-		return slackapi.Result{name: found, "response_metadata": map[string]any{"next_cursor": ""}}, nil
+		return slackapi.Answer(answer(found)), nil
 	}
 }
 
@@ -97,8 +97,8 @@ func (w *web) adminExpiration(ctx context.Context, call *slackapi.Call) (slackap
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"user": map[string]any{"id": person.ID, "email": person.Profile.Email, "expiration_ts": until,
-		"is_restricted": strings.HasSuffix(person.Role, "_guest"), "is_ultra_restricted": person.Role == "single_channel_guest"}}, nil
+	return slackapi.Answer(adminExpirationAnswer{User: adminExpirationWire{ID: person.ID, Email: person.Profile.Email, ExpirationTS: until,
+		IsRestricted: strings.HasSuffix(person.Role, "_guest"), IsUltraRestricted: person.Role == "single_channel_guest"}}), nil
 }
 
 // asInvites turns admin.users.invite's arguments into those of

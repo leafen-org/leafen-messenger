@@ -159,6 +159,22 @@
 .m-own-side[hidden] {
   display: none;
 }
+/* Where it leaves the list too little room beside it, it stands under it (ListPage.tsx) — but for an item by itself. */
+@media (min-width: 768px) {
+  .m-list-whole:not([data-item-alone]) > .m-list-page[data-under] {
+    flex-direction: column;
+  }
+  .m-list-whole:not([data-item-alone]) > .m-list-page[data-under] .m-list-main {
+    min-block-size: 0;
+  }
+  .m-list-whole:not([data-item-alone]) > .m-list-page[data-under] > .m-own-side > aside {
+    flex: 0 0 45%;
+    inline-size: auto;
+    min-block-size: 0;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--m-line);
+  }
+}
 /* On a phone it covers the list, which has no room beside it. */
 @media (max-width: 767px) {
   .m-list-page:has(> .m-own-side) {

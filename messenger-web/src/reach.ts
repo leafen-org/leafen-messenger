@@ -48,6 +48,9 @@ export function noteHeard(now?: number) {
   if (now) ahead = now - heardAt;
 }
 
+/** What time it is by the server's clock (ms), which its messages are timed by; this device's own till it said so. */
+export const serverNow = (): number => Date.now() + (ahead ?? 0);
+
 /** Until when everything that was sent here was heard, by the server's clock, as a message's time is written; null where it never said its own. */
 export const heardThrough = (): string | null => (ahead === null ? null : `${((heardAt + ahead + ON_ITS_WAY) / 1000).toFixed(3)}000`);
 

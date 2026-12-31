@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/internal/zipentry"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
@@ -192,6 +193,7 @@ func (w *web) handOver(ctx context.Context, me caller, name string, write func(i
 	text := told()
 	blocks, _ := json.Marshal([]map[string]any{{"type": "rich_text", "elements": []map[string]any{
 		{"type": "rich_text_section", "elements": []map[string]any{{"type": "text", "text": text}}}}}})
+	searchengine.LoadKoreanFor(text)
 	var ts int64
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		now := w.now()

@@ -33,7 +33,7 @@ func (w *web) adminGroupChannels(ctx context.Context, call *slackapi.Call) (slac
 	if _, err := w.groupTeam(ctx, me, group, team); err != nil {
 		return nil, err
 	}
-	objects := []map[string]any{}
+	objects := []adminGroupChannelWire{}
 	for _, id := range group.Channels {
 		channel, err := w.anyChannel(ctx, me, id)
 		if err != nil && err.Error() == "channel_not_found" {
@@ -44,16 +44,16 @@ func (w *web) adminGroupChannels(ctx context.Context, call *slackapi.Call) (slac
 		if team != "" && !channel.OrgWide && !slices.Contains(channel.Workspaces, team) {
 			continue
 		}
-		object := map[string]any{"id": channel.ID, "name": channel.Name, "team_id": me.workspace.ID, "is_private": channel.Kind == "private"}
+		object := adminGroupChannelWire{ID: channel.ID, Name: channel.Name, TeamID: me.workspace.ID, IsPrivate: channel.Kind == "private"}
 		if len(channel.Workspaces) > 0 && !slices.Contains(channel.Workspaces, me.workspace.ID) {
-			object["team_id"] = channel.Workspaces[0]
+			object.TeamID = channel.Workspaces[0]
 		}
 		if flag(call, "include_num_members") {
-			object["num_members"] = channel.Members
+			object.NumMembers = &channel.Members
 		}
 		objects = append(objects, object)
 	}
-	return slackapi.Result{"channels": objects}, nil
+	return slackapi.Answer(adminGroupChannelsAnswer{Channels: objects}), nil
 }
 
 // groupTeam are the workspaces a company group is connected to, refused when
@@ -169,7 +169,7 @@ func (w *web) adminGroupChannelsAdd(ctx context.Context, call *slackapi.Call) (s
 		}
 	}
 	if len(wrong) > 0 {
-		return slackapi.Result{"invalid_channels": wrong}, slackapi.Refuse(refusal)
+		return slackapi.Answer(adminGroupChannelsRefusedAnswer{InvalidChannels: wrong}), slackapi.Refuse(refusal)
 	}
 	return slackapi.Result{}, nil
 }
@@ -198,7 +198,7 @@ func (w *web) adminGroupChannelsDrop(ctx context.Context, call *slackapi.Call) (
 		}
 	}
 	if len(wrong) > 0 {
-		return slackapi.Result{"invalid_channels": wrong}, slackapi.Refuse("channel_not_found")
+		return slackapi.Answer(adminGroupChannelsRefusedAnswer{InvalidChannels: wrong}), slackapi.Refuse("channel_not_found")
 	}
 	return slackapi.Result{}, nil
 }

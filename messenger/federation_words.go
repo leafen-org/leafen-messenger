@@ -178,7 +178,7 @@ func wordsRefused(err error) error {
 }
 
 // fileEvents are the changes of a canvas or a list its keeper tells.
-var fileEvents = map[string]bool{"list_items_changed": true, "list_changed": true, "file_change": true, "file_deleted": true, "file_access_changed": true, "file_comment": true, "file_reaction": true}
+var fileEvents = map[string]bool{"list_items_changed": true, "list_changed": true, "canvas_changed": true, "file_change": true, "file_deleted": true, "file_access_changed": true, "file_comment": true, "file_reaction": true}
 
 // eventOf is a file's event as it is told here: of that file alone, whatever
 // it names.

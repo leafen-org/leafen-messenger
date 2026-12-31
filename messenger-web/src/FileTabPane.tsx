@@ -11,7 +11,7 @@ import { OfficeStage, PdfStage } from "./DocumentStage";
 import { ReadFailed } from "./FailedLine";
 import { kindOf, kindWords, markOf } from "./fileKinds";
 import { isPdf, isWords, openingOf } from "./fileOpening";
-import { PictureOrWhy } from "./FilePicture";
+import { PictureOrWhy, StaysLine } from "./FilePicture";
 import { useFileTools } from "./FileTools";
 import type { FileObject } from "./filesWire.generated";
 import { FolderPane } from "./FolderPane";
@@ -70,6 +70,8 @@ function FileTabPane(o: Top & { file: string }) {
           <OfficeStage t={t} language={o.language} file={file} />
         ) : isWords(file) && file.url ? (
           <FileWords t={t} id={file.id} />
+        ) : file.stays ? (
+          <StaysLine t={t} file={file} />
         ) : (
           <a className="m-file-card" href={file.download} download={file.name}>
             <span className="m-file-mark" data-kind={kindOf(file)}>{markOf(file.name, file.mimetype)}</span>

@@ -1,9 +1,11 @@
 // 환경설정 › 탐색: the rail's tabs to show, dragged into their order (홈 and 내
-// 활동 always there), and whether they show as icons and words or icons alone.
+// 활동 always there), whether they show as icons and words or icons alone, and
+// whether the top bar has its agents (TopAgents.tsx).
 import { useState } from "react";
 
 import * as I from "./icons";
 import { useMyPref } from "./myPrefs";
+import { PrefTick } from "./prefParts";
 import { FIXED_TABS, keepIconsOnly, keepTabs as keep, RAIL_TABS, railOrder, TAB_WORDS, type RailTab } from "./railTabs";
 import type { Words } from "./words";
 
@@ -49,6 +51,9 @@ export function NavPreferences({ t }: { t: Words }) {
         <input type="radio" name="nav-look" checked={iconsOnly} onChange={() => keepIconsOnly(true)} />
         <span><strong>{t("navIconsOnly")}</strong><br />{t("navIconsOnlyHint")}</span>
       </label>
+      <hr className="m-preferences-line" />
+      <h3>{t("navAgents")}</h3>
+      <PrefTick name="agents_top_bar" byDefault words={t("navAgentsShow")} />
     </section>
   );
 }

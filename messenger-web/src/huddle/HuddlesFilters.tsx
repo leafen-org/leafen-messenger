@@ -3,11 +3,13 @@
 // the last three months), who was in them (대화 상대) and what they hold (포함
 // 항목 — a thread with replies). A filter in use is marked on its button. Too
 // narrow for them on a line, those at the right fold into one 필터 window.
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { useState, type ReactNode } from "react";
 
 import type { Channel, Group, Person } from "../Frame";
 import { MarkOf } from "../channelMark";
 import * as I from "../icons";
+import { Namesake } from "../Namesake";
 import { peopleNames } from "../sidebar";
 import { Avatar } from "../ui";
 import { DAYS_WORDS, DaysWindow, type DaysKind } from "../search/DaysWindow";
@@ -70,7 +72,8 @@ export function daysOf(when: HuddleWhen, now = new Date()): { after: number; unt
   return { after: 0, until: 0 };
 }
 
-export type Choice = { id: string; label: string; mark: ReactNode };
+/** who: the person it is, told from another of their name. */
+export type Choice = { id: string; label: string; mark: ReactNode; who?: string };
 
 /** The days to keep to, the 날짜 menu: its own choices, then days put in by hand. */
 export function WhenChoices(props: { t: Words; when: HuddleWhen; longer?: boolean; onWhen: (when: HuddleWhen) => void; onPicking: (kind: DaysKind) => void }) {
@@ -100,8 +103,7 @@ export const whenWord = (t: Words, when: HuddleWhen) =>
 /** Choices to tick, found by name. */
 function Ticks(props: { hint: string; choices: Choice[]; on: string[]; onChange: (on: string[]) => void; empty: string }) {
   const [typed, setTyped] = useState("");
-  const wanted = typed.trim().toLowerCase();
-  const shown = props.choices.filter((one) => !wanted || one.label.toLowerCase().includes(wanted));
+  const shown = foundByName(props.choices, typed, (one) => one.label);
   return (
     <div className="m-search-found">
       <div className="m-search-find">
@@ -117,7 +119,7 @@ function Ticks(props: { hint: string; choices: Choice[]; on: string[]; onChange:
               onChange={() => props.onChange(props.on.includes(one.id) ? props.on.filter((id) => id !== one.id) : [...props.on, one.id])}
             />
             <span className="m-quick-icon">{one.mark}</span>
-            <span>{one.label}</span>
+            <span>{one.label}{one.who && <> <Namesake id={one.who} /></>}</span>
           </label>
         ))}
         {shown.length === 0 && <p className="m-empty">{props.empty}</p>}
@@ -143,10 +145,11 @@ export function HuddlesFilters(props: {
   const set = (change: Partial<HuddleFilters>) => props.onChange({ ...filters, ...change });
   const places: Choice[] = [
     ...sidebar.channels.map((one) => ({ id: one.id, label: one.name, mark: <MarkOf id={one.id} known={one.isPrivate} size={14} /> })),
-    ...sidebar.talks.filter((one) => one.conversation).map((one) => ({ id: one.conversation!, label: one.name, mark: <Avatar name={one.name} size={20} id={one.id} /> })),
+    ...sidebar.talks.filter((one) => one.conversation).map((one) => ({ id: one.conversation!, label: one.name, who: one.id, mark: <Avatar name={one.name} size={20} id={one.id} /> })),
     ...sidebar.groups.map((one) => ({ id: one.id, label: one.name || peopleNames(one.people), mark: <I.People size={14} /> })),
   ];
-  const people: Choice[] = sidebar.people.filter((one) => one.id !== props.me && !one.bot).map((one) => ({ id: one.id, label: one.name, mark: <Avatar name={one.name} size={20} id={one.id} /> }));
+  const people: Choice[] = sidebar.people.filter((one) => one.id !== props.me && !one.bot)
+    .map((one) => ({ id: one.id, label: one.name, who: one.id, mark: <Avatar name={one.name} size={20} id={one.id} /> }));
   const chip = (name: string, icon: ReactNode, label: Word, on: boolean, body: ReactNode) => (
     <span className="m-menu-holder">
       <button type="button" className={`m-huddles-chip${on ? " m-huddles-chip-on" : ""}`} aria-expanded={open === name} onClick={() => setOpen(open === name ? "" : name)}>

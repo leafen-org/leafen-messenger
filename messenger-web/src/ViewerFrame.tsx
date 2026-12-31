@@ -102,7 +102,7 @@ export function ViewerFrame(props: {
           <div className="m-viewer-bar">
             {props.left}
             {!props.plays && <span className="m-viewer-gap" />}
-            {!props.plays && <a className="m-icon-button" href={file.download} download={file.name} aria-label={t("download")} title={t("download")}><I.Download size={20} /></a>}
+            {!props.plays && file.download && <a className="m-icon-button" href={file.download} download={file.name} aria-label={t("download")} title={t("download")}><I.Download size={20} /></a>}
             {props.words}
             {(props.threaded || props.details) && (
               <button type="button" className="m-icon-button" aria-label={t(props.threaded ? "showThread" : "fileDetailsView")} title={t(props.threaded ? "showThread" : "fileDetailsView")} aria-pressed={Boolean(side)}

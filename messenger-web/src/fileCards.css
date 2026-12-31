@@ -161,6 +161,23 @@
   border-radius: 8px;
 }
 
+/* In its place, why it isn't seen or downloaded here (FilePicture.tsx's StaysLine). */
+.m-file-stays.m-file-stays {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--m-text-dim);
+  font-weight: 400;
+}
+.m-file-stays > svg {
+  flex: none;
+  margin-block-start: 2px;
+}
+.m-file-tab-stage > .m-file-stays {
+  margin: 16px;
+}
+
 /* A document's card in its details, as its message has it, 8 under when it was made. */
 .m-details-files {
   margin-block-start: 8px;

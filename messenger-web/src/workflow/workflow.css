@@ -96,6 +96,12 @@ button.m-via-mark {
 .m-block-danger:hover {
   background: var(--m-danger-ground);
 }
+/* Beside a button that wasn't taken. */
+.m-block-refused {
+  flex: none;
+  align-self: center;
+  color: var(--m-warning);
+}
 .m-block-context {
   margin: 4px 0;
   color: var(--m-text-dim);
@@ -390,7 +396,7 @@ button.m-via-mark {
      the round button at its home (phone.css). */
   --pills-from: calc(max(var(--phone-tabs-tall, 0px), var(--over-boxes, 0px), var(--over-round, 0px), 16px) + 8px);
   bottom: var(--pills-from);
-  /* Under every menu, picker and window opened on the screen, as the early access card is. */
+  /* Under every menu, picker and window opened on the screen, as a card in the corner is. */
   z-index: 8;
   display: flex;
   flex-direction: column;

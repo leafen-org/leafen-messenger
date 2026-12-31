@@ -11,6 +11,7 @@ import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
 
 import { sayDone } from "../act";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import type { Word } from "../words";
 import { useKnown } from "./context";
 import type { Variable } from "./model";
@@ -126,9 +127,9 @@ function VariableBox(props: { editing: Editing; taken: string[]; onEdit: (next: 
       </label>
       <label className="m-wf-field">
         <span>{t("wfDataType")}</span>
-        <select value={editing.type} onChange={(event) => props.onEdit({ ...editing, type: event.target.value })}>
+        <ListPick value={editing.type} onChange={(event) => props.onEdit({ ...editing, type: event.target.value })}>
           {types.map(([type, word]) => <option key={type} value={type}>{t(word)}</option>)}
-        </select>
+        </ListPick>
       </label>
       <div className="m-wf-hook-box-buttons">
         <button type="button" className="m-red m-small-red" aria-label={editing.at === null ? t("delete") : t("wfDeleteVariable", { key: editing.key })} onClick={props.onDelete}>{t("delete")}</button>

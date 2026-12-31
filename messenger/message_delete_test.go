@@ -120,8 +120,9 @@ func TestMessageDeletedWithItsFiles(t *testing.T) {
 	}
 }
 
-// Files that go with a message, or after it, are gone from the channel's files
-// at the other organization too; those that stay are among them still.
+// Files that go with a message are gone from the channel's files at the other
+// organization too. Those that stay are in the channel no more, and are the
+// other's to open until they are deleted themselves.
 func TestDeletedMessagesFilesGoOnBothServers(t *testing.T) {
 	s := newSharing(t, "files-with-it")
 	s.share()
@@ -162,11 +163,24 @@ func TestDeletedMessagesFilesGoOnBothServers(t *testing.T) {
 	// The message alone, and its files one after the other later.
 	ts, ids := sent("one.txt", "two.txt")
 	has("one.txt two.txt")
+	there := map[string]string{}
+	for _, one := range s.onB("files.list", map[string]string{"channel": s.channel})["files"].([]any) {
+		there[one.(map[string]any)["name"].(string)] = one.(map[string]any)["id"].(string)
+	}
+	opens := func(name string) bool {
+		return s.refusedOnB("files.info", map[string]string{"file": there[name]}) == nil
+	}
 	s.onA("chat.delete", map[string]string{"channel": s.channel, "ts": ts})
 	eventually(t, "the message gone there", func() bool { return s.found(true, ts) == nil })
-	has("one.txt two.txt")
-	s.onA("files.delete", map[string]string{"file": ids[0]})
-	has("two.txt")
-	s.onA("files.delete", map[string]string{"file": ids[1]})
 	has("")
+	if !opens("one.txt") || !opens("two.txt") {
+		t.Fatal("a file that stays can't be opened there")
+	}
+	s.onA("files.delete", map[string]string{"file": ids[0]})
+	eventually(t, "the first gone there", func() bool { return !opens("one.txt") })
+	if !opens("two.txt") {
+		t.Fatal("the second went with the first")
+	}
+	s.onA("files.delete", map[string]string{"file": ids[1]})
+	eventually(t, "the second gone there", func() bool { return !opens("two.txt") })
 }

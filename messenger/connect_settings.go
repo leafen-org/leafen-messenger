@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
+	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
 // What a workspace lets go to other organizations (관리 › 권한, the rows for
@@ -77,6 +78,25 @@ func (w *web) connectLets(ctx context.Context, me caller, workspace, kind string
 func (w *web) refuseAcross(ctx context.Context, me caller, workspace, kind string) error {
 	if kind != "" && !w.connectLets(ctx, me, workspace, kind) {
 		return slackapi.Refuse("restricted_action")
+	}
+	return nil
+}
+
+// refuseAcrossIn refuses what any of the workspaces of the caller's that a
+// conversation is in keeps inside it.
+func (w *web) refuseAcrossIn(ctx context.Context, me caller, channel store.Channel, kind string) error {
+	places, err := channelHolds(ctx, me, channel)
+	if err != nil {
+		return err
+	}
+	return w.refuseAcrossAny(ctx, me, places, kind)
+}
+
+func (w *web) refuseAcrossAny(ctx context.Context, me caller, places []string, kind string) error {
+	for _, place := range places {
+		if err := w.refuseAcross(ctx, me, place, kind); err != nil {
+			return err
+		}
 	}
 	return nil
 }

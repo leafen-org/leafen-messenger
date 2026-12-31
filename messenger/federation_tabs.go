@@ -68,7 +68,7 @@ func (w *web) tabKeptHere(ctx context.Context, me caller, call *slackapi.Call, h
 	}
 	kind := map[bool]string{true: "lists", false: "canvases"}[file.Filetype == store.ListFiletype]
 	for _, what := range []string{"connect", kind} {
-		if err := w.refuseAcross(ctx, me, me.workspace.ID, what); err != nil {
+		if err := w.refuseAcrossIn(ctx, me, channel, what); err != nil {
 			return nil, err
 		}
 	}
@@ -114,13 +114,13 @@ func (w *web) tabKeptHere(ctx context.Context, me caller, call *slackapi.Call, h
 // keepCopyAt keeps a canvas a person copied, at the top of a channel when one
 // is named: one another server keeps has its host put it there, the canvas
 // staying here.
-func (w *web) keepCopyAt(ctx context.Context, call *slackapi.Call, me caller, made canvasdoc.Canvas, channel *store.Channel) (store.File, error) {
+func (w *web) keepCopyAt(ctx context.Context, call *slackapi.Call, me caller, made canvasdoc.Canvas, channel *store.Channel, copied store.File) (store.File, error) {
 	if channel == nil {
-		return w.keepCanvas(ctx, me, made, nil, false, false)
+		return w.keepCanvas(ctx, me, made, nil, false, false, copied)
 	}
 	host, elsewhere := w.hostElsewhere(ctx, me.data, *channel)
 	if !elsewhere {
-		return w.keepCanvas(ctx, me, made, channel, false, false)
+		return w.keepCanvas(ctx, me, made, channel, false, false, copied)
 	}
 	// An app or a workflow of this server would change its copy alone.
 	if _, within := call.As.(caller); within {
@@ -128,7 +128,7 @@ func (w *web) keepCopyAt(ctx context.Context, call *slackapi.Call, me caller, ma
 	} else if host.ID == "" {
 		return store.File{}, slackapi.Refuse("remote_unreachable")
 	}
-	file, err := w.keepCanvas(ctx, me, made, nil, false, false)
+	file, err := w.keepCanvas(ctx, me, made, nil, false, false, copied)
 	if err != nil {
 		return file, err
 	}
@@ -172,6 +172,8 @@ func (w *web) relayed(ctx context.Context, me caller, call *slackapi.Call, metho
 	out, err := w.leaving(ctx, me, known, method, call)
 	if err == nil && method == filesCommentsAddMethod {
 		out.call, err = w.filesOnTheWay(ctx, me, known, call, map[string]any{"file": id})
+	} else if err == nil && method == filesCommentsEditMethod {
+		out.call, err = w.editedOnTheWay(ctx, me, known, call)
 	}
 	if err != nil {
 		return nil, true, err

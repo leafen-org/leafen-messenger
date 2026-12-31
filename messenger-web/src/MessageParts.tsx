@@ -60,7 +60,7 @@ export function MessageParts(props: {
     )]);
   }
   if (props.buttons) parts.push(["buttons", <MessageButtons blocks={message.blocks} names={names} me={me} card={serversCard(message)}
-    onPress={actions.onPress && ((value) => actions.onPress!(message.ts, value))} />]);
+    onPress={actions.onPress && ((value, label) => actions.onPress!(message.ts, value, label, message.thread !== message.ts && message.subtype !== "thread_broadcast" ? message.thread : undefined))} />]);
   if (message.codeChannels) parts.push(["code", <CodeChannelCards t={t} language={language} channels={message.codeChannels} blocks={message.blocks} names={names} me={me} />]);
   for (const one of message.shared ?? []) parts.push([`shared ${one.channelID} ${one.ts}`, <SharedCard t={t} language={language} shared={one} names={names} me={me} />]);
   if (message.contact) parts.push(["contact", <ContactCard t={t} contact={message.contact} />]);

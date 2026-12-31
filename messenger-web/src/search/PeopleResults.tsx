@@ -10,6 +10,7 @@ import { usePeopleKinds } from "../PeopleKinds";
 import * as I from "../icons";
 import { calledBy } from "../peopleNames";
 import { PresenceMark, StatusEmoji } from "../Presence";
+import { zoneKnown } from "../outsiderNow";
 import { localTime } from "../ProfilePane";
 import { Avatar } from "../ui";
 import type { User } from "../usePeople";
@@ -76,7 +77,7 @@ export function usePeopleResults(o: { t: Words; language: string; me: string; us
                   {user.profile?.title && <small>{lit(user.profile.title, o.words)}</small>}
                 </span>
               </span>
-              <span className="m-search-time"><I.Clock size={20} /> {t("localTime", { time: localTime({ language }, user) })}</span>
+              {zoneKnown(user) && <span className="m-search-time"><I.Clock size={20} /> {t("localTime", { time: localTime({ language }, user) })}</span>}
               {(user.is_primary_owner || user.is_owner) && <span className="m-search-role">{t("workspaceOwner")}</span>}
             </button>
           </div>

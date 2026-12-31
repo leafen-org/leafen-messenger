@@ -17,11 +17,11 @@ import { GuideLink } from "./guide";
 import * as I from "./icons";
 import { setMyPref, useMyPref } from "./myPrefs";
 import { PrefPick, PrefTick } from "./prefParts";
-import { useNameRules } from "./quick";
 import { callSounds, playHuddleSound } from "./ringSounds";
 import { SelectField } from "./SelectField";
 import { TimeField } from "./TimeField";
 import type { Word, Words } from "./words";
+import { HOME, useRules } from "./workspaceRules";
 import { useWrittenTimes, WrittenWhy } from "./writtenTimes";
 
 // How long phones wait for one to be away, in their order.
@@ -69,7 +69,7 @@ export function NotifyPreferences({ t, language, keywords }: { t: Words; languag
   const reminder = useMyPref("reminder_time") || "09:00";
   const times = useWrittenTimes();
   const sound = useMyPref("huddle_sound");
-  const { firstLists } = useNameRules();
+  const { firstLists } = useRules(HOME);
   const levels = [
     { value: "", label: t("notifyEverything") },
     { value: "mentions", label: t("notifyMentionsDms"), about: "@you, @channel, @here" },

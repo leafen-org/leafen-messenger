@@ -11,6 +11,7 @@ import { callMethod } from "./api";
 import type { LiveEvent } from "./live";
 import { reminderClock } from "./myPrefs";
 import type { Conversation } from "./Frame";
+import { serverNow } from "./reach";
 import type { ReminderObject } from "./remindersWire.generated";
 import { dayNamesIn } from "./remindDayNames";
 import { sayWhen } from "./remindSay";
@@ -31,11 +32,15 @@ export type ReminderNote =
   // An app mentioned that isn't, to add for the message (ts) that named it.
   | { kind: "outsideApp"; channel: string; users: string[]; ts: string; thread?: string }
   // A share link made for other organizations, to copy again (ShareLink.tsx).
-  | { kind: "shareLink"; url: string };
+  | { kind: "shareLink"; url: string; invite: string };
 
 /** The channel a reminder is for (one's own without one), and the open one's name. */
 type Aim = { to?: string; name?: string; place?: string };
 type At = { t: Words; current: Conversation | null; channels: { id: string; name: string }[] };
+
+// When something is said here, as a message's time is written: by the server's clock, however this computer's runs, so it
+// stands where it came among the messages (aloneLines.ts).
+const saidNow = () => (serverNow() / 1000).toFixed(6);
 
 // Where words for the reader alone go: the screen's own handling of live
 // events (useSlash.ts sets it), so they are drawn as the server's are.
@@ -45,12 +50,12 @@ export const showAloneWith = (show: (event: LiveEvent) => void) => void (shown =
 /** Says something to the one who typed it alone, in the open conversation, or in a thread of it; in the place of what
  * was said there before (its ts), or as the last. */
 export function sayAlone(channel: string, text: string, note?: ReminderNote, thread?: string, instead?: string) {
-  shown?.({ type: "message", subtype: "ephemeral", is_ephemeral: true, channel, ts: instead ?? (Date.now() / 1000).toFixed(6), user: "", text, note, ...(thread ? { thread_ts: thread } : {}) });
+  shown?.({ type: "message", subtype: "ephemeral", is_ephemeral: true, channel, ts: instead ?? saidNow(), user: "", text, note, ...(thread ? { thread_ts: thread } : {}) });
 }
 
 /** Says something to the reader alone in blocks of rich text, its text as it reads plain. */
 export function sayAloneBlocks(channel: string, text: string, blocks: unknown[]) {
-  shown?.({ type: "message", subtype: "ephemeral", is_ephemeral: true, channel, ts: (Date.now() / 1000).toFixed(6), user: "", text, blocks });
+  shown?.({ type: "message", subtype: "ephemeral", is_ephemeral: true, channel, ts: saidNow(), user: "", text, blocks });
 }
 
 /** Takes away a note said to the reader alone. */

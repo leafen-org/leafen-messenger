@@ -86,7 +86,7 @@ export function levelled(lines: Line[]): Line[] {
 export const deepest = (above: Line | undefined): number => Math.max(1, (above?.level ?? 0) + (above?.item ? 1 : 0));
 
 /** The line one stands beside at its level, before it or after it. */
-function beside(lines: Line[], at: number, by: 1 | -1): Line | null {
+export function beside(lines: Line[], at: number, by: 1 | -1): Line | null {
   for (let i = at + by; lines[i]; i += by) {
     const line = lines[i]!;
     if (line.level === lines[at]!.level) return line.item ? line : null;

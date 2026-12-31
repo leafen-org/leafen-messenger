@@ -44,7 +44,24 @@ func TestWhatReachesTheWholeOrganizationIsItsOwners(t *testing.T) {
 		t.Errorf("the only workspace's owner reads %d of the log's %d", len(theirs["entries"].([]any)), len(all["entries"].([]any)))
 	}
 
+	// Of an only workspace, whoever isn't its owner is told it is its owners'.
+	refused := func(who, want string) {
+		t.Helper()
+		for _, method := range []string{"admin.discovery.list", "admin.legalHolds.list", "admin.dlp.rules.list", "admin.barriers.list"} {
+			if got := call(t, routes, who, method, map[string]string{"team_id": first}); got["error"] != want {
+				t.Errorf("%s tells %s %v, not %s", method, who, got, want)
+			}
+		}
+	}
+	refused(third, "not_an_admin")
+	ok(t, call(t, routes, boss, "admin.users.setAdmin", map[string]string{"team_id": first, "user_id": ids[third]}), "an administrator of the first")
+	refused(third, "not_an_owner")
+
 	second := ok(t, call(t, routes, boss, "admin.teams.create", map[string]string{"team_name": "Second", "team_domain": "second"}), "the second")["team"].(string)
+	// Of an organization of several, that it is the organization's owners': owning the workspace wouldn't do.
+	refused(third, "not_an_org_owner")
+	ok(t, call(t, routes, boss, "admin.users.setRegular", map[string]string{"team_id": first, "user_id": ids[third]}), "a member again")
+	refused(third, "not_an_org_owner")
 	secret := ok(t, call(t, routes, boss, "conversations.create", map[string]string{"name": "of-the-second", "is_private": "true", "team_id": second}), "a channel")["channel"].(map[string]any)["id"].(string)
 	ok(t, call(t, routes, boss, "chat.postMessage", map[string]string{"channel": secret, "text": "said in the second"}), "say")
 	hold := ok(t, call(t, routes, boss, "admin.legalHolds.create", map[string]string{"name": "A case of the second", "channels": secret}), "a hold")["hold_id"].(string)

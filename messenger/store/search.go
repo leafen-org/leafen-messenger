@@ -34,9 +34,12 @@ type Query struct {
 	// by its morphemes too.
 	Words []string
 	// Phrases must each stand in a message as written, their words in that
-	// order, and one of a word alone as a word does but for its English forms
-	// (search_words.go); Without, none of these words and phrases.
-	Phrases, Without []string
+	// order, and one of a word alone as a word does but for its English forms and
+	// a number written onto another word (search_words.go).
+	Phrases []string
+	// Without and WithoutPhrases leave out whatever a search of any of these
+	// words, or of these phrases, finds.
+	Without, WithoutPhrases []string
 	// In keeps to these conversations, From to these senders; Out leaves
 	// these conversations out (the searcher's own choice).
 	In, From, Out []int64
@@ -126,7 +129,7 @@ func startedWords(given []string) map[string]bool {
 
 // ends is where each of a message search's folded words ends.
 func (query Query) ends() func(folded string) ending {
-	started := startedWords(slices.Concat(append([][]string{query.Words}, query.Clauses...)...))
+	started := startedWords(slices.Concat(append([][]string{query.Words, query.Without}, query.Clauses...)...))
 	return func(folded string) ending {
 		if started[folded] {
 			return endsAnywhere
@@ -236,7 +239,6 @@ func (store *Store) SearchPage(ctx context.Context, viewer int64, query Query) (
 	}
 	asked := func(index, written string, called []Called) ([]string, error) {
 		asks := query.asks()
-		asks.without = nil
 		read, err := asks.read(ctx, conn, index)
 		return asks.terms(read, written, called), err
 	}

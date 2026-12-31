@@ -50,6 +50,12 @@ func WithClient(ctx context.Context, client int) context.Context {
 	return context.WithValue(ctx, clientKey{}, client)
 }
 
+// FromPhone says whether a request came from a phone.
+func FromPhone(ctx context.Context) bool {
+	client := clientOf(ctx)
+	return client == ClientAndroid || client == ClientIOS
+}
+
 func clientOf(ctx context.Context) int {
 	if client, ok := ctx.Value(clientKey{}).(int); ok {
 		return client

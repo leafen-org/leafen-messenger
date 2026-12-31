@@ -6,7 +6,8 @@
     { "goName": "assistantThreadsSetTitle", "tsName": "setTitle", "name": "assistant.threads.setTitle" },
     { "goName": "assistantThreadsSetSuggestedPrompts", "tsName": "setSuggestedPrompts", "name": "assistant.threads.setSuggestedPrompts" },
     { "goName": "appsThreadsStart", "tsName": "threadsStart", "name": "apps.threads.start", "answer": "AssistantThreadStarted" },
-    { "goName": "appsThreadsList", "tsName": "threadsList", "name": "apps.threads.list", "answer": "AssistantThreadsAnswer" }
+    { "goName": "appsThreadsList", "tsName": "threadsList", "name": "apps.threads.list", "answer": "AssistantThreadsAnswer" },
+    { "goName": "appsContextSet", "tsName": "contextSet", "name": "apps.context.set" }
   ],
   "events": [
     { "goName": "assistantStatus", "type": "assistant_status", "record": "AssistantStatusEvent" }

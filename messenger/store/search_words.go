@@ -5,9 +5,8 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"unicode"
 	"unicode/utf8"
-
-	"golang.org/x/text/unicode/norm"
 
 	"leafen.org/leafen/internal/searchengine"
 )
@@ -82,12 +81,18 @@ func wordOf(phrase string) (wordAsked, bool) {
 	return wordAsked{word: strings.Join(words, " ")}, len(words) > 0 && phraseEnds(phrase) == endsWord
 }
 
+// inLine is a phrase as it stands in a line an index keeps folded (asWritten).
+func (one wordAsked) inLine() wordAsked {
+	one.word = string(asWritten) + strings.ReplaceAll(one.word, " ", " "+string(asWritten))
+	return one
+}
+
 // wordsOf are the phrases of one word among some.
 func wordsOf(phrases []string) []wordAsked {
 	words := []wordAsked{}
 	for _, phrase := range phrases {
 		if one, ok := wordOf(phrase); ok {
-			words = append(words, one)
+			words = append(words, one, one.inLine())
 		}
 	}
 	return words
@@ -127,23 +132,10 @@ func readWords(ctx context.Context, conn *sql.Conn, table string, asked []wordAs
 }
 
 // besideWord are the terms a word not of a joined script alone is asked by
-// beside its own.
+// beside its own: none for one asked by its start, and none for a number, which
+// is held by itself already and found in any word.
 func besideWord(ctx context.Context, conn *sql.Conn, table string, one wordAsked) ([]string, error) {
-	if one.started() {
-		// As a text or a file's name may be written, Hangul in its letters apart:
-		// the index holds a word of more than Hangul as it stands.
-		apart := norm.NFD.String(one.word)
-		if apart == one.word {
-			return nil, nil
-		}
-		if last, _ := utf8.DecodeLastRuneInString(apart); hangulEnd(last) {
-			return []string{quoted(apart) + "*"}, nil
-		}
-		more, err := joinedAfter(ctx, conn, table, apart)
-		return append(more, quoted(apart)), err
-	}
-	if one.forms && searchengine.NumberWord(one.word) {
-		// Held by itself already, a number is found in any word.
+	if one.started() || one.forms && searchengine.NumberWord(one.word) {
 		return nil, nil
 	}
 	terms := []string{}
@@ -163,9 +155,6 @@ func formsOf(one wordAsked) []string {
 	}
 	return searchengine.EnglishStemWholeForms(one.word)
 }
-
-// hangulEnd is a letter that ends a syllable of Hangul written in its letters.
-func hangulEnd(r rune) bool { return r >= 0x11A8 && r <= 0x11FF }
 
 func quoted(word string) string { return `"` + strings.ReplaceAll(word, `"`, `""`) + `"` }
 
@@ -194,11 +183,10 @@ SELECT substr(term, length(?1) + 1, 1) FROM next WHERE term IS NOT NULL`
 // (searchengine.HeldMost), or, where they are many, the word with each letter
 // they go on in, by its start.
 func joinedAfter(ctx context.Context, conn *sql.Conn, table, word string) ([]string, error) {
-	words := searchengine.Words(word)
-	if len(words) == 0 || !strings.HasSuffix(word, words[len(words)-1]) {
+	last, vocabulary, by := lastWord(word), table+"_joined", ""
+	if last == "" {
 		return nil, nil
 	}
-	last, vocabulary, by := words[len(words)-1], table+"_joined", ""
 	if _, err := conn.ExecContext(ctx, fmt.Sprintf(`CREATE VIRTUAL TABLE IF NOT EXISTS temp."%s" USING fts5vocab(main, "%s", 'instance')`, vocabulary, table)); err != nil {
 		return nil, err
 	}
@@ -209,11 +197,24 @@ func joinedAfter(ctx context.Context, conn *sql.Conn, table, word string) ([]str
 	}
 	terms := []string{}
 	for _, rest := range found {
-		if first, _ := utf8.DecodeRuneInString(rest); searchengine.PairedScript(first) && !hangulEnd(first) {
+		if first, _ := utf8.DecodeRuneInString(rest); searchengine.PairedScript(first) {
 			terms = append(terms, quoted(word+rest)+by)
 		}
 	}
 	return terms, err
+}
+
+// lastWord is the word a text ends with as an index reads it, with the mark a
+// word of a line starts with, "" where it ends in none.
+func lastWord(text string) string {
+	at := strings.LastIndexFunc(text, func(r rune) bool {
+		return r != asWritten && !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.IsMark(r)
+	})
+	if at < 0 {
+		return text
+	}
+	_, size := utf8.DecodeRuneInString(text[at:])
+	return text[at+size:]
 }
 
 // readTexts reads texts.
@@ -251,14 +252,18 @@ func (read wordsRead) term(one wordAsked) string {
 	return "(" + strings.Join(terms, " OR ") + ")"
 }
 
-// phrase is a phrase as an index is asked for it, "" for one of no words.
-func (read wordsRead) phrase(phrase string) string {
+// phrase is a phrase as an index is asked for it, in the columns written as
+// they stand or in a line kept folded, "" for one of no words. One of one word
+// of a joined script is found as the word is.
+func (read wordsRead) phrase(phrase, written string) string {
 	one, single := wordOf(phrase)
 	switch {
 	case one.word == "":
 		return ""
-	case single:
-		return read.term(one)
+	case !single:
+		return "({" + written + "} : " + quoted(one.word) + " OR {search_terms} : " + quoted(one.inLine().word) + ")"
+	case searchengine.PairedWord(one.word):
+		return "{" + written + " search_terms} : " + read.term(one)
 	}
-	return quoted(one.word)
+	return "({" + written + "} : " + read.term(one) + " OR {search_terms} : " + read.term(one.inLine()) + ")"
 }

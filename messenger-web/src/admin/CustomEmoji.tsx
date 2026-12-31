@@ -15,7 +15,7 @@ import type { AdminShared } from "./AdminPage";
 import type { OwnEmoji as Own } from "../emojiWire.generated";
 
 
-export function CustomEmoji({ t, names, language }: AdminShared) {
+export function CustomEmoji({ t, names, language, adds }: AdminShared & { adds: boolean }) {
   const [own, setOwn] = useState<Own[] | null>(null);
   const [find, setFind] = useState("");
   const [order, setOrder] = useState<Order>({ by: "name", down: false });
@@ -37,7 +37,7 @@ export function CustomEmoji({ t, names, language }: AdminShared) {
   const shown = (own ?? []).filter((one) => one.name.includes(wanted) || one.alias_for.includes(wanted))
     .sort((a, b) => (order.down ? -1 : 1) * (order.by === "date" ? a.created - b.created : a.name.localeCompare(b.name)));
   const day = new Intl.DateTimeFormat(language, { dateStyle: "medium" });
-  const add = (
+  const add = adds && (
     <div className="m-app-buttons">
       <button type="button" className="m-plain" onClick={() => broadcast({ type: "add_emoji", mode: "alias" })}>{t("customizeAddAlias")}</button>
       <button type="button" className="m-green" onClick={() => broadcast({ type: "add_emoji" })}>{t("customizeAddEmoji")}</button>

@@ -13,9 +13,9 @@ import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 import { useEffect, useRef } from "react";
 
 import type { AdminPart } from "./admin/AdminPage";
-import { ORG_ANALYTICS } from "./admin/parts";
+import { ORG_ANALYTICS, ORG_ROLES } from "./admin/parts";
 import { keptPage, type PageState } from "./Pages";
-import { backAtList, keepAddress, nameStep, staying, takeUp } from "./phone";
+import { backAtList, keepAddress, nameStep, opened, staying, takeUp } from "./phone";
 
 export type Address =
   | { kind: "conversation"; id: string; huddle?: boolean; tab?: string }
@@ -59,7 +59,7 @@ export const spotNow = (): Spot => (window.history.state as Spot | null) ?? {};
 
 const PREFIX = "/messenger/";
 const ADMIN: AdminPart[] = ["workspaces", "members", "groups", "invites", "profiles", "rules", "about", "thisWorkspace", "customize", "channels", "apps", "holds", "dlp", "barriers", "slack", "import", "export", "logs",
-  "analytics", "analyticsMembers", "analyticsChannels", "advisor", "security", "accessLogs", "deleteWorkspace", "transferOwnership", "connections", "connectInvites", "accountTypes", ...ORG_ANALYTICS];
+  "analytics", "analyticsMembers", "analyticsChannels", "advisor", "security", "accessLogs", "deleteWorkspace", "transferOwnership", "connections", "connectInvites", "accountTypes", ...ORG_ROLES, ...ORG_ANALYTICS];
 
 /** An admin page's address. */
 export const adminPath = (team: string, part: AdminPart) => `${PREFIX}client/${encodeURIComponent(team)}/admin/${part}`;
@@ -122,6 +122,10 @@ export function readAddress(where: { pathname: string; search: string; hash?: st
   }
   return { kind: "none" };
 }
+
+/** The tab an address is of: a canvas and a list are among the files, a
+ * conversation and what stands in its place Home's. */
+const tabOf = ({ kind }: Address) => (kind === "canvas" || kind === "list" ? "files" : ["dms", "activity", "files", "todos", "tools", "search", "admin"].includes(kind) ? kind : "home");
 
 /** What a link names, where it is this server's: at the address the page is
  * open at, or at the one its links are copied with. */
@@ -200,11 +204,12 @@ export function listPath(team: string, id: string, item?: string): string {
 /**
  * Keeps the address with what is open (path, null for nothing yet, and its
  * spot): each move a step of the browser's history, the first in place of the
- * address it opened at (a message's link becomes its conversation's); the
+ * address it opened at (a message's link becomes its conversation's), but for
+ * one the reader left before it had opened (left), which is a step back; the
  * browser's back and forward go where the step names (go) — the address is
  * then already what opens, so nothing is added.
  */
-export function useAddress(path: string | null, spot: Spot, go: (address: Address, step: boolean) => void) {
+export function useAddress(path: string | null, spot: Spot, go: (address: Address, step: boolean) => void, left: { current: boolean }) {
   const first = useRef(true);
   const goRef = useRef(go);
   goRef.current = go;
@@ -215,7 +220,8 @@ export function useAddress(path: string | null, spot: Spot, go: (address: Addres
   useEffect(() => {
     if (!path || !key) return;
     shown.current = { key, path, spot };
-    if (key !== keyOf(window.location.pathname, spotNow())) keepAddress(path, first.current, spot);
+    opened();
+    if (key !== keyOf(window.location.pathname, spotNow())) keepAddress(path, first.current && !left.current, spot);
     // Back at one left at a tab of its, it is at its messages. As the page opens, the tab is on its way.
     else if (!first.current && spot.tab !== spotNow().tab) keepAddress(path, true, spot);
     first.current = false;
@@ -226,9 +232,12 @@ export function useAddress(path: string | null, spot: Spot, go: (address: Addres
   useEffect(() => {
     const back = () => {
       // A phone's step back to its list, or from what covers a conversation:
-      // what is open stays as it is behind it, the address with it.
+      // what is open stays as it is behind it, the address with it. The list
+      // of another tab is that tab's again.
       if (keyOf(window.location.pathname, spotNow()) === shown.current.key) return;
-      if (backAtList() && shown.current.path) nameStep(shown.current.path, shown.current.spot);
+      const { path: open, spot: beside } = shown.current;
+      const sameTab = tabOf(readAddress(window.location, spotNow())) === tabOf(readAddress({ pathname: open, search: "" }, beside));
+      if (backAtList() && open && sameTab) nameStep(open, beside);
       else {
         const to = readAddress(window.location, spotNow());
         takeUp();

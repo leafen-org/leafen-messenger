@@ -23,19 +23,19 @@ import (
 
 func (w *web) registerSignIns(api *slackapi.API) {
 	api.Handle(teamAccessLogsMethod, reading(w.accessLogs))
-	api.Handle("admin.users.session.list", reading(w.sessionsList))
-	api.Handle("admin.users.session.getSettings", reading(w.sessionsSettings))
-	api.Handle("admin.users.session.reset", changing(w.sessionsReset))
-	api.Handle("admin.users.session.resetBulk", changing(w.sessionsReset))
-	api.Handle("admin.users.session.invalidate", changing(w.sessionsInvalidate))
-	api.Handle("admin.users.unsupportedVersions.export", changing(w.unsupportedExport))
-	api.Handle("admin.users.session.setSettings", changing(w.sessionsSetElsewhere))
-	api.Handle("admin.users.session.clearSettings", changing(w.sessionsSetElsewhere))
+	api.Handle(adminUsersSessionListMethod, reading(w.sessionsList))
+	api.Handle(adminUsersSessionGetSettingsMethod, reading(w.sessionsSettings))
+	api.Handle(adminUsersSessionResetMethod, changing(w.sessionsReset))
+	api.Handle(adminUsersSessionResetBulkMethod, changing(w.sessionsReset))
+	api.Handle(adminUsersSessionInvalidateMethod, changing(w.sessionsInvalidate))
+	api.Handle(adminUsersUnsupportedVersionsExportMethod, changing(w.unsupportedExport))
+	api.Handle(adminUsersSessionSetSettingsMethod, changing(w.sessionsSetElsewhere))
+	api.Handle(adminUsersSessionClearSettingsMethod, changing(w.sessionsSetElsewhere))
 	// Who logs in by email and password beside a company's single sign-on
 	// is the server's own rule.
-	api.Handle("admin.auth.policy.getEntities", reading(w.sessionsSetElsewhere))
-	api.Handle("admin.auth.policy.assignEntities", changing(w.sessionsSetElsewhere))
-	api.Handle("admin.auth.policy.removeEntities", changing(w.sessionsSetElsewhere))
+	api.Handle(adminAuthPolicyGetEntitiesMethod, reading(w.sessionsSetElsewhere))
+	api.Handle(adminAuthPolicyAssignEntitiesMethod, changing(w.sessionsSetElsewhere))
+	api.Handle(adminAuthPolicyRemoveEntitiesMethod, changing(w.sessionsSetElsewhere))
 	w.registerAnomalyAllow(api)
 }
 
@@ -208,7 +208,7 @@ func (w *web) sessionsList(ctx context.Context, call *slackapi.Call) (slackapi.R
 			return nil, slackapi.Refuse("invalid_cursor")
 		}
 	}
-	listed, next := []map[string]any{}, ""
+	listed, next := []adminSessionWire{}, ""
 	for at := from; at < len(accounts); at++ {
 		if len(listed) >= limit {
 			next = strconv.Itoa(at)
@@ -220,15 +220,15 @@ func (w *web) sessionsList(ctx context.Context, call *slackapi.Call) (slackapi.R
 		}
 		person := people[accounts[at]]
 		for _, one := range sessions {
-			listed = append(listed, map[string]any{
-				"user_id": person.ID, "team_id": me.workspace.ID, "session_id": sessionName(person.ID, one.ID),
-				"created": map[string]any{"device_hardware": one.Device, "ip": one.IP, "date": one.Created.Unix()},
-				"recent":  map[string]any{"device_hardware": one.Device, "ip": one.IP, "date": one.LastUsed.Unix()},
-				"client":  string(one.Client), "device": one.Device, "user_agent": one.UserAgent, "country": one.Country,
+			listed = append(listed, adminSessionWire{
+				UserID: person.ID, TeamID: me.workspace.ID, SessionID: sessionName(person.ID, one.ID),
+				Created: adminSessionSeenWire{DeviceHardware: one.Device, IP: one.IP, Date: one.Created.Unix()},
+				Recent:  adminSessionSeenWire{DeviceHardware: one.Device, IP: one.IP, Date: one.LastUsed.Unix()},
+				Client:  string(one.Client), Device: one.Device, UserAgent: one.UserAgent, Country: one.Country,
 			})
 		}
 	}
-	return slackapi.Result{"active_sessions": listed, "response_metadata": map[string]any{"next_cursor": next}}, nil
+	return slackapi.Answer(adminSessionsAnswer{ActiveSessions: listed, ResponseMetadata: conversationsCursorWire{NextCursor: next}}), nil
 }
 
 // sessionsSettings is Slack's admin.users.session.getSettings: how long the
@@ -241,7 +241,7 @@ func (w *web) sessionsSettings(ctx context.Context, call *slackapi.Call) (slacka
 	if err := w.signInsReady(); err != nil {
 		return nil, err
 	}
-	settings := []map[string]any{}
+	settings := []adminSessionSettingsWire{}
 	for _, id := range listed(call, "user_ids") {
 		person, err := me.data.PersonByID(ctx, me.workspace, id)
 		if err != nil || person.AccountID == "" {
@@ -255,21 +255,21 @@ func (w *web) sessionsSettings(ctx context.Context, call *slackapi.Call) (slacka
 		if duration == 0 {
 			duration = limits.Browser
 		}
-		settings = append(settings, map[string]any{"user_id": person.ID, "desktop_app_browser_quit": false,
-			"duration": int64(duration.Seconds()), "browser_duration": int64(limits.Browser.Seconds()),
-			"device_duration": int64(limits.Device.Seconds()), "most_duration": int64(limits.Most.Seconds())})
+		settings = append(settings, adminSessionSettingsWire{UserID: person.ID,
+			Duration: int64(duration.Seconds()), BrowserDuration: int64(limits.Browser.Seconds()),
+			DeviceDuration: int64(limits.Device.Seconds()), MostDuration: int64(limits.Most.Seconds())})
 	}
-	return slackapi.Result{"session_settings": settings, "no_settings_applied": []string{}}, nil
+	return slackapi.Answer(adminSessionSettingsAnswer{SessionSettings: settings, NoSettingsApplied: []string{}}), nil
 }
 
 // signedOutBy are whose sessions a call ends: the one or the several its method
 // takes, whatever else it names.
 func signedOutBy(call *slackapi.Call) []string {
 	switch call.Method {
-	case "admin.users.session.invalidate":
+	case adminUsersSessionInvalidateMethod:
 		user, _, _ := strings.Cut(arg(call, "session_id"), ".")
 		return []string{user}
-	case "admin.users.session.reset":
+	case adminUsersSessionResetMethod:
 		return []string{arg(call, "user_id")}
 	}
 	return listed(call, "user_ids")

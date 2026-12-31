@@ -146,5 +146,9 @@ func (w *web) takeProfile(ctx context.Context, data *store.Store, _ string, key 
 	if err != nil || !shares {
 		return map[string]any{}, nil
 	}
-	return map[string]any{"profile": w.profileOutside(ctx, data, workspace, person)}, nil
+	shown, err := outsideShown(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"profile": w.profileOutside(ctx, data, shown, person)}, nil
 }

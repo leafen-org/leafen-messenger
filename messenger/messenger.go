@@ -8,13 +8,13 @@
 // public API for, as any outside client would (scripts/check-service-boundaries
 // keeps the line).
 //
-// Every build mounts it (internal/servicemount), in early access until it is
-// complete; a program that does not register it answers nothing under
-// /messenger/.
+// Every build mounts it (internal/servicemount); a program that does not
+// register it answers nothing under /messenger/.
 package messenger
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"leafen.org/leafen/internal/account"
+	"leafen.org/leafen/internal/datafiles"
 	"leafen.org/leafen/internal/outbound"
 	"leafen.org/leafen/internal/signinreturn"
 	messengerweb "leafen.org/leafen/leafen-messenger/messenger-web"
@@ -55,6 +56,7 @@ func (service *Service) Routes(checks account.Checks) http.Handler {
 	service.mu.Unlock()
 	methods := &web{service: service, live: live, checks: heldChecks(checks), people: newPeople(service, live), now: time.Now, loops: loops{opening: service.openings.Now()}}
 	methods.openRooms()
+	methods.blurs = newBlurredPictures()
 	methods.people.secondFactor = checks.SecondFactor
 	// The server's administrators come into its first workspace by themselves.
 	methods.people.joinsByItself = checks.Administrator
@@ -87,6 +89,7 @@ func (service *Service) Routes(checks account.Checks) http.Handler {
 	methods.huddles = huddle.New()
 	methods.media = media.New()
 	methods.media.OnlyHere = checks.OnlyHere
+	methods.media.Outside = service.callsOutside()
 	methods.huddles.Fell = func(id string) { guard.Go("huddle media end", func() { methods.media.End(context.Background(), id) }) }
 	methods.huddles.Asked = live.Asked
 	methods.media.In = methods.huddles.Has
@@ -125,31 +128,33 @@ func (service *Service) Routes(checks account.Checks) http.Handler {
 	methods.loops.run("messenger bridges", methods.bridges.run)
 	methods.loops.run("shared channels resumed", methods.federation.run)
 	methods.loops.run("messenger own files brought", methods.own.run)
+	methods.loops.once("messenger calls' settings read", func() { methods.media.Look(methods.loops.ctx()) })
 	context.AfterFunc(methods.loops.ctx(), methods.media.Stop)
 	mux.HandleFunc(Prefix+"upload/{id}", methods.serveUpload)
 	mux.HandleFunc(Prefix+"hosted-uploads/{key}", methods.serveHostedUpload)
-	mux.HandleFunc("GET "+Prefix+"files-pub/{key}", methods.servePublicPage)
-	mux.HandleFunc("GET "+Prefix+"files-pub/{key}/{name}", methods.servePublicFile)
+	mux.Handle("GET "+Prefix+"files-pub/{key}", methods.fromWhere(http.HandlerFunc(methods.servePublicPage)))
+	mux.Handle("GET "+Prefix+"files-pub/{key}/{name}", methods.fromWhere(http.HandlerFunc(methods.servePublicFile)))
 	mux.HandleFunc(Prefix+"photos/{key}", methods.servePhoto)
+	mux.HandleFunc("GET "+Prefix+"entity-previews/{key}", methods.serveEntityPreview)
 	mux.HandleFunc(Prefix+"name-recordings/{key}", methods.serveNameRecording)
 	mux.HandleFunc(Prefix+"emoji/{key}", methods.serveEmoji)
-	mux.HandleFunc(Prefix+"exports/{id}/{name}", methods.serveList)
+	mux.Handle(Prefix+"exports/{id}/{name}", methods.fromWhere(http.HandlerFunc(methods.serveList)))
 	mux.HandleFunc(Prefix+"workspace-exports/{team}/{name}", methods.serveWorkspaceExport)
 	mux.HandleFunc(Prefix+"discovery/{id}/{name}", methods.serveDiscovery)
-	mux.HandleFunc(Prefix+"workflow-answers/{id}/{name}", methods.serveAnswers)
+	mux.Handle(Prefix+"workflow-answers/{id}/{name}", methods.fromWhere(http.HandlerFunc(methods.serveAnswers)))
 	mux.HandleFunc(Prefix+"triggers/{link}/{secret}", methods.serveTrigger)
-	mux.Handle(Prefix+"api/{method}", methods.seen(fromDevice(api)))
+	mux.Handle(Prefix+"api/{method}", methods.seen(methods.fromWhere(api)))
 	// Slack's own MCP server, as the messenger answers it (slack_mcp.go).
-	mux.Handle(Prefix+slackMCPPath, methods.seen(methods.slackMCP(api)))
+	mux.Handle(Prefix+slackMCPPath, methods.seen(methods.fromWhere(methods.slackMCP(api))))
 	mux.Handle("GET "+Prefix+".well-known/oauth-protected-resource", methods.seen(http.HandlerFunc(methods.serveSlackMCPResource)))
 	mux.Handle("GET "+Prefix+".well-known/oauth-authorization-server", methods.seen(http.HandlerFunc(methods.serveSlackMCPAuthorization)))
 	// Other Leafen servers it shares channels with (federation.go).
 	mux.Handle("GET "+Prefix+".well-known/leafen-messenger", methods.seen(http.HandlerFunc(methods.serveIdentity)))
 	mux.Handle("POST "+Prefix+federationPath+"{op}", methods.seen(http.HandlerFunc(methods.serveFederation)))
 	mux.Handle("GET "+Prefix+federationPath+"files/{id}", methods.seen(http.HandlerFunc(methods.serveFederatedFile)))
-	mux.Handle(Prefix+"api/", fromDevice(api))
+	mux.Handle(Prefix+"api/", methods.fromWhere(api))
 	mux.HandleFunc("GET "+Prefix+"audit/v1/{what}", methods.serveAudit)
-	mux.Handle(Prefix+"rtm", live)
+	mux.Handle(Prefix+"rtm", methods.fromWhere(live))
 	mux.Handle(Prefix+"socket", methods.apps)
 	mux.Handle(Prefix+"huddle", methods.huddles)
 	mux.Handle(Prefix+"huddle/media/", methods.media.Handler(Prefix+"huddle/media/"))
@@ -161,7 +166,7 @@ func (service *Service) Routes(checks account.Checks) http.Handler {
 	mux.Handle("GET "+Prefix+".well-known/openid-configuration", methods.seen(http.HandlerFunc(methods.serveOIDCConfig)))
 	mux.Handle(Prefix+"canvases/{room}", methods.canvases)
 	pages := screens{dist: messengerweb.Dist()}
-	mux.HandleFunc(filesPath+"{id}/{name}", methods.serveFile(pages))
+	mux.Handle(filesPath+"{id}/{name}", methods.fromWhere(methods.serveFile(pages)))
 	mux.HandleFunc(Prefix+"{domain}", methods.serveDomain(pages))
 	mux.Handle(Prefix, pages)
 	return service.counted(mux)
@@ -216,4 +221,28 @@ func (service *Service) Shutdown(ctx context.Context) error {
 		return fmt.Errorf("messenger: %d changes to go out not written as the server stopped", left)
 	}
 	return nil
+}
+
+// StoreTaken writes to the messenger's file what it took and holds in memory
+// to write in a moment — the canvases open now, and what goes out to other
+// servers — while it goes on (app.Service's StoreTaken).
+func (service *Service) StoreTaken(ctx context.Context) error {
+	service.mu.RLock()
+	methods := service.web
+	service.mu.RUnlock()
+	if methods == nil {
+		return nil
+	}
+	canvases := methods.canvases.storeTaken(ctx)
+	methods.outbox.keep(ctx)
+	if left := methods.outbox.left(); canvases > 0 || left > 0 {
+		return fmt.Errorf("messenger: %d canvases and %d changes to go out not written", canvases, left)
+	}
+	return nil
+}
+
+// ChangedSince is the messages of a messenger.db sent since a moment, each by
+// its conversation and time (app.Service's ChangedSince).
+func ChangedSince(ctx context.Context, data *sql.DB, since time.Time) ([]string, error) {
+	return datafiles.Texts(ctx, data, `SELECT conversation || ' ' || ts FROM messages WHERE ts > ?`, since.UnixMicro())
 }

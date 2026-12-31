@@ -154,10 +154,10 @@ type spec struct{ takes, need []string }
 
 // Steps are the steps there are, by type: what each takes.
 var specs = map[string]spec{
-	"send_channel":    {[]string{"channel", "message", "buttons", "once"}, []string{"channel", "message"}},
-	"send_user":       {[]string{"users", "message", "buttons", "once"}, []string{"users", "message"}},
+	"send_channel":    {[]string{"channel", "message", "buttons", "exclusive", "once"}, []string{"channel", "message"}},
+	"send_user":       {[]string{"users", "message", "buttons", "exclusive", "once"}, []string{"users", "message"}},
 	"send_ephemeral":  {[]string{"channel", "users", "message"}, []string{"channel", "users", "message"}},
-	"reply":           {[]string{"to", "message", "buttons", "once"}, []string{"to", "message"}},
+	"reply":           {[]string{"to", "message", "buttons", "exclusive", "once"}, []string{"to", "message"}},
 	"add_reaction":    {[]string{"to", "emoji"}, []string{"to", "emoji"}},
 	"remove_reaction": {[]string{"to", "emoji"}, []string{"to", "emoji"}},
 	"form":            {[]string{"title", "questions"}, []string{"title", "questions"}},

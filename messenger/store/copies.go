@@ -17,23 +17,31 @@ CREATE TABLE copies_coming (
 ) STRICT;
 `
 
-// Fill has a copy's messages of before asked of its host, from the newest.
+// Fill has a copy's messages of before asked of its host, from the newest. Each
+// asking is another where they are on their way already (comingAnew): what was said
+// since the page under way was read is in none of its own.
 func (w *Writer) Fill(conversation int64) error {
-	_, err := w.exec(`INSERT INTO copies_coming (conversation) VALUES (?) ON CONFLICT DO UPDATE SET before = 0`, conversation)
+	_, err := w.exec(`INSERT INTO copies_coming (conversation) VALUES (?) ON CONFLICT DO UPDATE SET before = `+comingAnew, conversation)
 	return err
 }
 
-// Filled says how far a copy's messages came, 0 for all of them.
-func (w *Writer) Filled(conversation, before int64) error {
+// comingAnew is how far messages came once they are asked for from the newest
+// again: a number below the last such, so whoever read it before is told from it.
+const comingAnew = `min(before, 0) - 1`
+
+// Filled says how far a copy's messages came from where they were (was, as
+// FilledTo said it), 0 for all of them; asked for anew meanwhile, they stay so.
+func (w *Writer) Filled(conversation, was, before int64) error {
 	if before == 0 {
-		_, err := w.exec(`DELETE FROM copies_coming WHERE conversation = ?`, conversation)
+		_, err := w.exec(`DELETE FROM copies_coming WHERE conversation = ? AND before = ?`, conversation, was)
 		return err
 	}
-	_, err := w.exec(`UPDATE copies_coming SET before = ? WHERE conversation = ?`, before, conversation)
+	_, err := w.exec(`UPDATE copies_coming SET before = ? WHERE conversation = ? AND before = ?`, before, conversation, was)
 	return err
 }
 
-// FilledTo is how far a copy's messages came, false for one with them all.
+// FilledTo is how far a copy's messages came — nowhere yet for 0 and below —,
+// false for one with them all.
 func (store *Store) FilledTo(ctx context.Context, conversation int64) (int64, bool, error) {
 	var before int64
 	err := store.db.QueryRowContext(ctx, `SELECT before FROM copies_coming WHERE conversation = ?`, conversation).Scan(&before)

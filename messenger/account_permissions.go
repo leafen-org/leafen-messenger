@@ -109,11 +109,15 @@ var callsHere = regexp.MustCompile(`<!(?:here|channel)(?:\|[^>]*)?>`)
 
 // mayCallHere refuses @channel and @here in what is said to whose kind may
 // not call them.
-func (w *web) mayCallHere(ctx context.Context, me caller, text string) error {
+func (w *web) mayCallHere(ctx context.Context, me caller, channel store.Channel, text string) error {
 	if !callsHere.MatchString(text) {
 		return nil
 	}
-	return w.accountMay(ctx, me, "use_at_channel")
+	kept, err := keptIn(ctx, me, channel, "use_at_channel")
+	if err == nil && kept {
+		err = slackapi.Refuse(accountDoings["use_at_channel"].refusal)
+	}
+	return err
 }
 
 // profileNames applies to a change of one's own profile that sets one of
@@ -155,7 +159,7 @@ func accountPermissionsOf(ctx context.Context, data *store.Store, workspace stri
 
 // givenWhole says whether a permission has every kind it may be edited for,
 // as it began.
-func givenWhole(row accountRow, kinds []string) bool {
+func givenWhole(row accountRowWire, kinds []string) bool {
 	return !slices.ContainsFunc(row.Kinds, func(kind string) bool { return !slices.Contains(kinds, kind) })
 }
 
@@ -183,17 +187,58 @@ func (w *web) permitted(ctx context.Context, name string, keys []string, call *s
 	if err != nil || role == "" || role == "primary_owner" {
 		return err
 	}
-	set, err := accountPermissionsOf(ctx, me.data, me.workspace.ID)
-	if err != nil || len(set) == 0 {
-		return err
-	}
 	for _, key := range keys {
 		doing := accountDoings[key]
-		if kindKept(set, role, key) && doing.methods[name](w, ctx, me, call) {
+		if kept, err := w.kindKeptHere(ctx, me, key, call); err != nil {
+			return err
+		} else if kept && doing.methods[name](w, ctx, me, call) {
 			return slackapi.Refuse(doing.refusal)
 		}
 	}
 	return nil
+}
+
+// ofProfile are the permissions about a person's own profile, which stands in
+// each of their workspaces.
+var ofProfile = []string{"update_full_name", "update_display_name", "edit_profile_photo"}
+
+// kindKeptHere says whether a permission is kept from the kind of account the
+// caller has where what a call is about stands: one about their profile in any of
+// their workspaces, a canvas's in any it is in, the rest in the one it is made in.
+func (w *web) kindKeptHere(ctx context.Context, me caller, key string, call *slackapi.Call) (bool, error) {
+	places := []string{me.workspace.ID}
+	switch {
+	case slices.Contains(ofProfile, key):
+		places = me.heldBy(nil)
+	case key == "canvas_templates":
+		var err error
+		if places, err = fileHolds(ctx, me, arg(call, "canvas_id")); err != nil {
+			return false, err
+		}
+	}
+	return kindKeptIn(ctx, me, places, key)
+}
+
+// kindKeptIn says whether any of some workspaces keeps a permission from the kind
+// of account the caller has there.
+func kindKeptIn(ctx context.Context, me caller, places []string, key string) (bool, error) {
+	for _, place := range places {
+		set, err := accountPermissionsOf(ctx, me.data, place)
+		if err != nil {
+			return false, err
+		}
+		if len(set) == 0 {
+			continue
+		}
+		role, err := me.data.RoleIn(ctx, place, me.user.PK)
+		if err != nil {
+			return false, err
+		}
+		if role != "" && role != "primary_owner" && kindKept(set, role, key) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // accountMay refuses what a permission does to a person whose kind of
@@ -211,15 +256,27 @@ func (w *web) accountMay(ctx context.Context, me caller, key string) error {
 // keptFrom says whether a permission is kept from a person as accountMay
 // refuses it, where a screen is told what it may offer.
 func keptFrom(ctx context.Context, me caller, key string) (bool, error) {
-	if me.bot != "" || me.remote != "" || me.unjudged() || me.user.PK == 0 {
+	if !me.accounted() {
 		return false, nil
 	}
-	set, err := accountPermissionsOf(ctx, me.data, me.workspace.ID)
-	if err != nil || len(set) == 0 {
+	return kindKeptIn(ctx, me, []string{me.workspace.ID}, key)
+}
+
+// keptIn is the same of what is done in a channel, by the workspace it is in.
+func keptIn(ctx context.Context, me caller, channel store.Channel, key string) (bool, error) {
+	if !me.accounted() {
+		return false, nil
+	}
+	me, _, err := asIn(ctx, me, channel)
+	if err != nil {
 		return false, err
 	}
-	role, err := me.data.RoleIn(ctx, me.workspace.ID, me.user.PK)
-	return err == nil && role != "" && role != "primary_owner" && kindKept(set, role, key), err
+	return keptFrom(ctx, me, key)
+}
+
+// accounted says whether the caller is a person with a kind of account here.
+func (me caller) accounted() bool {
+	return me.bot == "" && me.remote == "" && !me.unjudged() && me.user.PK != 0
 }
 
 // withheldFrom are the table's rows a person's kind of account has no more,
@@ -271,7 +328,7 @@ func (w *web) accountTypesSet(ctx context.Context, call *slackapi.Call) (slackap
 	if err != nil {
 		return nil, err
 	}
-	var row accountRow
+	var row accountRowWire
 	for _, one := range accountRows(set, settled, nil) {
 		if one.Key == key {
 			row = one
@@ -316,6 +373,6 @@ func (w *web) accountTypesSet(ctx context.Context, call *slackapi.Call) (slackap
 	}); err != nil {
 		return nil, err
 	}
-	w.sendToWorkspace(ctx, me, teamPrefChanged(accountPermissionsKey, nil))
-	return slackapi.Result{"permission": key, "kinds": kinds}, nil
+	w.tellTeamPref(ctx, me, accountPermissionsKey, nil)
+	return slackapi.Answer(accountTypeSetAnswer{Permission: key, Kinds: kinds}), nil
 }

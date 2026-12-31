@@ -51,13 +51,13 @@ var stepDoings = map[string]stepDoing{
 	"group_remove":    {method: usergroupsUsersUpdateMethod, asked: asksGroups},
 	"canvas_create":   {method: canvasesCreateMethod},
 	"canvas_copy":     {method: canvasesCopyMethod},
-	"canvas_tab":      {method: conversationsTabsAddMethod, act: "can_change_tabs"},
+	"canvas_tab":      {method: conversationsTabsAddMethod, act: changesTabs},
 	"list_copy":       {method: slackListsCreateMethod},
 	// An app's workflows do some of them in its own words.
 	slackStep + "archive_channel":        {method: conversationsArchiveMethod, act: "can_archive"},
 	slackStep + "update_channel_topic":   {method: conversationsSetTopicMethod, act: "can_set_topic"},
 	slackStep + "invite_user_to_channel": {method: conversationsInviteMethod, act: addsPeople},
-	slackStep + "add_bookmark":           {method: bookmarksAddMethod, act: "can_change_tabs"},
+	slackStep + "add_bookmark":           {method: bookmarksAddMethod, act: changesTabs},
 }
 
 // Why a step is held back (workflowHeldBackWire).

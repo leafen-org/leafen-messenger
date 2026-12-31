@@ -25,11 +25,11 @@ import (
 // (alertsSince).
 
 func (w *web) registerDLP(api *slackapi.API) {
-	api.Handle("admin.dlp.rules.list", reading(w.dlpRules))
-	api.Handle("admin.dlp.rules.set", changing(w.dlpRulesSet))
-	api.Handle("admin.dlp.rules.remove", changing(w.dlpRulesRemove))
-	api.Handle("admin.dlp.alerts.list", reading(w.dlpAlerts))
-	api.Handle("admin.dlp.alerts.resolve", changing(w.dlpResolve))
+	api.Handle(adminDlpRulesListMethod, reading(w.dlpRules))
+	api.Handle(adminDlpRulesSetMethod, changing(w.dlpRulesSet))
+	api.Handle(adminDlpRulesRemoveMethod, changing(w.dlpRulesRemove))
+	api.Handle(adminDlpAlertsListMethod, reading(w.dlpAlerts))
+	api.Handle(adminDlpAlertsResolveMethod, changing(w.dlpResolve))
 }
 
 // dlpLooking are the rules of each organization, ready to look.
@@ -124,6 +124,13 @@ func (w *web) looked(ctx context.Context, me caller, channel store.Channel, said
 // hiddenSaid is what stands for a message a rule hid.
 const hiddenSaid = `{"hidden_by":"dlp"}`
 
+// in has the alerts be of what is said in a conversation, made as it was.
+func (found caught) in(conversation int64) {
+	for at := range found.alerts {
+		found.alerts[at].Conversation = conversation
+	}
+}
+
 // note keeps the alerts of a message once it has its time.
 func (found caught) note(writer *store.Writer, ts int64) error {
 	for _, alert := range found.alerts {
@@ -154,12 +161,12 @@ func (w *web) dlpRules(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if err != nil {
 		return nil, err
 	}
-	objects := []map[string]any{}
+	objects := []dlpRuleWire{}
 	for _, one := range rules {
-		objects = append(objects, map[string]any{"id": one.ID, "name": one.Name, "conditions": json.RawMessage(one.Conditions), "action": one.Action, "notice": one.Notice,
-			"is_enabled": one.Enabled, "date_updated": one.UpdatedAt, "alerts": one.Alerts})
+		objects = append(objects, dlpRuleWire{ID: one.ID, Name: one.Name, Conditions: json.RawMessage(one.Conditions), Action: one.Action, Notice: one.Notice,
+			IsEnabled: one.Enabled, UpdatedAt: one.UpdatedAt, Alerts: one.Alerts})
 	}
-	return slackapi.Result{"rules": objects}, nil
+	return slackapi.Answer(dlpRulesAnswer{Rules: objects}), nil
 }
 
 // dlpRulesSet makes a rule, or changes one named by rule_id.
@@ -168,7 +175,7 @@ func (w *web) dlpRulesSet(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	conditions := dlpConditions{}
+	conditions := dlpConditionsWire{}
 	if given, err := structured(call, "conditions", &conditions); err != nil || !given {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
@@ -205,7 +212,7 @@ func (w *web) dlpRulesSet(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		return nil, err
 	}
 	w.dlp.forget()
-	return slackapi.Result{"rule_id": one.ID}, nil
+	return slackapi.Answer(dlpRuleKeptAnswer{RuleID: one.ID}), nil
 }
 
 func (w *web) dlpRulesRemove(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -245,23 +252,23 @@ func (w *web) dlpAlerts(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	if len(alerts) > page {
 		alerts, next = alerts[:page], strconv.FormatInt(alerts[page-1].ID, 10)
 	}
-	objects := []map[string]any{}
+	objects := []dlpAlertWire{}
 	for _, one := range alerts {
 		people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{one.User, one.ResolvedBy})
 		if err != nil {
 			return nil, err
 		}
-		object := map[string]any{"id": strconv.FormatInt(one.ID, 10), "rule_id": one.Rule, "rule": one.RuleName, "user": people[one.User].ID, "found": one.Found, "action": one.Action, "ts": store.TS(one.TS),
-			"date_created": one.CreatedAt, "date_resolved": one.ResolvedAt, "resolved_by": people[one.ResolvedBy].ID, "text": wholeOf(one)}
+		object := dlpAlertWire{ID: strconv.FormatInt(one.ID, 10), RuleID: one.Rule, Rule: one.RuleName, User: people[one.User].ID, Found: one.Found, Action: one.Action, TS: store.TS(one.TS),
+			CreatedAt: one.CreatedAt, ResolvedAt: one.ResolvedAt, ResolvedBy: people[one.ResolvedBy].ID, Text: wholeOf(one)}
 		if channel, err := me.data.ChannelByPK(ctx, me.user.PK, one.Conversation); err == nil {
-			object["channel"], object["channel_name"], object["channel_kind"] = channel.ID, channel.Name, channel.Kind
+			object.Channel, object.ChannelName, object.ChannelKind = channel.ID, &channel.Name, channel.Kind
 		}
-		if err := w.alertedFile(ctx, me.data, one, object); err != nil {
+		if err := w.alertedFile(ctx, me.data, one, &object); err != nil {
 			return nil, err
 		}
 		objects = append(objects, object)
 	}
-	return slackapi.Result{"alerts": objects, "response_metadata": map[string]any{"next_cursor": next}}, nil
+	return slackapi.Answer(dlpAlertsAnswer{Alerts: objects, ResponseMetadata: conversationsCursorWire{NextCursor: next}}), nil
 }
 
 // wholeOf is all a hidden message said, its cards' words after its own, for

@@ -4,8 +4,10 @@
 // (store/read.go quietLines); a new name is news to everyone in it.
 const QUIET = new Set(["channel_join", "channel_leave", "channel_topic", "channel_purpose", "channel_posting_permissions", "canvas_update"]);
 
-/** Whether a message is news to someone: neither their own, whoever sent it for them, nor a quiet line. */
-export const isNews = (one: { user?: unknown; subtype?: string }, me: string | undefined): boolean => one.user !== me && !QUIET.has(one.subtype ?? "");
+/** Whether a message is news to someone: neither their own, whoever sent it for them, nor a quiet line, nor one said to
+ * them alone, which waits unread nowhere. */
+export const isNews = (one: { user?: unknown; subtype?: string; ephemeral?: boolean }, me: string | undefined): boolean =>
+  one.user !== me && !one.ephemeral && !QUIET.has(one.subtype ?? "");
 
 // What a person sends is told live as one of these kinds: with files as file_share, though it is kept, and read later, as a plain one.
 const SENT = new Set(["", "file_share", "me_message", "thread_broadcast"]);

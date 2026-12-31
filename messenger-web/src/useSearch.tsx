@@ -21,7 +21,7 @@ import { keepSearched, keepTyped, useTyped } from "./QuickSearch";
 import { ReadEnd } from "./ReadEnd";
 import { holdsChannel, useChannelResults } from "./search/ChannelResults";
 import { useDmResults } from "./search/DmResults";
-import { FileResults, type FileMatch } from "./search/FileResults";
+import { FileResults } from "./search/FileResults";
 import { Filters } from "./search/Filters";
 import { KindsChip, KindsColumn, lineFor, tabWords, useKindsBeside, type Tab } from "./search/Kinds";
 import { ORDERS, useSearchOrder } from "./search/order";
@@ -32,12 +32,12 @@ import { searchedWords } from "./search/RecentMatches";
 import { SearchCard, WaitingCards, type Match, type Shown } from "./search/SearchCard";
 import { Counted, NoResults, Sorting } from "./search/Sorting";
 import { SaidLine, sayingOf } from "./search/Token";
+import { useFoundFiles, useFoundMessages } from "./search/useFoundIn";
 import type { SearchGroup } from "./searchWire.generated";
 import type { Place } from "./sidebar";
 import type { Split } from "./useSplit";
 import type { User } from "./usePeople";
-import { useRead, type Page, type Read } from "./useRead";
-import { useRetold } from "./useRetold";
+import type { Page, Read } from "./useRead";
 
 export { RecentMatches } from "./search/RecentMatches";
 
@@ -105,16 +105,22 @@ export function useSearch(o: Shown & {
     if (typeof found === "string") return { why: found };
     return { items: found.matches, next: "", total: found.total, more: found.total_more };
   };
-  const matches = useRead<Match>(line !== null && talks ? `${key}|${page}` : "", asking(async (args) => {
+  const matches = useFoundMessages(line !== null && talks ? `${key}|${page}` : "", asking(async (args) => {
     const answer = await callMethod("search.messages", { ...args, lines: linesSaid(t) });
     return answer.ok ? (answer.messages as SearchGroup<Match>) : answer.error;
   }));
-  useRetold((channel, ts) => matches.items.some((one) => one.channel.id === channel && one.ts === ts), () => matches.known && matches.reload());
   // Each file whole, as files.info has it.
-  const files = useRead<FileMatch>(line !== null && filed ? `${key}|${page}` : "", asking(async (args) => {
+  const files = useFoundFiles(line !== null && filed ? `${key}|${page}` : "", asking(async (args) => {
     const answer = await callMethod("search.files", args);
     return answer.ok ? answer.files : answer.error;
   }));
+  const read = talks ? matches : files;
+  const pages = Math.max(page, pagesOf(read.total, MOST_PAGES));
+  // All of the last page deleted: the one before it shows.
+  const emptied = read.known && read.items.length === 0 && page > 1 && page > pagesOf(read.total, MOST_PAGES);
+  useEffect(() => {
+    if (emptied) turn(pagesOf(read.total, MOST_PAGES));
+  }, [emptied]);
   const words = searchedWords(said);
   const wanted = wordsOf(said).replace(/"/g, "").toLowerCase();
   // What is read is what is shown: the channels for their tab, or for their
@@ -163,11 +169,9 @@ export function useSearch(o: Shown & {
   const results = () => {
     const kinds = {
       t, tab, line: said, args: kept, onPick: setTab, onCounting: () => setCounting(true),
-      people: peopleFound,
+      people: peopleFound, found: (talks || filed) && read.known ? read : undefined, anew: matches.anew + files.anew,
       channels: listed.known || !wanted ? channelsFound : null,
     };
-    const read = talks ? matches : files;
-    const pages = pagesOf(read.total, MOST_PAGES);
     return (
       <div className="m-search-page">
         <div className="m-search-results" data-kinds={beside ? "" : undefined}>
@@ -188,7 +192,7 @@ export function useSearch(o: Shown & {
                   <Sorting t={t} orders={ORDERS} order={sort} onOrder={setSort} name={talks ? t("searchSortMessages") : undefined} />
                   {read.known && <Counted t={t} total={read.total} more={read.more} />}
                   <div role="list" aria-label={pages > 1 ? t(talks ? "searchMessagesPage" : "searchFilesPage", { page: String(page), pages: String(pages) }) : undefined}>
-                    {talks ? matches.items.map((match) => <SearchCard key={`${match.channel.id}-${match.ts}`} {...o} match={match} words={words} open={here === `${match.channel.id}-${match.ts}`}
+                    {talks ? matches.items.map((match) => <SearchCard key={`${match.channel.id}-${match.ts}`} {...o} match={match} words={words} open={here === `${match.channel.id}-${match.ts}`} onTaken={matches.onTaken}
                       onOpen={(one, home) => {
                         // One answered, and a reply, open as their thread.
                         const thread = one.thread_ts || ((one.reply_count ?? 0) > 0 ? one.ts : undefined);
@@ -198,7 +202,7 @@ export function useSearch(o: Shown & {
                   </div>
                   {!read.known && !read.why && <WaitingCards t={t} />}
                   <ReadEnd t={t} read={read as Read<unknown>} words={t("searchFailed")} />
-                  {read.known && read.items.length === 0 && !read.why && <NoResults t={t} />}
+                  {read.known && read.items.length === 0 && !read.why && !emptied && <NoResults t={t} />}
                   {read.known && <Pager t={t} page={page} pages={pages} onPage={turn} />}
                 </>
               )}

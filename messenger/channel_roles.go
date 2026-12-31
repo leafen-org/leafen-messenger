@@ -21,9 +21,9 @@ import (
 const channelManagerRole = "Rl0A"
 
 func (w *web) registerChannelRoles(api *slackapi.API) {
-	api.Handle("admin.roles.addAssignments", changing(w.rolesAssign(true)))
-	api.Handle("admin.roles.removeAssignments", changing(w.rolesAssign(false)))
-	api.Handle("admin.roles.listAssignments", reading(w.rolesList))
+	api.Handle(adminRolesAddAssignmentsMethod, changing(w.rolesAssign(true)))
+	api.Handle(adminRolesRemoveAssignmentsMethod, changing(w.rolesAssign(false)))
+	api.Handle(adminRolesListAssignmentsMethod, reading(w.rolesList))
 }
 
 // rolesAssign makes channel managers (add) or unmakes them, as Slack's
@@ -82,7 +82,7 @@ func (w *web) rolesAssign(add bool) func(context.Context, *slackapi.Call) (slack
 		if len(channels) == 0 || len(users) == 0 {
 			return nil, slackapi.Refuse("invalid_arguments")
 		}
-		rejected := []map[string]string{}
+		rejected := []roleRejectionWire{}
 		type making struct {
 			account string
 			event   channelManagerMadeEventWire
@@ -97,7 +97,7 @@ func (w *web) rolesAssign(add bool) func(context.Context, *slackapi.Call) (slack
 						return err
 					}
 					if !in {
-						rejected = append(rejected, map[string]string{"id": person.ID, "error": "user_not_in_channel"})
+						rejected = append(rejected, roleRejectionWire{ID: person.ID, Error: "user_not_in_channel"})
 						continue
 					}
 					was, err := writer.IsManager(channel.PK, person.PK)
@@ -119,7 +119,7 @@ func (w *web) rolesAssign(add bool) func(context.Context, *slackapi.Call) (slack
 			return nil
 		})
 		if refusal := (*slackapi.Error)(nil); errors.As(err, &refusal) {
-			return slackapi.Result{"rejected_users": rejected}, err
+			return slackapi.Answer(rolesRejectedAnswer{RejectedUsers: rejected}), err
 		} else if err != nil {
 			return nil, err
 		}
@@ -130,15 +130,15 @@ func (w *web) rolesAssign(add bool) func(context.Context, *slackapi.Call) (slack
 			w.live.Send([]string{one.account}, realtime.Event(slackapi.Fields(one.event)))
 		}
 		if len(rejected) > 0 {
-			return slackapi.Result{"rejected_users": rejected}, slackapi.Refuse("failed_for_some_users")
+			return slackapi.Answer(rolesRejectedAnswer{RejectedUsers: rejected}), slackapi.Refuse("failed_for_some_users")
 		}
 		return slackapi.Result{}, nil
 	}
 }
 
 // rolesList is Slack's admin.roles.listAssignments: who holds the channel
-// manager's role in which channels of the organization (entity_ids, when
-// given), the latest made first (sort_dir asc for the earliest), a page at a
+// manager's role in which channels of the workspaces the caller looks after
+// (entity_ids, when given), the latest made first (sort_dir asc for the earliest), a page at a
 // time. It is the one role the messenger gives this way; asked only of
 // others (role_ids), it lists none.
 func (w *web) rolesList(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -146,9 +146,9 @@ func (w *web) rolesList(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	if err != nil {
 		return nil, err
 	}
-	answer := slackapi.Result{"role_assignments": []map[string]any{}, "response_metadata": map[string]any{"next_cursor": ""}}
+	answer := roleAssignmentsAnswer{RoleAssignments: []roleAssignmentWire{}}
 	if roles := listed(call, "role_ids"); len(roles) > 0 && !slices.Contains(roles, channelManagerRole) {
-		return answer, nil
+		return slackapi.Answer(answer), nil
 	}
 	after, start := store.ManagerAssignment{}, true
 	if cursor := arg(call, "cursor"); cursor != "" {
@@ -164,19 +164,21 @@ func (w *web) rolesList(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		start = false
 	}
 	limit := more(call, 200)
-	found, err := me.data.ManagerAssignments(ctx, me.workspace.Org, listed(call, "entity_ids"), arg(call, "sort_dir") == "asc", after, start, limit+1)
+	places, err := searchedIn(ctx, me, nil)
+	if err != nil {
+		return nil, err
+	}
+	found, err := me.data.ManagerAssignments(ctx, me.workspace.Org, listed(call, "entity_ids"), places, arg(call, "sort_dir") == "asc", after, start, limit+1)
 	if err != nil {
 		return nil, err
 	}
 	if len(found) > limit {
 		last := found[limit-1]
 		found = found[:limit]
-		answer["response_metadata"] = map[string]any{"next_cursor": fmt.Sprintf("%d|%d|%d", last.Since, last.Place[0], last.Place[1])}
+		answer.ResponseMetadata.NextCursor = fmt.Sprintf("%d|%d|%d", last.Since, last.Place[0], last.Place[1])
 	}
-	assignments := []map[string]any{}
 	for _, one := range found {
-		assignments = append(assignments, map[string]any{"role_id": channelManagerRole, "entity_id": one.Channel, "user_id": one.User, "date_create": one.Since})
+		answer.RoleAssignments = append(answer.RoleAssignments, roleAssignmentWire{RoleID: channelManagerRole, EntityID: one.Channel, UserID: one.User, DateCreate: one.Since})
 	}
-	answer["role_assignments"] = assignments
-	return answer, nil
+	return slackapi.Answer(answer), nil
 }

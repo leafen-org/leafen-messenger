@@ -13,6 +13,7 @@ import { callMethod, type Answered, type Contracted } from "./api";
 import { holdGivenBack } from "./deviceDrafts";
 import type { ShownMessage } from "./Message";
 import { broadcast as tell } from "./liveBus";
+import { ByPlace, drawnBy } from "./renumbered";
 import { holdSend, leftUnanswered, letGoOfSend, signedIn, takeBack, type Unanswered } from "./unansweredSends";
 import { partsOf } from "./waitingFiles";
 import { goesFirst, holdBack, useWaitingRows, type Waiting } from "./waitingRows";
@@ -32,15 +33,21 @@ export const fromBox = new Set<string>();
  * server has a message sent here. */
 export const rowKey = (message: ShownMessage): string => (message.client && sentHere.has(message.client) ? message.client : message.ts);
 
-/** The newest of a list that the server has: what is on its way is nothing to have read. */
-export function newestThere(list: ShownMessage[]): ShownMessage | undefined {
-  for (let at = list.length - 1; at >= 0; at -= 1) if (!list[at]!.sending) return list[at];
+/** The newest of a list that the server has: what is on its way, or was said to the reader alone (aloneLines.ts), is
+ * nothing to have read. */
+export const newestThere = (list: ShownMessage[]): ShownMessage | undefined => lastOf(list, (one) => !one.sending && !one.ephemeral);
+
+/** The newest of a list that has come, what was said to the reader alone too. */
+export const newestCome = (list: ShownMessage[]): ShownMessage | undefined => lastOf(list, (one) => !one.sending);
+
+function lastOf(list: ShownMessage[], is: (one: ShownMessage) => boolean): ShownMessage | undefined {
+  for (let at = list.length - 1; at >= 0; at -= 1) if (is(list[at]!)) return list[at];
   return undefined;
 }
 
 // A send with no answer may have arrived all the same: the same words sent
 // again from the same box go under the same ID, and stand there once.
-const unsure = new Map<string, { client: string; said: string }>();
+const unsure = new ByPlace<{ client: string; said: string }>();
 // The server failed, or couldn't take it then: it says nothing of the message.
 const serverCouldNot = (error: string) => error === "internal_error" || error === "service_unavailable" || /^http_5/.test(error);
 export const noAnswer = (error: string) => error === "network" || serverCouldNot(error);
@@ -57,10 +64,11 @@ export const DELETED = "message_deleted";
 
 // The last call made in each conversation, which the next one waits for.
 const last = new Map<string, Promise<unknown>>();
-/** Makes a call that says something in a conversation, after those before it there. */
+/** Makes a call that says something in a conversation, after those before it there, whichever ID it went by then. */
 export function inTurn<Answer>(channel: string, go: () => Promise<Answer>): Promise<Answer> {
-  const call = (last.get(channel) ?? Promise.resolve()).then(go, go);
-  last.set(channel, call);
+  const one = drawnBy(channel);
+  const call = (last.get(one) ?? Promise.resolve()).then(go, go);
+  last.set(one, call);
   return call;
 }
 

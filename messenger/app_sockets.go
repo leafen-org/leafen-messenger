@@ -105,12 +105,7 @@ func (apps *apps) ServeHTTP(response http.ResponseWriter, request *http.Request)
 	apps.sockets[used.app] = append(apps.sockets[used.app], socket)
 	count := len(apps.sockets[used.app])
 	apps.mu.Unlock()
-	defer func() {
-		apps.mu.Lock()
-		apps.sockets[used.app] = slices.DeleteFunc(apps.sockets[used.app], func(one *appSocket) bool { return one == socket })
-		apps.mu.Unlock()
-		socket.end()
-	}()
+	defer apps.endSocket(used.app, socket)
 	if socket.write(map[string]any{"type": "hello", "num_connections": count, "connection_info": map[string]any{"app_id": used.app},
 		"debug_info": map[string]any{"host": "leafen", "approximate_connection_time": 18060}}) != nil {
 		return
@@ -205,7 +200,7 @@ func (apps *apps) ask(ctx context.Context, app string, envelope map[string]any) 
 	socket.waiting[id] = waiting
 	socket.mu.Unlock()
 	if err := socket.write(envelope); err != nil {
-		socket.end()
+		apps.endSocket(app, socket)
 		return nil, err
 	}
 	over := time.NewTimer(appWait)
@@ -227,13 +222,26 @@ func (apps *apps) ask(ctx context.Context, app string, envelope map[string]any) 
 
 // dropSockets ends an app's connections, saying why: it is gone or told at its
 // address from now on (link_disabled), or is to open them anew
-// (refresh_requested).
+// (refresh_requested). Nothing is asked over one from before it is told.
 func (apps *apps) dropSockets(app, why string) {
 	apps.mu.Lock()
-	open := slices.Clone(apps.sockets[app])
+	open := apps.sockets[app]
+	delete(apps.sockets, app)
 	apps.mu.Unlock()
 	for _, socket := range open {
 		_ = socket.write(map[string]any{"type": "disconnect", "reason": why})
 		socket.end()
 	}
+}
+
+// endSocket ends one of an app's connections, out of those it is asked over
+// first.
+func (apps *apps) endSocket(app string, socket *appSocket) {
+	apps.mu.Lock()
+	apps.sockets[app] = slices.DeleteFunc(apps.sockets[app], func(one *appSocket) bool { return one == socket })
+	if len(apps.sockets[app]) == 0 {
+		delete(apps.sockets, app)
+	}
+	apps.mu.Unlock()
+	socket.end()
 }

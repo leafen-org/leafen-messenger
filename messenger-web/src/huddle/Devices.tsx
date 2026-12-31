@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { devicesClosed } from "../devicesHere";
 import { keep } from "../kept";
+import { ListPick } from "../ListPick";
 import type { Words } from "../words";
 import { picks, type Picks } from "./picks";
 
@@ -37,7 +38,7 @@ export function Devices({ t, known, only, onPick }: { t: Words; known: boolean; 
         return (
           <label key={which}>
             <span>{t(word)}</span>
-            <select
+            <ListPick
               value={here.some((one) => one.deviceId === picked[which]) ? picked[which] : here[0]!.deviceId}
               onChange={(event) => {
                 keep(`huddle_${which}`, event.target.value);
@@ -46,7 +47,7 @@ export function Devices({ t, known, only, onPick }: { t: Words; known: boolean; 
               }}
             >
               {here.map((one) => <option key={one.deviceId} value={one.deviceId}>{one.label || t(word)}</option>)}
-            </select>
+            </ListPick>
           </label>
         );
       })}

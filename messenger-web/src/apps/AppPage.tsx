@@ -5,7 +5,7 @@
 // Slash Commands, OAuth & Permissions, Event Subscriptions, App Manifest) — and
 // the page chosen. Every page changes the app through its manifest or the
 // methods its tokens and secrets have.
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 
@@ -69,11 +69,24 @@ export function AppPage(props: Shared & { id: string; onClose: () => void }) {
   const keep = (answer: Record<string, unknown> | null, names: string[]) => {
     if (answer) setMade((now) => ({ ...now, ...Object.fromEntries(names.flatMap((name) => (answer[name] ? [[name, String(answer[name])]] : []))) }));
   };
+  // Each read of the app counts up: an older one's answer, come late, is not taken.
+  const reads = useRef(0), hooks = useRef<string[]>([]);
   const load = useCallback(async () => {
+    const read = ++reads.current;
     const answer = await callMethod("apps.info", { app_id: id });
+    if (read !== reads.current) return;
     if (answer.ok) {
-      setApp(answer.app as OwnApp);
+      const now = answer.app as OwnApp;
+      setApp(now);
       setWhy("");
+      // A webhook taken away since takes its address with it: nothing posts there any more, and it isn't left to copy.
+      const here = (now.installation?.webhooks ?? []).map((hook) => hook.id);
+      const gone = hooks.current.filter((one) => !here.includes(one));
+      hooks.current = here;
+      if (gone.length > 0) setMade((made) => {
+        const { webhook_url, webhook_id, ...rest } = made;
+        return webhook_id && gone.includes(webhook_id) ? rest : made;
+      });
     } else setWhy(answer.error);
   }, [id]);
   useEffect(() => {
@@ -86,11 +99,11 @@ export function AppPage(props: Shared & { id: string; onClose: () => void }) {
   useLive((event) => {
     // Installed here: its tokens and its webhook's address, shown this once.
     if (event.type === "app_installed_here" && event.app === id) {
-      const answer = event.answer as Record<string, unknown> & { incoming_webhook?: { url?: string } };
+      const answer = event.answer as Record<string, unknown> & { incoming_webhook?: { id?: string; url?: string } };
       const hook = answer.incoming_webhook?.url;
       // Those of its last installation, and no other's.
-      setMade(({ bot_token, user_token, webhook_url, ...now }) => now);
-      keep({ ...answer, ...(hook ? { webhook_url: linkOrigin() + hook } : {}) }, ["bot_token", "user_token", "webhook_url"]);
+      setMade(({ bot_token, user_token, webhook_url, webhook_id, ...now }) => now);
+      keep({ ...answer, ...(hook ? { webhook_url: linkOrigin() + hook, webhook_id: answer.incoming_webhook?.id } : {}) }, ["bot_token", "user_token", "webhook_url", "webhook_id"]);
       setPage("install");
       void load();
     }

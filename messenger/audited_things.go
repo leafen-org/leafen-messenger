@@ -13,7 +13,7 @@ import (
 // addTab puts something at a conversation's top, recorded where a channel gets
 // it now: one that had it keeps it where it stands.
 func addTab(writer *store.Writer, me caller, tab store.Tab, title string, channel store.Channel, at time.Time) (string, error) {
-	kept, err := writer.AddTab(tab.ID, channel.PK, tab.Kind, tab.Target, "", me.user.PK, at)
+	kept, err := writer.AddTab(tab.ID, channel.PK, tab.Kind, tab.Target, tab.Label, me.user.PK, at)
 	if err != nil || kept != tab.ID {
 		return kept, err
 	}

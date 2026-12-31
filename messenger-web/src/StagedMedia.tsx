@@ -3,6 +3,7 @@
 // button, its shape — or, where that isn't known, a bar to move along — and its
 // clock. One this browser can't play says so (onBroken), and stands as any
 // other file does.
+import { useForPlayer } from "@leafen/shared-web/forPlayer";
 import { useRef, useState } from "react";
 
 import { Wave } from "./ClipPlayer";
@@ -11,12 +12,13 @@ import { clockOf } from "./recorder";
 import type { Words } from "./words";
 
 export function StagedVideo({ url, onBroken }: { url: string; onBroken: () => void }) {
+  const address = useForPlayer(url);
   // The moment named has a phone draw it, which draws none of a video not played yet.
-  return <video src={`${url}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" onError={onBroken} />;
+  return <video src={address === url ? `${url}#t=0.1` : address || undefined} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" onError={onBroken} />;
 }
 
 export function StagedSound({ t, url, samples, given, onBroken }: { t: Words; url: string; samples?: number[]; given?: number; onBroken?: () => void }) {
-  const audio = useRef<HTMLAudioElement>(null);
+  const audio = useRef<HTMLAudioElement>(null), address = useForPlayer(url);
   const [on, setOn] = useState(false);
   const [at, setAt] = useState(0);
   const [read, setRead] = useState(0);
@@ -29,7 +31,7 @@ export function StagedSound({ t, url, samples, given, onBroken }: { t: Words; ur
     <span className="m-staged-sound">
       <audio
         ref={audio}
-        src={url}
+        src={address || undefined}
         preload="metadata"
         onLoadedMetadata={(event) => Number.isFinite(event.currentTarget.duration) && setRead(event.currentTarget.duration * 1000)}
         onPlay={() => setOn(true)}

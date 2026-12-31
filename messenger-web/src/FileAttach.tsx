@@ -13,6 +13,7 @@ import { narrow } from "./phone";
 import type { Filed } from "./readFiles";
 import { Under } from "./Under";
 import type { Words } from "./words";
+import { madeHere } from "./workspaceRules";
 
 export function FileAttach(props: { t: Words; language: string; names: Record<string, string>; me: string; onClose: () => void; onPick: (file: Filed) => void; onUpload: () => void }) {
   const { t } = props;
@@ -20,7 +21,7 @@ export function FileAttach(props: { t: Words; language: string; names: Record<st
   const make = async (given: "canvas" | "list") => {
     setMaking(false);
     const drop = holdTyping(t(given === "canvas" ? "canvas" : "listName"));
-    const answer = given === "canvas" ? await acted("canvases.create", {}) : await acted("slackLists.create", emptyList(t));
+    const answer = given === "canvas" ? await acted("canvases.create", {}) : await acted("slackLists.create", { ...madeHere(), ...emptyList(t) });
     if (!answer.ok) return drop();
     props.onClose();
     broadcast("canvas_id" in answer ? { type: "open_canvas", file: answer.canvas_id, among: "files" } : { type: "open_list", file: answer.list_id, among: "files" });

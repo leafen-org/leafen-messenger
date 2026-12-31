@@ -6,6 +6,7 @@ import { useMemo } from "react";
 
 import { conversationName, type Conversation, type Group, type Person } from "./Frame";
 import { inNameOrder } from "./nameOrder";
+import { asItStands } from "./opensAt";
 import type { RawChannel } from "./raw";
 import type { Gone } from "./workspace";
 
@@ -42,6 +43,11 @@ export function useNamedPlaces(o: {
     }
     return { kind: "channel", id, name: raw.name ?? "", members: raw.num_members ?? 0 };
   };
+  // The same as it stands now, to be opened behind what else the reader looks at.
+  const standing = (id: string) => {
+    const place = placeOf(id);
+    return place && asItStands(place, channels.find((channel) => channel.id === id));
+  };
   const placeName = (id: string) => {
     const place = placeOf(id);
     return place ? conversationName(place) : id;
@@ -57,5 +63,5 @@ export function useNamedPlaces(o: {
   const writers = useMemo(() => inNameOrder(names, language)
     .map(([id, name]) => ({ id, name, me: id === me?.id, bot: gone.get(id) === "bot", left: gone.get(id) === "left" || undefined }))
     .sort((a, b) => Number(b.me) - Number(a.me) || Number(a.left ?? false) - Number(b.left ?? false) || Number(a.bot) - Number(b.bot)), [names, gone, me?.id, language]);
-  return { shownCurrent, placeOf, placeName, groupOf, everyone, writers };
+  return { shownCurrent, placeOf, standing, placeName, groupOf, everyone, writers };
 }

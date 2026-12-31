@@ -100,15 +100,18 @@ func (w *web) convertColumn(ctx context.Context, open openList, asked listdoc.Co
 				}
 			}
 		}
-		if err := writer.SaveList(list, open.file.Title, open.me.user.PK, w.now()); err != nil {
+		if _, err := writer.SaveList(list, open.file.Title); err != nil {
 			return err
 		}
-		return writer.SetColumn(open.file.PK, column.ID, cells, column.Type, made.Column.Type)
+		if err := writer.SetColumn(open.file.PK, column.ID, cells, column.Type, made.Column.Type); err != nil {
+			return err
+		}
+		return writer.ListEdited(open.file.PK, open.me.user.PK, w.now())
 	})
 	if err != nil {
 		return made, badList(err)
 	}
 	w.lists.settleSoon(open.file.ID)
-	w.tellWatching(ctx, open.me, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
+	w.tellWatching(ctx, open.me.data, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
 	return made, nil
 }

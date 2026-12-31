@@ -148,7 +148,7 @@ func (w *web) channelWorkflowsChange(list store.ChannelList, how string) func(co
 		if err != nil {
 			return nil, err
 		}
-		channel, err := w.tabChannel(ctx, me, arg(call, "channel_id"), tabInside)
+		channel, err := w.topChannel(ctx, me, arg(call, "channel_id"))
 		if err != nil {
 			return nil, err
 		}

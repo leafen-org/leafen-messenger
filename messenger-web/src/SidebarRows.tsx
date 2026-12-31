@@ -126,8 +126,9 @@ export const GroupRow = memo(function GroupRow({ t, language, group, open, muted
   );
 }, same);
 
-export const PersonRow = memo(function PersonRow(props: RowShared & { t: Words; language: string; person: Person; photos: boolean; muted: boolean }) {
-  const { t, language, person, open, photos, muted, movable, onOpen, onMenu, picked, onPick } = props;
+/** apart: what tells them from another of the workspace who goes by their name (peopleNames.ts), "" for one alone. */
+export const PersonRow = memo(function PersonRow(props: RowShared & { t: Words; language: string; person: Person; apart: string; photos: boolean; muted: boolean }) {
+  const { t, language, person, apart, open, photos, muted, movable, onOpen, onMenu, picked, onPick } = props;
   // One the reader hid is listed only while their conversation is open, unnamed.
   const hidden = useNamed(t, language).covered(person.id) && !person.me;
   const waiting = (open !== true || person.marked) && (person.unread ?? 0) > 0;
@@ -150,6 +151,7 @@ export const PersonRow = memo(function PersonRow(props: RowShared & { t: Words; 
         {person.me && <span style={{ opacity: 0.6 }}> {t("you")}</span>}
         {!person.me && !hidden && <GuestTag t={t} id={person.id} />}
         <StatusEmoji t={t} language={language} id={person.id} />
+        {apart && !hidden && <span className="m-row-after" dir="auto" title={apart}> {apart}</span>}
       </span>
       {muted && <MutedMark t={t} />}
       {!person.me && <HuddleMark user={person.id} />}

@@ -1,8 +1,8 @@
-/* An empty canvas's dashed cards under its first line, two to a row. Colors only by the palette's
-   names (palettes.css). */
+/* An empty canvas's dashed cards under its first line, two to a row where the canvas, not the window,
+   has room for a card's words (224). Colors only by the palette's names (palettes.css). */
 .m-canvas-page > .m-canvas-starts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(224px, (100% - 24px) / 2)), 1fr));
   gap: 24px;
   margin-block-start: 64px;
 }
@@ -42,4 +42,19 @@
 }
 .m-canvas-start-words small {
   font: 400 13px / 20px var(--m-font);
+}
+/* Beside the file's details a canvas may be narrower than its words' own margins and a card: the
+   cards go from side to side there, and at the narrowest are their words alone. */
+@media (min-width: 768px) {
+  @container (max-width: 370px) {
+    .m-canvas-page > .m-canvas-starts {
+      width: calc(100% - 32px);
+      margin-inline: 16px;
+    }
+  }
+  @container (max-width: 240px) {
+    .m-canvas-start-mark {
+      display: none;
+    }
+  }
 }

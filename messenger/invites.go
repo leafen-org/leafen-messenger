@@ -478,7 +478,7 @@ func (w *web) withdraw(ctx context.Context, me caller, invite store.Invite) erro
 	}); err != nil {
 		return err
 	}
-	w.invitesChanged(ctx, me)
+	w.invitesChanged(ctx, me, invite.InvitedBy)
 	if drop {
 		w.tellInviteesGone(ctx, me, []int64{invite.Invitee}, left)
 	}
@@ -495,9 +495,12 @@ func (w *web) tellInvitee(ctx context.Context, me caller, invitee int64) {
 }
 
 // invitesChanged tells a workspace's administrators its invitations changed:
-// the admin pages' lists open on them read them again.
-func (w *web) invitesChanged(ctx context.Context, me caller) {
-	w.toAdministrators(ctx, me, realtime.Event(slackapi.Fields(invitesChangedEventWire{Type: invitesChangedEvent})))
+// the admin pages' lists open on them read them again. So are those who made
+// the ones that ended or changed: an invite window open on one's own link, in
+// another tab or while an administrator turned it off, had it there to copy
+// still.
+func (w *web) invitesChanged(ctx context.Context, me caller, makers ...int64) {
+	w.toAdministratorsAnd(ctx, me, makers, realtime.Event(slackapi.Fields(invitesChangedEventWire{Type: invitesChangedEvent})))
 }
 
 // invitesList are the invitations to addresses: every one for an admin,

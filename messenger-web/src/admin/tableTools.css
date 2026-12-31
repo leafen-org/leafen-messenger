@@ -69,8 +69,7 @@
   gap: 10px;
   min-height: 22px;
 }
-.m-table-filter-group .m-field-pick,
-.m-table-filter-group select {
+.m-table-filter-group .m-field-pick {
   width: 100%;
 }
 .m-log-days {

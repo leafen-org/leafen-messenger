@@ -16,13 +16,14 @@ import { broadcast } from "./liveBus";
 import { CanvasTemplates, ListTemplates } from "./TemplateGallery";
 import { Under } from "./Under";
 import { asName, type Word, type Words } from "./words";
+import { madeHere } from "./workspaceRules";
 
 const open = (id: unknown) => broadcast({ type: "open_list", file: String(id) });
 
 /** A list made and opened: an empty one with nothing else said, whose name is typed from the press on. */
 export async function makeList(t: Words, args?: Record<string, string>, blank = !args) {
   const drop = blank ? holdTyping(t("listName")) : undefined;
-  const answer = await acted("slackLists.create", args ?? emptyList(t));
+  const answer = await acted("slackLists.create", { ...madeHere(), ...(args ?? emptyList(t)) });
   if (answer.ok) open(answer.list_id);
   else drop?.();
 }
@@ -53,7 +54,7 @@ export function NewThing(props: { t: Words; names: Record<string, string>; kind:
     // Its bytes tell how its letters are saved: a Korean spreadsheet's CSV is in CP949.
     const csv = readText(new Uint8Array(await from.arrayBuffer()));
     if (!csv) return sayWhy("text_encoding_unknown");
-    const answer = await acted("slackLists.import", { name: from.name.replace(/\.csv$/i, "") || asName(t("untitledList")), csv: csv.text });
+    const answer = await acted("slackLists.import", { ...madeHere(), name: from.name.replace(/\.csv$/i, "") || asName(t("untitledList")), csv: csv.text });
     if (answer.ok) open(answer.list_id);
   };
   // A frontline member makes no canvas or list (guest.ts).
@@ -62,7 +63,7 @@ export function NewThing(props: { t: Words; names: Record<string, string>; kind:
     <span className="m-menu-holder">
       <button type="button" className="m-green" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><I.Plus size={14} /> {t("newThing")}</button>
       {menu && (
-        <Under label={t("newThing")} className="m-new-thing" role="menu" onClose={() => setMenu(false)}>
+        <Under label={t("newThing")} className="m-new-thing" role="menu" onClose={() => setMenu(false)}>{() => <>
           {kind !== "list" && line("newCanvas", () => void makeCanvas(t))}
           {kind !== "canvas" && line("newList", () => void makeList(t))}
           {kind !== "all" && line("startFromTemplate", () => setWhat(kind))}
@@ -81,7 +82,7 @@ export function NewThing(props: { t: Words; names: Record<string, string>; kind:
               {kind === "list" && line("importCsv", () => file.current?.click())}
             </>
           )}
-        </Under>
+        </>}</Under>
       )}
       <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(event) => (void read(event.target.files?.[0]), (event.target.value = ""))} />
       {what === "list" && <ListTemplates t={t} names={props.names} onClose={() => setWhat("")} onPick={(args) => (setWhat(""), void makeList(t, args))} />}

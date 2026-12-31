@@ -112,6 +112,13 @@ func showsFiles(call *slackapi.Call) bool {
 	return call.Token == nil || call.Token.Scopes["files:read"]
 }
 
+// seenOrHeard says whether a file of a kind is seen or heard where it waits, by its
+// bytes, rather than named alone.
+func seenOrHeard(mimetype string) bool {
+	kind, _, _ := strings.Cut(mimetype, "/")
+	return kind == "image" || kind == "video" || kind == "audio"
+}
+
 // draftWaiting are the files a draft waits with as they are now, nil for none:
 // one deleted since, or no longer its writer's to read, is gone from it.
 func (w *web) draftWaiting(ctx context.Context, me caller, kept string, shown bool) (json.RawMessage, error) {
@@ -126,8 +133,8 @@ func (w *web) draftWaiting(ctx context.Context, me caller, kept string, shown bo
 				continue
 			}
 			one.Name, one.Size = cmpOr(one.Name, upload.Filename), upload.Length
-			// Its picture is its writer's to see before it is anyone else's.
-			if one.Mimetype, _ = fileKind(upload.Filename); shown && upload.StoredKey != "" && strings.HasPrefix(one.Mimetype, "image/") {
+			// A picture, a video or a sound is its writer's to see and hear before it is anyone else's.
+			if one.Mimetype, _ = fileKind(upload.Filename); shown && upload.StoredKey != "" && seenOrHeard(one.Mimetype) {
 				one.URL = w.markedAddress(ctx, putUp(upload), filePath(putUp(upload)))
 			}
 			now = append(now, one)
@@ -220,7 +227,7 @@ func (w *web) mayCarry(ctx context.Context, me caller, channel store.Channel) er
 	if !channel.ExtShared {
 		return nil
 	}
-	return w.refuseAcross(ctx, me, me.workspace.ID, "files")
+	return w.refuseAcrossIn(ctx, me, channel, "files")
 }
 
 // scheduledGoes are the files a scheduled message goes with now, as whoever

@@ -8,6 +8,7 @@ import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 
 import { useChannelMay } from "../accountMay";
 import { act, sayDone } from "../act";
+import { useActsIn } from "../adminPlaces";
 import { Over } from "../Confirm";
 import { GuideLink } from "../guide";
 import * as I from "../icons";
@@ -46,7 +47,7 @@ export function Published(props: ReturnType<typeof publishedAt> & { workflow: Wo
   const known = useKnown();
   const { t } = known;
   const [channel, setChannel] = useState("");
-  const may = useChannelMay();
+  const may = useChannelMay(useActsIn(channel));
   // Featured there too, its button in the channel's message box.
   const [feature, setFeature] = useState(false);
   const [sharing, setSharing] = useState(false);

@@ -135,11 +135,13 @@ func (store *Store) Depart(ctx context.Context, accountID, name, photoKey string
 			`DELETE FROM import_id_map WHERE target_kind = 'user' AND target_id = (SELECT id FROM users WHERE pk = ?1)`,
 			`DELETE FROM file_access WHERE user = ?1`,
 			`DELETE FROM file_views WHERE user = ?1`,
-			`DELETE FROM list_items_gone WHERE deleted_by = ?1`,
 		} {
 			if _, err := w.exec(gone, user); err != nil {
 				return err
 			}
+		}
+		if err := w.letGoneGo(`deleted_by = ?`, user); err != nil {
+			return err
 		}
 		return w.leaveUnsaid(user, when)
 	})

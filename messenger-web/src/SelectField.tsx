@@ -7,10 +7,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
+import { foundByName } from "@leafen/shared-web/soNamed";
 import * as I from "./icons";
+import { asTyped } from "./peopleNames";
 import { SelectList, type Choice, type Foot, type Lies } from "./SelectList";
 import { useSelectKeys } from "./selectKeys";
-import { Catch } from "./Under";
+import { InPlace } from "./Under";
 
 export type { Choice, Foot } from "./SelectList";
 
@@ -36,8 +38,7 @@ export function SelectField(props: Omit<Lies, "times"> & {
   const [at, setAt] = useState(0);
   const field = useRef<HTMLDivElement>(null);
   const chosen = props.options.find((one) => one.value === props.value);
-  const words = typed.trim().toLowerCase();
-  const shown = open && props.search && words ? props.options.filter((one) => one.label.toLowerCase().includes(words)) : props.options;
+  const shown = open && props.search ? foundByName(props.options, typed, (one) => asTyped(one.label), (one) => one.part) : props.options;
   const openList = () => {
     setTyped("");
     setAt(Math.max(props.inMessage ? -1 : 0, props.options.findIndex((one) => one.value === props.value)));
@@ -106,12 +107,13 @@ export function SelectField(props: Omit<Lies, "times"> & {
       )}
       {props.search && !open && chosen?.icon && <span className="m-select-icon" aria-hidden="true">{chosen.icon}</span>}
       <span className="m-select-caret" aria-hidden="true"><I.Caret size={16} /></span>
-      {open && <Catch onClose={() => setOpen(false)} />}
       {open && (
         // By its control, not the line it stands on.
-        <SelectList label={props.label} by={() => field.current?.firstElementChild ?? field.current} options={shown} value={props.value} at={at} onAt={setAt} onPick={pick}
-          small={props.small} inMessage={props.inMessage} listWidth={props.listWidth} listLeast={props.listLeast}
-          foot={props.foot && { ...props.foot, onPick: () => (setOpen(false), props.foot?.onPick()) }} />
+        <InPlace onClose={() => setOpen(false)}>{() => (
+          <SelectList label={props.label} by={() => field.current?.firstElementChild ?? field.current} options={shown} value={props.value} at={at} onAt={setAt} onPick={pick}
+            small={props.small} inMessage={props.inMessage} listWidth={props.listWidth} listLeast={props.listLeast}
+            foot={props.foot && { ...props.foot, onPick: () => (setOpen(false), props.foot?.onPick()) }} />
+        )}</InPlace>
       )}
     </div>
   );

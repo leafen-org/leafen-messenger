@@ -4,7 +4,7 @@ import { useEffect, useState, type RefObject } from "react";
 
 import * as I from "./icons";
 import { TipBubble } from "./tip";
-import { MOST_FILES } from "./useAttachments";
+import { MOST_FILES } from "./waitingFiles";
 import type { Words } from "./words";
 
 const SAID_FOR = 5_000;

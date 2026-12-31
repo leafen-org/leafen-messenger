@@ -14,19 +14,7 @@ import { ReadEnd } from "../ReadEnd";
 import { useRead } from "../useRead";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { listed } from "../namesSaid";
-
-type Hold = {
-  id: string;
-  name: string;
-  description: string;
-  start_date: number;
-  end_date: number;
-  users: string[];
-  channels: { id: string; name: string; is_private: boolean }[];
-  date_created: number;
-  date_released: number;
-};
-
+import type { LegalHold as Hold } from "../adminSecurityWire.generated";
 
 export default function Holds(props: AdminShared) {
   const { t, names } = props;
@@ -34,7 +22,7 @@ export default function Holds(props: AdminShared) {
   const [releasing, setReleasing] = useState<Hold | null>(null);
   const read = useRead<Hold>("holds", async () => {
     const answer = await callMethod("admin.legalHolds.list");
-    return answer.ok ? { items: list<Hold>(answer, "holds") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "holds") ?? [], next: "" } : { why: answer.error };
   });
   const day = (at: number) => new Intl.DateTimeFormat(props.language, { dateStyle: "medium" }).format(new Date(at * 1000));
   const release = async (hold: Hold) => {

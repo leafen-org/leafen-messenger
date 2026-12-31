@@ -16,6 +16,7 @@ import { Faces, useNamesInLines, withEmoji } from "./mrkdwn";
 import { wordsSaid } from "./wordsSaid";
 import { clockShape } from "./myPrefs";
 import { Avatar } from "./ui";
+import { Namesake } from "./Namesake";
 import { PeopleContext } from "./usePeople";
 import { useRead } from "./useRead";
 import { useRetold } from "./useRetold";
@@ -129,7 +130,7 @@ export function DmRow({ of, item, open, onOpen }: { of: DmsOf; item: DmItem; ope
         : covered(person?.id) ? <HiddenFace size={36} /> : <Avatar name={person?.name ?? name} size={36} id={person?.id} />}
       <span className="m-dms-words">
         <span className="m-dms-top">
-          <strong>{name}</strong>
+          <strong>{name}{person && !covered(person.id) && <> <Namesake id={person.id} /></>}</strong>
           <span className="m-dms-when">{when(of.t, of.language, raw.latest?.ts)}</span>
         </span>
         <span className="m-dms-preview"><Faces text={preview(of, raw.latest, Boolean(person?.me), covered, raw.held)} /></span>

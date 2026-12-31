@@ -41,6 +41,8 @@ export function useRailTabs(o: {
   team: string;
   // The reader's workspaces.
   places: Place[];
+  // Whether their conversations are read.
+  read: boolean;
   open: (conversation: Conversation) => void;
   go: (address: Address) => void;
   goTo: (channel: string, ts: string) => void;
@@ -95,7 +97,7 @@ export function useRailTabs(o: {
   const tools = useWorkflowsTab({ t, language, people: o.everyone, names, channels: sidebar.channels, picks: sidebar.picks, say: o.say, offers: o.offers, place: o.place,
     me: me?.id ?? "", team: o.team, places: o.places,
     onTalk: (bot, name) => o.open({ kind: "dm", id: bot, person: { id: bot, name: names[bot] ?? name, bot: true } }) });
-  const rail = useRail({ dms, activity, files, todos, tools, todoList: o.todos.todos, current: o.current, open: o.open, placeOf: o.placeOf,
+  const rail = useRail({ dms, activity, files, todos, tools, todoList: o.todos.todos, current: o.current, open: o.open, placeOf: o.placeOf, read: o.read,
     page: o.page, setPage: o.setPage, thread: o.thread, uncover: o.uncover,
     openSome: () => o.go({ kind: "none" }), alone: o.split.hide,
     newest: () => {

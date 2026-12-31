@@ -1,0 +1,64 @@
+/* A Work Object's full-size preview (EntityPreview.tsx): in its details, and as large as the window. */
+.m-wo-embed {
+  display: block;
+  inline-size: 100%;
+  block-size: 360px;
+  margin-block-end: 12px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+}
+.m-wo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 64px;
+  margin-block-end: 12px;
+  padding: 8px;
+  border: 1px solid var(--m-line);
+  border-radius: 8px;
+}
+.m-wo-preview:hover {
+  background: var(--m-hover-faint);
+}
+.m-wo-preview .m-wo-image {
+  max-block-size: 240px;
+}
+.m-modal.m-wo-large {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(1056px, 100vw - 48px);
+  max-inline-size: none;
+  max-block-size: calc(100vh - 32px);
+}
+/* As high as it will be before its pages are read. */
+.m-modal.m-wo-paper {
+  block-size: calc(100vh - 32px);
+}
+.m-wo-large-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 0;
+  overflow: auto;
+}
+.m-wo-page {
+  inline-size: 100%;
+  border: 1px solid var(--m-line);
+}
+.m-wo-card > .m-wo-thumb {
+  align-self: flex-start;
+  max-block-size: 160px;
+}
+.m-wo-about {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}

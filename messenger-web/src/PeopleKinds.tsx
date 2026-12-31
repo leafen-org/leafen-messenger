@@ -8,9 +8,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { callMethod, list } from "./api";
 import * as I from "./icons";
 import { Submenu, SubmenuRow } from "./Submenu";
-import { useNameRules } from "./quick";
 import type { User } from "./usePeople";
 import type { Words } from "./words";
+import { useRules } from "./workspaceRules";
 
 type Kind = "all" | "deactivated" | "owners" | "admins" | "members" | "guests";
 type Mark = "new" | "anniversary";
@@ -60,7 +60,7 @@ export function usePeopleKinds(t: Words, users: Record<string, User>) {
   const [open, setOpen] = useState<"kind" | "marks" | "orgs" | null>(null);
   const organizations = useOrganizations(users);
   // When people started finds them while their profiles show it, and those days are marked here (admin › 프로필).
-  const off = useNameRules().profileHidden.split(",");
+  const off = useRules().profileHidden.split(",");
   const celebrates = !["celebrations", "start_date", "about"].some((one) => off.includes(one));
   const kinds: [Kind, string][] = [
     ["deactivated", t("kindDeactivated")], ["all", t("kindAll")], ["owners", t("kindOwners")],

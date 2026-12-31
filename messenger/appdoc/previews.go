@@ -1,5 +1,14 @@
 package appdoc
 
+import "regexp"
+
+// MostEmbedDomains is how many domains an app may name for its embedded
+// previews, and embedDomain what one is: a name, *. before it for those one
+// level under it, and its port where it isn't HTTPS's own.
+const MostEmbedDomains = 50
+
+var embedDomain = regexp.MustCompile(`^(?i)(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?(:[0-9]{1,5})?$`)
+
 // RichPreviews are an app's Work Object previews, as Slack's manifest says
 // them: whether they are on, the kinds of things of its own system it
 // previews (entity types), whether a task's label leaves out its ID, and the

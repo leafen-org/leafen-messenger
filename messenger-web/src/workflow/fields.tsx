@@ -9,10 +9,12 @@ import { useFrontline } from "../guest";
 import * as I from "../icons";
 import { HOLDS } from "../list/model";
 import { emptyList } from "../list/templates";
+import { ListPick } from "../ListPick";
 import { PeoplePicker, type Choice } from "../PeoplePicker";
 import { useSoon } from "../readFiles";
 import { richBlocks, variableSpan, type RichBlock } from "../richtext";
 import { Under } from "../Under";
+import { madeHere } from "../workspaceRules";
 import { ButtonsField } from "./Buttons";
 import { CollectFields } from "./Collect";
 import { useKnown } from "./context";
@@ -86,7 +88,7 @@ export function FilePick(props: { kind: "list" | "canvas"; label: string; placeh
   const [making, setMaking] = useState(false);
   const make = async () => {
     setMaking(true);
-    const made = props.kind === "list" ? await acted("slackLists.create", emptyList(t)) : await acted("canvases.create", {});
+    const made = props.kind === "list" ? await acted("slackLists.create", { ...madeHere(), ...emptyList(t) }) : await acted("canvases.create", {});
     setMaking(false);
     if (made.ok) props.onPick("list_id" in made ? made.list_id : made.canvas_id);
   };
@@ -201,11 +203,11 @@ function CellsField(props: { list: string; value: Record<string, string>; onChan
                 onPick={(ids) => set(column.id, ids.join(","))}
               />
             ) : column.type === "checkbox" || column.type === "todo_completed" ? (
-              <select value={value} aria-label={column.name} onChange={(event) => set(column.id, event.target.value)}>
+              <ListPick value={value} aria-label={column.name} onChange={(event) => set(column.id, event.target.value)}>
                 <option value="">{t("wfLeave")}</option>
                 <option value="true">{t("wfChecked")}</option>
                 <option value="false">{t("wfUnchecked")}</option>
-              </select>
+              </ListPick>
             ) : column.type === "select" || column.type === "multi_select" ? (
               <PickOne
                 label={column.name}
@@ -310,19 +312,19 @@ export function StepField(props: { field: Field; inputs: Record<string, unknown>
           value={(value as Record<string, string>) ?? {}} onChange={set} />;
       case "column":
         return (
-          <select value={words} aria-label={label} onChange={(event) => set(event.target.value)}>
+          <ListPick value={words} aria-label={label} onChange={(event) => set(event.target.value)}>
             <option value="">{t("wfAnyItem")}</option>
             {(known.columns[list] ?? []).filter((column) => !column.hidden || column.id === words).map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-          </select>
+          </ListPick>
         );
       case "switch":
         return <input type="checkbox" checked={words === "true"} onChange={(event) => set(event.target.checked ? "true" : "")} />;
       case "choice":
         return (
-          <select value={words || (field.must ? "" : field.choices![0]![0])} aria-label={label} onChange={(event) => set(event.target.value)}>
+          <ListPick value={words || (field.must ? "" : field.choices![0]![0])} aria-label={label} onChange={(event) => set(event.target.value)}>
             {field.must && !words && <option value="">{t("choosePlaceholder")}</option>}
             {field.choices!.map(([id, word]) => <option key={id} value={id}>{t(word)}</option>)}
-          </select>
+          </ListPick>
         );
       case "times":
         // The most a run takes (the server's MostRepeats), said where it is written.
@@ -337,7 +339,7 @@ export function StepField(props: { field: Field; inputs: Record<string, unknown>
       case "questions":
         return <QuestionsField title={typeof inputs.title === "string" ? inputs.title : ""} questions={(value as Question[]) ?? []} onChange={set} />;
       case "buttons":
-        return <ButtonsField buttons={(value as Button[]) ?? []} said={mark.said} onChange={set} />;
+        return <ButtonsField buttons={(value as Button[]) ?? []} exclusive={inputs.exclusive as boolean | undefined} said={mark.said} onChange={props.onChange} />;
       case "values":
         return <CollectFields kind={typeof inputs.kind === "string" ? inputs.kind : ""} values={some} onChange={props.onChange} />;
     }

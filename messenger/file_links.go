@@ -72,8 +72,23 @@ func (w *web) serveFile(pages http.Handler) http.HandlerFunc {
 		response.Header().Add("Vary", "Sec-Fetch-Dest, Accept")
 		file, me, err := w.fileAsked(request, data)
 		if err == nil {
-			w.answerFile(response, request, file, me)
-			return
+			// One an owner exported (fileHeld) is out already, and one its reader
+			// put up and hasn't sent is theirs.
+			kept := staysNot
+			if me.data != nil && file.PK != 0 {
+				kept, err = stays(request.Context(), data, me, file)
+			}
+			if err == nil && (kept == staysNot || kept == staysUntaken && !saves(request, file)) {
+				w.answerFile(response, request, file, me)
+				return
+			}
+			if err == nil && !taking(request) && !inOwnWindow(request) && drawnAlone(request, file) {
+				w.serveBlurred(response, request, data, asStill(request, file))
+				return
+			}
+			if err == nil {
+				err = refuseStaying()
+			}
 		}
 		var refusal *slackapi.Error
 		if !errors.As(err, &refusal) {
@@ -94,6 +109,36 @@ func (w *web) serveFile(pages http.Handler) http.HandlerFunc {
 	}
 }
 
+// taking says whether a file's address is opened to download it.
+func taking(request *http.Request) bool {
+	query := request.URL.Query()
+	return query.Get("download") != "" && query.Get("thumb") == ""
+}
+
+// saves says whether a browser saves what it is given at a file's address: asked
+// to, or in a window of its own, of a kind no window shows. The messenger's
+// screens read one of those to draw it.
+func saves(request *http.Request, file store.File) bool {
+	query := request.URL.Query()
+	return taking(request) || inOwnWindow(request) && query.Get("thumb") == "" && !query.Has("page") && !servedfiles.Decide(file.Name, file.Mimetype, false).InPlace()
+}
+
+// drawnAlone says whether a file's address is opened for a picture: a picture's
+// own, or a clip's still.
+func drawnAlone(request *http.Request, file store.File) bool {
+	query := request.URL.Query()
+	return query.Get("thumb") != "" || strings.HasPrefix(file.Mimetype, "image/") && !query.Has("page") && !query.Has("canvas")
+}
+
+// asStill is a file as its address asks for it: its still picture, for one
+// opened for that.
+func asStill(request *http.Request, file store.File) store.File {
+	if request.URL.Query().Get("thumb") != "" {
+		file.StoredKey, file.Mimetype, file.Name = file.ThumbKey, "image/jpeg", file.ID+".jpg"
+	}
+	return file
+}
+
 // answerFile answers what an address asks of a file its reader (me, nobody where
 // none is known) may read: a canvas as an export downloads it, a PDF's page, a
 // clip's still picture, or its bytes.
@@ -109,7 +154,7 @@ func (w *web) answerFile(response http.ResponseWriter, request *http.Request, fi
 		w.servePDFPage(response, request, data, file)
 		return
 	}
-	taken := !still && query.Get("download") != ""
+	taken := taking(request)
 	// A shared channel's file its host keeps is fetched from there.
 	if file.StoredKey == "" && strings.HasPrefix(file.URL, hostFilePrefix) && !still {
 		if taken {
@@ -118,9 +163,7 @@ func (w *web) answerFile(response http.ResponseWriter, request *http.Request, fi
 		w.serveHostFile(response, request, file)
 		return
 	}
-	if still {
-		file.StoredKey, file.Mimetype, file.Name = file.ThumbKey, "image/jpeg", file.ID+".jpg"
-	}
+	file = asStill(request, file)
 	if file.StoredKey == "" {
 		http.NotFound(response, request)
 		return

@@ -8,7 +8,7 @@ import { kindOf, markOf } from "./fileKinds";
 import { whyFileWontOpen } from "./hostRefusal";
 import * as I from "./icons";
 import type { ShownFile } from "./MessageFiles";
-import { words } from "./words";
+import { words, type Words } from "./words";
 
 /** One in a row or a tile: what stands for its kind where it doesn't come. */
 export function SmallPicture({ file, alt = "", className }: { file: Pick<ShownFile, "name" | "mimetype" | "url">; alt?: string; className?: string }) {
@@ -16,6 +16,11 @@ export function SmallPicture({ file, alt = "", className }: { file: Pick<ShownFi
   if (missed && missed === file.url) return <span className="m-file-mark" data-kind={kindOf(file)}>{markOf(file.name, file.mimetype)}</span>;
   return <img className={className} src={file.url} alt={alt} loading="lazy" onError={() => setMissed(file.url)} />;
 }
+
+/** Why a file isn't opened, or only not downloaded, where the reader is (fileStays.ts). */
+export const StaysLine = ({ t, file }: { t: Words; file: Pick<ShownFile, "stays"> }) => (
+  <p className="m-file-stays"><I.Lock size={16} /> {t(file.stays === "all" ? "fileStays" : "fileStaysTaken")}</p>
+);
 
 /** One a message, a tab or a file's details shows, drawn by its own place
  * (children): where it doesn't come, a quiet box with its name, why — the

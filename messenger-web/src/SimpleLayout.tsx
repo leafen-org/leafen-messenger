@@ -4,6 +4,7 @@
 // and over anything else the way to where the reader is, each step of it a way
 // back. What each of them shows is the same screen's as ever, one at a time
 // (oneAtATime.ts, simple.css).
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
 import { Fragment, useState, type ReactNode } from "react";
 
@@ -39,8 +40,10 @@ export function SimpleTop({ t, language, search, me, sidebar }: {
       <RecentMenu t={t} />
       {search}
       <ThemeDrawn />
-      {me && <ProfileMenu t={t} language={language} me={me} size={28} />}
-      <NewMenu t={t} sidebar={sidebar} me={me?.id ?? ""} />
+      <Boxes>
+        {me && <ProfileMenu t={t} language={language} me={me} size={28} />}
+        <NewMenu t={t} sidebar={sidebar} me={me?.id ?? ""} />
+      </Boxes>
       <IconButton label={t("help")} onClick={() => broadcast({ type: "open_shortcuts" })}><I.Help size={18} /></IconButton>
       <IconButton label={t("simpleOff")} onClick={() => setSimple(false)}><I.OpenInNew size={18} /></IconButton>
       {welcoming && <SimpleWelcome t={t} onClose={welcomed} />}

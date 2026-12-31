@@ -5,6 +5,7 @@
 // (CodeStateMark.tsx).
 import { useSyncExternalStore } from "react";
 
+import type { AgentChannelChangedEvent, AgentSessionEvent } from "./agentsWire.generated";
 import type { LiveEvent } from "./live";
 import type { RawChannel } from "./raw";
 
@@ -58,9 +59,10 @@ export const useCodeState = (id: string): CodeState | undefined => useSyncExtern
 /** A conversation as an event about its session or its pull request leaves it. */
 export function withCodeEvent(old: RawChannel, event: LiveEvent): RawChannel {
   if (event.type === "agent_session") {
-    return { ...old, properties: { ...old.properties, agent_session: { status: String(event.status), date_status_processing_expire: Number(event.date_status_processing_expire ?? 0) } } };
+    const { status, date_status_processing_expire = 0 } = event as unknown as AgentSessionEvent;
+    return { ...old, properties: { ...old.properties, agent_session: { status, date_status_processing_expire } } };
   }
-  return { ...old, properties: { ...old.properties, code_channel: { pr_status: String(event.pr_status ?? "") } } };
+  return { ...old, properties: { ...old.properties, code_channel: { pr_status: (event as unknown as AgentChannelChangedEvent).pr_status } } };
 }
 
 // Whether agents work in a thread of the reader's, as the threads' counts say (useThreadsWait.ts).

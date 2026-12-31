@@ -39,6 +39,9 @@ let alone = new Set<string>();
 let archived = new Set<string>();
 // How many are in each channel, as the reading and what changed since say.
 let members: Record<string, number | undefined> = {};
+// The workspaces each channel is in, by their IDs ("*" for one of the whole
+// organization's): a direct message is in none.
+let placed: Record<string, string> = {};
 // The conversations the reader is in.
 let joined = new Set<string>();
 
@@ -47,10 +50,13 @@ let alike: Record<string, string> = {};
 
 const same = (one: Set<string>, other: Set<string>) => one.size === other.size && [...one].every((id) => other.has(id));
 
+const placedAs = (one: Pick<RawChannel, "internal_team_ids" | "context_team_id" | "is_org_shared">) =>
+  one.internal_team_ids?.length ? one.internal_team_ids.join(",") : one.is_org_shared ? "*" : (one.context_team_id ?? "");
+
 /** Keeps what the workspace's channels are called and which are private, as
  * they are read and as they change; one that is no longer the reader's to
  * see loses its name. */
-export function keepChannelNames(channels: Pick<RawChannel, "id" | "name" | "is_private" | "is_im" | "is_mpim" | "is_member" | "is_archived" | "num_members" | "is_ext_shared" | "conversation_host_id" | "nobody_more_by_host">[]) {
+export function keepChannelNames(channels: Pick<RawChannel, "id" | "name" | "is_private" | "is_im" | "is_mpim" | "is_member" | "is_archived" | "num_members" | "is_ext_shared" | "conversation_host_id" | "nobody_more_by_host" | "internal_team_ids" | "context_team_id" | "is_org_shared">[]) {
   const now = new Set(channels.map((one) => one.id));
   const next: Record<string, string | null> = {};
   for (const id of here) if (!now.has(id)) next[id] = null;
@@ -59,6 +65,7 @@ export function keepChannelNames(channels: Pick<RawChannel, "id" | "name" | "is_
   here = now;
   const closed = new Set(channels.filter((one) => one.is_private && !one.is_im && !one.is_mpim).map((one) => one.id));
   alone = new Set(channels.filter((one) => closed.has(one.id) && one.is_member && one.num_members === 1).map((one) => one.id));
+  const shut = archived;
   archived = new Set(channels.filter((one) => one.is_archived).map((one) => one.id));
   members = Object.fromEntries(channels.map((one) => [one.id, one.num_members]));
   const were = joined;
@@ -66,7 +73,10 @@ export function keepChannelNames(channels: Pick<RawChannel, "id" | "name" | "is_
   copies = new Set(channels.filter((one) => one.conversation_host_id).map((one) => one.id));
   fixed = new Set(channels.filter((one) => one.nobody_more_by_host).map((one) => one.id));
   const outside = new Set(channels.filter((one) => one.is_ext_shared && !one.is_im && !one.is_mpim).map((one) => one.id));
-  if (others || !same(joined, were) || !same(closed, locked) || !same(outside, shared)) {
+  const stood = placed;
+  placed = Object.fromEntries(channels.map((one) => [one.id, one.is_im || one.is_mpim ? "" : placedAs(one)]));
+  const moved = channels.some((one) => stood[one.id] !== placed[one.id]);
+  if (others || moved || !same(archived, shut) || !same(joined, were) || !same(closed, locked) || !same(outside, shared)) {
     locked = closed;
     shared = outside;
     for (const tell of heard) tell();
@@ -109,6 +119,9 @@ export function useChannelLocked(id: string, known = false): boolean {
   return kept ?? known;
 }
 
+/** The same of whether it is archived. */
+export const useChannelArchived = (id: string): boolean => useSyncExternalStore(hear, () => archived.has(id));
+
 /** The same of whether it is shared with another organization. */
 export function useChannelShared(id: string, known = false): boolean {
   const kept = useSyncExternalStore(hear, () => (here.has(id) ? shared.has(id) : undefined));
@@ -133,6 +146,11 @@ export const useOpensHere = (id: string) => useSyncExternalStore(hear, () => her
 
 /** Whether the reader is in a conversation, by the same reading. */
 export const useJoined = (id: string) => useSyncExternalStore(hear, () => joined.has(id));
+
+/** The workspaces a channel is in, "*" for each of the organization's: undefined for one the reading didn't bring. */
+export const useChannelPlaced = (id: string): string | undefined => useSyncExternalStore(hear, () => placed[id]);
+
+export const channelPlacedNow = (id: string): string | undefined => placed[id];
 
 /** Draws again as any of them changes. */
 export const useChannelNames = () => useSyncExternalStore(hear, () => names);

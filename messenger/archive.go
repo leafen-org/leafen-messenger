@@ -101,18 +101,23 @@ func (w *web) freezeCopy(ctx context.Context, me caller, channel store.Channel, 
 	if err != nil {
 		return err
 	}
+	// Ended and archived together: one no more shared here is never left open.
+	one := w.archiving(me, channel, true, organization, true)
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		if err := writer.EndCopy(channel.PK, w.now()); err != nil {
 			return err
 		}
-		return auditShared(writer, me, channel.PK, "external_shared_channel_disconnected", host, nil, w.now())
+		if err := auditShared(writer, me, channel.PK, "external_shared_channel_disconnected", host, nil, w.now()); err != nil || channel.Archived {
+			return err
+		}
+		return w.keepSet(writer, me, &one)
 	}); err != nil {
 		return err
 	}
 	// Files of people here still only at the host are asked for at once.
 	w.own.look()
 	if !channel.Archived {
-		if err := w.archiveBy(ctx, me, channel, true, organization, true); err != nil || !shared {
+		if err := w.tellArchived(ctx, me, one, true, true); err != nil || !shared {
 			return err
 		}
 	}
@@ -137,45 +142,62 @@ func (w *web) archiveBy(ctx context.Context, me caller, channel store.Channel, a
 			return err
 		}
 	}
-	subtype, text := "channel_archive", "archived the channel"
+	one := w.archiving(me, channel, archive, organization, freezing)
+	if err := me.data.Write(ctx, func(writer *store.Writer) error { return w.keepSet(writer, me, &one) }); err != nil {
+		return err
+	}
+	return w.tellArchived(ctx, me, one, archive, freezing)
+}
+
+// archiving is a channel archived or brought back, with the line that says so.
+func (w *web) archiving(me caller, channel store.Channel, archive bool, organization string, freezing bool) saidSet {
+	one := saidSet{channel: channel, subtype: "channel_archive", text: "archived the channel", fields: map[string]string{}}
 	if !archive {
-		subtype, text = "channel_unarchive", "un-archived the channel"
+		one.subtype, one.text = "channel_unarchive", "un-archived the channel"
 	}
 	// Its line says so: it is no more to be brought back.
-	fields := map[string]string{}
 	if archive && freezing {
-		fields["frozen"] = "1"
+		one.fields["frozen"] = "1"
 	}
 	if organization != "" {
-		fields["username"] = organization
+		one.fields["username"] = organization
 	}
-	_, err := w.saySet(ctx, me, channel, func(writer *store.Writer) error {
-		if err := writer.SetArchived(channel.PK, archive, w.now()); err != nil || !isChannel(channel.Kind) {
+	one.change = func(writer *store.Writer) error {
+		if err := writer.SetArchived(channel.PK, archive, w.now()); err != nil {
 			return err
+		}
+		// A copy brought back here, still shared, heard nothing of its host
+		// while archived: what was said meanwhile comes, as when it is shared
+		// again.
+		if !archive && channel.Copy {
+			if err := writer.Fill(channel.PK); err != nil {
+				return err
+			}
+		}
+		if !isChannel(channel.Kind) {
+			return nil
 		}
 		details := map[string]any{}
 		if organization != "" {
 			details["organization_name"] = organization
 		}
-		return w.audit(writer, me, subtype, channelEntity(channel), details)
-	},
-		subtype, text, fields)
-	if err != nil {
+		return w.audit(writer, me, one.subtype, channelEntity(channel), details)
+	}
+	return one
+}
+
+// tellArchived tells whoever sees a channel that it is archived, or back.
+func (w *web) tellArchived(ctx context.Context, me caller, one saidSet, archive, freezing bool) error {
+	if _, err := w.tellSet(ctx, me, one); err != nil {
 		return err
 	}
-	said := realtime.Event{"type": archiveEvent(channel, archive), "channel": channel.ID, "user": me.user.ID}
+	said := realtime.Event{"type": archiveEvent(one.channel, archive), "channel": one.channel.ID, "user": me.user.ID}
 	if archive && freezing {
 		said["is_frozen"] = true
 	}
-	w.tellChannel(ctx, me, channel, said)
-	// A copy brought back here, still shared, heard nothing of its host
-	// while archived: what was said meanwhile comes, as when it is shared
-	// again.
-	if !archive && channel.Copy {
-		if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.Fill(channel.PK) }); err != nil {
-			return err
-		}
-		w.federation.fill(channel.PK)
+	w.tellChannel(ctx, me, one.channel, said)
+	if !archive && one.channel.Copy {
+		w.federation.fill(one.channel.PK)
 	}
 	return nil
 }

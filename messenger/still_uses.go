@@ -20,40 +20,29 @@ import (
 // account on the server is the server's to keep. An app hears what the Web
 // API answers, nothing more.
 
-// stillUsed is one of those services: its name on the server, and what the
-// caller calls it.
-type stillUsed struct {
-	Service string `json:"service"`
-	Name    string `json:"name"`
-}
-
 // stillUses is what the call that took person out answers.
 func (w *web) stillUses(ctx context.Context, me caller, person store.Person) slackapi.Result {
-	answer := slackapi.Result{}
 	if w.checks.StillUsed == nil || me.app != "" || me.acting != "" || me.bot != "" || me.itself || person.Invited || person.AccountID == "" {
-		return answer
+		return slackapi.Result{}
 	}
 	still, err := w.checks.StillUsed(ctx, me.account, person.AccountID)
 	if err != nil {
 		// They are out of the workspace already, which is what was asked.
 		guard.Failed("services still used", err)
-		return answer
+		return slackapi.Result{}
 	}
 	if len(still.Services) == 0 {
-		return answer
+		return slackapi.Result{}
 	}
-	used, names := []stillUsed{}, []string{}
+	used, names := []stillUsedWire{}, []string{}
 	for _, one := range still.Services {
-		used, names = append(used, stillUsed{Service: one.Name, Name: one.Called}), append(names, one.Called)
+		used, names = append(used, stillUsedWire{Service: one.Name, Name: one.Called}), append(names, one.Called)
 	}
-	answer["still_uses"], answer["server_administrator"] = used, still.Administers
-	if still.Account != "" {
-		answer["server_account"] = still.Account
-	}
+	answer := adminUserOutAnswer{StillUses: used, ServerAdministrator: &still.Administers, ServerAccount: still.Account}
 	if me.account.Key() {
-		answer["response_metadata"] = map[string]any{"messages": []string{w.stillUsesSaid(still, strings.Join(names, ", "))}}
+		answer.ResponseMetadata = &messagesMetadataWire{Messages: []string{w.stillUsesSaid(still, strings.Join(names, ", "))}}
 	}
-	return answer
+	return slackapi.Answer(answer)
 }
 
 // stillUsesSaid is that in words, for a person's agent.

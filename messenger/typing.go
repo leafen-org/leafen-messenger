@@ -43,7 +43,8 @@ type typedIn struct {
 // it: a place is an ID and a time, and one person is told of in a few places
 // every few seconds, however many their client names.
 func (w *web) heardTyping(person account.Identity, event realtime.Event) {
-	if event["type"] != "typing" {
+	// Reading, which a key that only reads opens the line for, tells nobody.
+	if event["type"] != "typing" || person.Grade == account.GradeRead {
 		return
 	}
 	channelID, _ := event["channel"].(string)

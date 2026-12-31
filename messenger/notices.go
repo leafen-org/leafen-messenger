@@ -70,11 +70,11 @@ func (service *Service) startNotices() {
 	}
 	opening.Once(func() {
 		files := currentFile{service: service}
-		push := server.PushOutbox(delivery.PushQueue{Store: files, Table: "messenger_push_outbox", Operation: "messenger-push",
+		push := server.PushOutbox(delivery.PushQueue{Store: files, Table: "messenger_push_outbox", Data: Name, Operation: "messenger-push",
 			Service: Name, Push: service.pushOf, Unread: service.unreadOf})
-		posts := server.PushOutbox(delivery.PushQueue{Store: files, Table: "messenger_post_outbox", Operation: "messenger-post-push",
+		posts := server.PushOutbox(delivery.PushQueue{Store: files, Table: "messenger_post_outbox", Data: Name, Operation: "messenger-post-push",
 			Service: Name, Push: service.postPushOf})
-		mail := server.MailOutbox(delivery.MailQueue{Store: files, Table: "messenger_mail_outbox", Operation: "messenger-mail",
+		mail := server.MailOutbox(delivery.MailQueue{Store: files, Table: "messenger_mail_outbox", Data: Name, Operation: "messenger-mail",
 			Letter: service.letterOf})
 		service.mu.Lock()
 		service.notices.push, service.notices.posts, service.notices.mail = push, posts, mail

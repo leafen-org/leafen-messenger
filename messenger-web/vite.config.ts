@@ -63,7 +63,8 @@ function installManifest(): Plugin {
 export default defineConfig({
   base: "/messenger/",
   plugins: [
-    react(),
+    // A way through the screens said in a line is drawn whole (shared-web/src/waysWhole).
+    react({ jsxImportSource: "@leafen/shared-web/waysWhole" }),
     installManifest(),
     // Its light or dark and its theme from the first, as this browser keeps them (src/palette.ts).
     servicePage({

@@ -54,7 +54,7 @@ export function ConnectRequestsRow(props: { t: Words; place: string; channel: st
 function LinksEnding({ t, place }: { t: Words; place: string }) {
   const read = useRead<number>(`links-ending ${place}`, async () => {
     const answer = await callMethod("admin.rules.get", { team_id: place });
-    return answer.ok ? { items: [Number(answer.member_invite_links ?? 0)], next: "" } : { why: answer.error };
+    return answer.ok ? { items: [answer.member_invite_links ?? 0], next: "" } : { why: answer.error };
   });
   useLive((event) => {
     if (event.type === "invites_changed") read.reload();

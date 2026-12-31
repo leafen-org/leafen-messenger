@@ -10,6 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"leafen.org/leafen/leafen-messenger/messenger/slackexport"
+	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
 // TestBridge joins a channel of one messenger to a channel of another that
@@ -178,6 +181,29 @@ func TestBridge(t *testing.T) {
 	// The two left of those said here and there, and the app's.
 	if here, there := len(history(here, channel)), len(history(there, plans)); here != 3 || there != 3 {
 		t.Fatalf("%d messages here and %d there, not the 3 that are left", here, there)
+	}
+	// A bot of Slack's here already is an app's until what it writes says it is a workflow's.
+	service.web.bridges.mu.Lock()
+	toSlack := service.web.bridges.joined[channel].line
+	service.web.bridges.mu.Unlock()
+	var requests store.User
+	if err := toSlack.data.Write(t.Context(), func(writer *store.Writer) (err error) {
+		if requests, err = writer.ImportedUser(toSlack.workspace.Org, "U0FLOWS", "Requests", "", "", true, time.Now()); err != nil {
+			return err
+		}
+		return writer.Bring(toSlack.link.Team, "U0FLOWS", "user", requests.ID, "")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, workflow := range []bool{false, true} {
+		wrote := slackexport.Message{User: "U0FLOWS", BotID: "B0FLOWS", Username: "Requests"}
+		wrote.BotProfile.Workflow = workflow
+		if _, err := toSlack.carrying(t.Context(), wrote); err != nil {
+			t.Fatal(err)
+		}
+		if bot := ok(t, call(t, here, admin, "users.info", map[string]string{"user": requests.ID}), "the bot")["user"].(map[string]any); bot["is_workflow_bot"] != workflow {
+			t.Fatalf("a workflow's is %v, not %v", bot["is_workflow_bot"], workflow)
+		}
 	}
 	if kept := ok(t, call(t, here, admin, "bridges.info", nil), "info"); kept["trouble"] != "" || strings.Contains(strings.ToLower(manifestText(kept)), "xoxb-") {
 		t.Fatalf("the connection: %v", kept)

@@ -32,6 +32,8 @@ const STARTING = "starting ";
 // What starts one with nobody asking for it, by how it was started.
 const HAPPENED = new Set(["reaction", "keyword", "joined", "list_item", "event"]);
 let pressed = 0;
+// Whether a run waits for someone to press a button of its message, whoever and whenever.
+const waitsPress = (run: Run) => run.status === "waiting" && !run.form && /^(send_|reply)/.test(run.waiting_for?.type ?? "");
 // Which of a run's forms waits: its step, and its turn where that step is repeated.
 const turnOf = (run: Run) => `${run.form?.step} ${run.done}`;
 
@@ -61,9 +63,9 @@ export function Runs(props: {
   const joined = useRef(new Set<string>());
   const drawn = useRef(runs);
   drawn.current = runs;
-  // One that ended stays at the bottom a while; one that waits on for whoever presses its button has no more to say either.
+  // One that ended stays at the bottom a while; one that waits for a press of its message's button has no more to say either.
   const endLater = (id: string) =>
-    window.setTimeout(() => setRuns((now) => now.filter((one) => one.id !== id || one.status === "running" || (one.status === "waiting" && !one.waiting_for?.stays))), ENDED_MS);
+    window.setTimeout(() => setRuns((now) => now.filter((one) => one.id !== id || one.status === "running" || (one.status === "waiting" && !waitsPress(one)))), ENDED_MS);
   // A form taken out into a window of its own, by its run: the step and the turn it is of. Its pill is gone while it is
   // filled in there; once the run goes on, it is this screen's again.
   const elsewhere = useRef(new Map<string, string>());
@@ -94,7 +96,7 @@ export function Runs(props: {
       mine.current.delete(run.id);
       joined.current.delete(run.id);
       endLater(run.id);
-    } else if (run.waiting_for?.stays) endLater(run.id);
+    } else if (waitsPress(run)) endLater(run.id);
   };
   // A form sent in is gone at once, never to be opened again; found sent in before, from elsewhere, its run is too. A
   // run told of since stands as it was told, its next form open.

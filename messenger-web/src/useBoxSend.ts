@@ -10,6 +10,7 @@ import { BOX_LIMIT } from "./boxLimit";
 import { caretToEnd, giveBack, type Composing } from "./boxWords";
 import type { Conversation } from "./Frame";
 import { joinWords } from "./joinedWords";
+import { ByPlace } from "./renumbered";
 import { openSnippet } from "./snippetKeys";
 import { fromEditor, toText, trimmedStart, type RichElement } from "./richtext";
 import type { Said } from "./scheduled";
@@ -25,7 +26,7 @@ export type Failed = { why: string; command?: string };
 
 // Why a send failed at a place whose box had gone by then (another
 // conversation opened), told when the box there opens again.
-export const failedAt = new Map<string, Failed>();
+export const failedAt = new ByPlace<Failed>();
 
 /** What a box held, taken to be sent — with putting it back, saying why,
  * when it didn't go — or that it was empty, or refused (too long) and kept. */
@@ -238,6 +239,7 @@ export function useBoxSend(o: {
     const edit = o.editing;
     if (attach.has && !edit && attach.shares() && current && !(await mayShare("file", reachOf(current)))) return;
     if (o.inlineEdit) {
+      if (!(await attach.describe("save"))) return;
       const words = held(), files = o.files(), shown = attach.shown(o.me), { onSave } = o.inlineEdit;
       if (words === "refused" || (words === "empty" && files.length === 0)) return;
       return void handAll(words, () => (words === "empty" ? onSave("", undefined, files, shown, o.alsoChannel) : onSave(words.text, words.blocks, files, shown, o.alsoChannel)));
@@ -245,6 +247,7 @@ export function useBoxSend(o: {
     const give = giveRef.current?.();
     if (give && current && !(await mayShare("canvas", reachOf(current)))) return;
     if (how !== "draft" && !(await mayCall(edit && how === "save"))) return;
+    if (how !== "draft" && !(await attach.describe(edit && how === "save" ? "save" : "sendWord"))) return;
     if (edit) {
       const words = held(), waiting = o.files();
       if (words === "refused" || (words === "empty" && waiting.length === 0)) return;
@@ -287,6 +290,7 @@ export function useBoxSend(o: {
     const sendFiles = o.onSendFiles;
     if (!sendFiles || (current && !(await mayShare("file", reachOf(current))))) return;
     const files = attach.beside(given);
+    if (!(await attach.describe("sendWord", files.at))) return filesBack(files, KEPT);
     let pictures: ReturnType<TakenFiles["pictures"]> = [];
     const why = await sendFiles("", undefined, onceUp(files, "empty", () => {
       pictures = files.pictures();
@@ -303,7 +307,7 @@ export function useBoxSend(o: {
     if (attach.shares() && current && !(await mayShare("file", reachOf(current)))) return;
     const give = giveRef.current?.();
     if (give && current && !(await mayShare("canvas", reachOf(current)))) return;
-    if (!(await mayCall(true))) return;
+    if (!(await mayCall(true)) || !(await attach.describe("schedule"))) return;
     const words = held();
     let waited = false;
     if (words === "refused" || (words === "empty" && !attach.has)) return;

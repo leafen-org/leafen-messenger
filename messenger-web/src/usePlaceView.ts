@@ -4,6 +4,7 @@
 // reader is no longer in, or the only one, shows all.
 import { useCallback, useMemo, useState } from "react";
 
+import { useKeepsPlaces } from "./adminPlaces";
 import type { Place } from "./sidebar";
 
 const VIEW = "messenger.placeView";
@@ -52,6 +53,7 @@ export function usePlaceView(places: Place[]): {
     return picked.length > 0 ? picked : places;
   }, [order, places]);
   const view = shown.length > 1 && shown.some((one) => one.id === kept) ? kept : "";
+  useKeepsPlaces(places, view);
   return { view, setView, shown, setShown, frame: { places: shown, allPlaces: places, placeView: view, onPlaceView: setView, onPlacesShown: setShown } };
 }
 

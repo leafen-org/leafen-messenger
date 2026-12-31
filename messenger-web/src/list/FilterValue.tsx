@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 
 import { MonthPicker } from "../Calendar";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
+import { Namesake } from "../Namesake";
 import { listed } from "../namesSaid";
 import { calledBy } from "../peopleNames";
 import { emojiOf } from "../Presence";
@@ -29,7 +31,8 @@ function takes(list: Here, column: Column, typed = ""): Taken[] | null {
   // Whoever looks, then the people in the list; the others once they are looked for.
   const viewer = { id: VIEWER, name: t("viewerWord") };
   const people = list.people.filter((one) => list.seen.includes(one.id) || (typed && !one.apart));
-  return [...(viewer.name.toLowerCase().includes(typed) ? [viewer] : []), ...found(people.map(({ id, name }) => ({ id, name, show: <><Avatar name={name} size={20} id={id} /> <span>{name}</span></> })))];
+  const offered = people.map(({ id, name }) => ({ id, name, show: <><Avatar name={name} size={20} id={id} /> <span>{name} <Namesake id={id} /></span></> }));
+  return [...(viewer.name.toLowerCase().includes(typed) ? [viewer] : []), ...found(offered)];
 }
 
 /** What a value a filter takes is called. */
@@ -82,12 +85,12 @@ export function FilterAsks({ column, filter, onChange }: { column: Column; filte
   return (
     <div className="m-list-filter-asks">
       <div className="m-view-line">
-        <select value={filter.operator} aria-label={t("operatorWord")} onChange={(event) => onChange({ operator: event.target.value })}>
+        <ListPick value={filter.operator} aria-label={t("operatorWord")} onChange={(event) => onChange({ operator: event.target.value })}>
           {/* One a caller of the Web API gave, which this field isn't asked here, says itself. */}
           {[...new Set([...operatorsOf(column), filter.operator])].map((operator) => <option key={operator} value={operator}>{t(operatorWord(column, operator))}</option>)}
-        </select>
+        </ListPick>
         {filter.operator.endsWith("empty") ? null : days ? (
-          <select value={picking ? "day" : word} aria-label={t("valueWord")} onChange={(event) => {
+          <ListPick value={picking ? "day" : word} aria-label={t("valueWord")} onChange={(event) => {
             const on = event.target.value === "day";
             setPicking(on);
             set(on ? "" : event.target.value);
@@ -95,12 +98,12 @@ export function FilterAsks({ column, filter, onChange }: { column: Column; filte
             <option value="">{t("pickValue")}</option>
             {Object.entries(RELATIVE).map(([name, { word: called }]) => <option key={name} value={name}>{t(called)}</option>)}
             <option value="day">{t("filterDayPick")}</option>
-          </select>
+          </ListPick>
         ) : picks ? null : holds === "checkbox" ? (
-          <select value={word} aria-label={t("valueWord")} onChange={(event) => set(event.target.value)}>
+          <ListPick value={word} aria-label={t("valueWord")} onChange={(event) => set(event.target.value)}>
             <option value="">{t("pickValue")}</option>
             {["true", "false"].map((one) => <option key={one} value={one}>{calledOf(list, column, one)}</option>)}
-          </select>
+          </ListPick>
         ) : (
           <input type={holds === "number" || holds === "rating" ? "number" : "text"} value={word} aria-label={t("valueWord")} placeholder={t("valueWord")} onChange={(event) => set(event.target.value)} />
         )}

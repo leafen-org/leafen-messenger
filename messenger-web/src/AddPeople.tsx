@@ -16,8 +16,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { sayDone } from "./act";
 import { callMethod, type SlackAnswer } from "./api";
 import { AT, ChannelWords, useChannelLocked } from "./channelMark";
+import { namesChannel } from "./channelName";
 import type { ConversationNamed } from "./conversationsWire.generated";
-import { readEvery } from "./every";
 import { broadcast } from "./liveBus";
 import { Over } from "./Confirm";
 import { acts, useChannelRules } from "./channelRules";
@@ -33,11 +33,12 @@ import * as I from "./icons";
 import { JoinAs, useAsksFirst } from "./JoinAs";
 import { Avatar } from "./ui";
 import type { Words } from "./words";
-import { calledBy } from "./peopleNames";
+import { usePlace } from "./adminPlaces";
+import { useIsIn } from "./peopleIn";
+import { calledBy, soCalledFirst } from "./peopleNames";
 import type { InviteAccount, InviteSent } from "./invitesWire.generated";
 import { useWhoHas } from "./whoHas";
 import { AccountPicture } from "./ServerAccounts";
-import type { UserObject } from "./usersWire.generated";
 import { FIRST_CHOICES, OutsideSteps, type OutsideChoices, type OutsideStep } from "./OutsideSteps";
 
 // How many are suggested at a time; the rest are found by name.
@@ -96,24 +97,12 @@ export function AddPeople(props: {
   const invites = useInvitesOutside();
   const outside = Boolean(props.outside) && invites, server = Boolean(props.server) && invites;
   const rules = useChannelRules(props.channel.id);
-  // A new channel in its place is made by who may archive it, no guest.
-  const guest = useGuest(), renews = !guest && acts(rules, "can_archive");
-  // The people of the channel's workspaces, once read; null for anyone.
-  const [placed, setPlaced] = useState<Set<string> | null>(null);
-  const teams = props.teams?.join(",") ?? "";
-  useEffect(() => {
-    if (!teams) return;
-    let alive = true;
-    void Promise.all(teams.split(",").map((team) => readEvery<UserObject>("users.list", "members", { team_id: team }))).then((answers) => {
-      if (!alive) return;
-      const ids = new Set<string>();
-      for (const answer of answers) if (answer.ok) for (const one of answer.items) ids.add(one.id);
-      setPlaced(ids);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [teams]);
+  // A new channel in its place is made by who may archive it, no guest, and takes its name: not one no channel is made by.
+  const guest = useGuest(), renews = !guest && acts(rules, "can_archive") && namesChannel(props.channel.name);
+  // The people of the channel's workspaces, and the one whoever is new comes into with it: of several, the first the
+  // reader is in.
+  const isIn = useIsIn(props.teams);
+  const place = usePlace(props.teams?.[0]), at: Record<string, string> = place ? { team_id: place.id } : {};
   const [warned, setWarned] = useState(!props.isPrivate || Boolean(props.onSkip || props.add));
   const [fresh, setFresh] = useState(false);
   const [chosen, setChosen] = useState<Picked[]>([]);
@@ -141,37 +130,45 @@ export function AddPeople(props: {
   const guests = rules.prefs.guest_access?.enabled !== false;
   const as = guests ? choices.as : "member";
   // Whether whoever is new waits for an administrator's yes.
-  const asking = useAsksFirst(props.me ?? "", as, chosen.some((one) => isMail(one) || one.account));
+  const asking = useAsksFirst(props.me ?? "", as, chosen.some((one) => isMail(one) || one.account), at);
   const wanted = query.trim().toLowerCase();
   const address = !all && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wanted) ? wanted : "";
   const holder = useWhoHas(address);
-  const suggested = props.people.filter(
-    (person) => !props.members.includes(person.id) && !chosen.some((one) => one.id === person.id) && (calledBy(person, wanted) || person.id === holder) && (!placed || placed.has(person.id)),
-  ).slice(0, MOST_SUGGESTED);
-  // An email no one here has is someone of another organization's.
-  const outsider = outside && address && !chosen.some((one) => one.id === `email:${wanted}`) && !suggested.some((one) => one.id === holder) ? wanted : "";
+  // Whoever has it is in the channel already: said, and nobody to add.
+  const there = holder && props.members.includes(holder) ? holder : "";
+  const suggested = soCalledFirst(props.people.filter(
+    (person) => !props.members.includes(person.id) && !chosen.some((one) => one.id === person.id) && (calledBy(person, wanted) || person.id === holder) && isIn(person.id),
+  ), query).slice(0, MOST_SUGGESTED);
   // Those of organizations connected already are found by name too, after its own people.
   const connected = useConnectedPeople(outside);
-  const abroad = !wanted ? [] : connected.filter((person) => !props.members.includes(person.id) && !chosen.some((one) => one.id === person.id)
-    && !props.people.some((one) => one.id === person.id) && calledBy(person, wanted)).slice(0, MOST_SUGGESTED - suggested.length);
-  // Those of the server's accounts who match, read again as one types.
+  const abroad = !wanted ? [] : soCalledFirst(connected.filter((person) => !props.members.includes(person.id) && !chosen.some((one) => one.id === person.id)
+    && !props.people.some((one) => one.id === person.id) && (calledBy(person, wanted) || person.id === holder)), query).slice(0, MOST_SUGGESTED - suggested.length);
+  // Those of the server's accounts who match, read again as one types: by name, and in an organization of several
+  // workspaces, whose own people are all that is named, by the whole of an address.
   const [found, setFound] = useState<{ words: string; people: InviteAccount[] }>({ words: "", people: [] });
-  const looks = server && !all && wanted !== "";
+  const looks = !all && (server ? wanted !== "" : outside && address !== "");
   useEffect(() => {
     if (!looks) return;
     let current = true;
     const soon = setTimeout(() => {
-      void callMethod("users.invites.accounts", { query: wanted }).then((answer) => current && setFound({ words: wanted, people: answer.ok ? answer.people : [] }));
+      void callMethod("users.invites.accounts", { query: wanted, ...at }).then((answer) => current && setFound({ words: wanted, people: answer.ok ? answer.people : [] }));
     }, 150);
     return () => {
       current = false;
       clearTimeout(soon);
     };
-  }, [looks, wanted]);
-  const unplaced: Picked[] = !looks || found.words !== wanted ? [] : found.people
+  }, [looks, wanted, place?.id]);
+  // One address is one person's: nobody is offered twice for it.
+  const held = there !== "" || [...suggested, ...abroad].some((one) => one.id === holder);
+  const picked = address !== "" && chosen.some((one) => one.id === holder || (one.account?.email ?? one.name).toLowerCase() === address);
+  const unplaced: Picked[] = !looks || found.words !== wanted || (address && (held || picked)) ? [] : found.people
     .filter((one) => !one.is_member && !chosen.some((other) => other.account?.id === one.id))
     .map((one) => ({ id: `account:${one.id}`, name: one.name, account: one }))
     .slice(0, MOST_SUGGESTED);
+  // Until it is known whose an address is, nobody is offered for it; one nobody here has is someone new's.
+  const asked = address !== "" && (holder === undefined || (looks && found.words !== wanted));
+  const outsider = outside && address && !asked && !held && !picked && !unplaced.some((one) => one.account!.email.toLowerCase() === address) ? wanted : "";
+  const nameOf = (id: string) => props.people.find((one) => one.id === id)?.name ?? connected.find((one) => one.id === id)?.name ?? wanted;
   const first = suggested[0] ?? abroad[0] ?? (outsider ? { id: `email:${outsider}`, name: outsider } : unplaced[0]);
   const byEmail = chosen.filter(isMail);
   const byName = connected.filter((person) => chosen.some((one) => one.id === person.id));
@@ -186,12 +183,20 @@ export function AddPeople(props: {
     setQuery("");
   };
   const chips = useChipPick(chosen.length, (at) => setChosen((now) => now.filter((_, other) => other !== at)));
+  // Enter pressed before it is known whose the address is takes them as it is.
+  const [pressed, setPressed] = useState("");
+  useEffect(() => {
+    if (!pressed || asked) return;
+    setPressed("");
+    if (pressed === wanted && first) take(first);
+  }, [pressed, asked, wanted]);
   // Enter takes who matches first; the chips by their keys.
   const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (chips.keys(event) || imeComposing(event)) return;
-    if (fieldEnter(event) && wanted && first) {
+    if (fieldEnter(event) && wanted && (first || asked)) {
       event.preventDefault();
-      take(first);
+      if (first) take(first);
+      else setPressed(wanted);
     } else if (event.key === "Escape" && wanted && !shut) {
       event.preventDefault();
       setShut(true);
@@ -275,7 +280,7 @@ export function AddPeople(props: {
   // Invitations to the workspace, as its own window sends them, which says what
   // became of them and hands over the links of those mailed nothing.
   async function inviteIn(whom: { emails?: string; accounts?: string; message?: string }, channel: string): Promise<string> {
-    const answer = await callMethod("users.invites.send", { ...whom, type: as, channel_ids: channel });
+    const answer = await callMethod("users.invites.send", { ...whom, ...at, type: as, channel_ids: channel });
     if (!answer.ok) return answer.error;
     const went = answer.invites.filter((one) => one.ok);
     broadcast({ type: "invites_sent", invites: went });
@@ -289,7 +294,7 @@ export function AddPeople(props: {
     return (
       <OutsideSteps t={t} step={step} steps={steps} emails={byEmail.map((one) => one.name)} newcomers={[...outsideEmails, ...newcomers].map((one) => one.name)}
         invited={[...outsideEmails, ...byName].map((one) => one.name)} channel={props.channel.name}
-        workspace={props.workspace ?? ""} inviter={props.inviter ?? ""} choices={{ ...choices, as }} guests={guests} asking={asking} going={going} why={stepWhy} refused={refused}
+        workspace={place?.name ?? props.workspace ?? ""} inviter={props.inviter ?? ""} choices={{ ...choices, as }} guests={guests} asking={asking} going={going} why={stepWhy} refused={refused}
         onChoose={(next) => setChoices((now) => ({ ...now, ...next }))} onStep={(next) => (setStepWhy(""), setRefused([]), setStep(next))}
         onSend={() => void add()} onClose={props.onClose} />
     );
@@ -389,7 +394,7 @@ export function AddPeople(props: {
             <input ref={field} autoFocus={writes} value={query} aria-label={t("addSpecific")} placeholder={chosen.length === 0 ? (props.placeholder ?? t("addPeopleExample")) : ""}
               onChange={(event) => (setQuery(event.target.value), setShut(false))} {...chips.words} onKeyDown={onKey} />
           </div>
-          {wanted && !shut && (
+          {wanted && !shut && !picked && (
             <div className="m-add-found" role="listbox" aria-label={t("suggestions")} onMouseDown={(event) => event.preventDefault()}>
               {suggested.map((person, at) => (
                 <button key={person.id} type="button" role="option" aria-selected={at === 0} onClick={() => take(person)}>
@@ -424,7 +429,14 @@ export function AddPeople(props: {
                   {one === first && <kbd>Enter</kbd>}
                 </button>
               ))}
-              {!first && (!looks || found.words === wanted) && <p>{t(outside ? "addPeopleNoMatch" : "searchNoOffer")}</p>}
+              {there && (
+                <button type="button" role="option" aria-selected={false} aria-disabled="true" className="m-add-there">
+                  <Avatar name={nameOf(there)} size={20} id={there} />
+                  <strong>{nameOf(there)}</strong>
+                  <span className="m-dim">{t("why_already_in_channel")}</span>
+                </button>
+              )}
+              {!first && !there && !asked && (!looks || found.words === wanted) && <p>{t(outside ? "addPeopleNoMatch" : "searchNoOffer")}</p>}
             </div>
           )}
         </div>}

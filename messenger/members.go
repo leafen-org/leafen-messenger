@@ -2,11 +2,9 @@ package messenger
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 
-	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
@@ -14,8 +12,8 @@ import (
 // registerMembers adds the methods that put people into channels.
 func (w *web) registerMembers(api *slackapi.API) {
 	api.Handle(conversationsInviteMethod, changing(w.conversationsInvite))
-	api.Handle("admin.teams.settings.setDefaultChannels", changing(w.defaultChannels((*store.Writer).SetDefaultChannels)))
-	api.Handle("admin.settings.addDefaultChannels", changing(w.defaultChannels((*store.Writer).AddDefaultChannels)))
+	api.Handle(adminTeamsSettingsSetDefaultChannelsMethod, changing(w.defaultChannels((*store.Writer).SetDefaultChannels)))
+	api.Handle(adminSettingsAddDefaultChannelsMethod, changing(w.defaultChannels((*store.Writer).AddDefaultChannels)))
 }
 
 // conversationsInvite is Slack's conversations.invite: a member of a channel
@@ -120,8 +118,8 @@ func (w *web) adding(ctx context.Context, me caller, channel store.Channel) (add
 	if one.members, err = w.mayAct(ctx, me, channel, addsPeople); err != nil || one.admin {
 		return one, err
 	}
-	self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
-	one.admin = err == nil && isAdmin(self.Role)
+	_, role, err := asIn(ctx, me, channel)
+	one.admin = err == nil && isAdmin(role)
 	return one, err
 }
 
@@ -166,103 +164,6 @@ func (w *web) invitee(ctx context.Context, me caller, channel store.Channel, id 
 		}
 	}
 	return found, "user_not_found", nil
-}
-
-// addPeople puts those of the people who aren't in a channel into it, each
-// with a join line naming the caller, and answers the channel as it is then.
-func (w *web) addPeople(ctx context.Context, me caller, channel store.Channel, people []store.Person) (store.Channel, error) {
-	return w.bringIn(ctx, me, channel, people, true)
-}
-
-// bringIn is addPeople, with the join lines (lines) or without them: a code
-// channel's first members come in with none.
-func (w *web) bringIn(ctx context.Context, me caller, channel store.Channel, people []store.Person, lines bool) (store.Channel, error) {
-	inviter, _ := json.Marshal(map[string]string{"inviter": me.user.ID})
-	now := w.now()
-	joined := map[string]int64{}
-	shown, err := joinLinesShown(ctx, me.data, me.workspace.ID)
-	if err != nil {
-		return channel, err
-	}
-	// A channel another server keeps lets them in there first, and says so
-	// in the channel itself. Those it let in before it refused one, or could be
-	// reached no more, are in it here too.
-	host, elsewhere := w.hostElsewhere(ctx, me.data, channel)
-	var refused error
-	if elsewhere {
-		people, refused = w.joinElsewhere(ctx, me, host, channel, people)
-	}
-	err = me.data.Write(ctx, func(writer *store.Writer) error {
-		for _, person := range people {
-			member, err := writer.IsMember(channel.PK, person.PK)
-			if err != nil {
-				return err
-			}
-			if member {
-				continue
-			}
-			// Whom its host let in is in it, whatever it said of others since.
-			join := writer.Join
-			if elsewhere {
-				join = writer.JoinInvited
-			}
-			if err := join(channel.PK, person.PK, now); err != nil {
-				return restrictedRefusal(err)
-			}
-			if err := recordCame(writer, channel.PK, person.PK, me.user.PK, now); err != nil {
-				return err
-			}
-			if said, err := writer.JoinLineSaid(channel.PK, true, shown); err != nil {
-				return err
-			} else if !said || elsewhere || !lines {
-				// In, with no line: 0 for its line's time.
-				joined[person.ID] = 0
-				continue
-			}
-			line := store.Message{Conversation: channel.PK, User: person.PK, Subtype: "channel_join", At: now}
-			if person.PK != me.user.PK && me.user.ID != "" {
-				line.Metadata = string(inviter)
-			}
-			ts, err := writer.Post(line)
-			if err != nil {
-				return err
-			}
-			if err := writer.ReadUpTo([]store.ReadPosition{{Conversation: channel.PK, User: person.PK, TS: ts}}); err != nil {
-				return err
-			}
-			joined[person.ID] = ts
-		}
-		return nil
-	})
-	if err != nil {
-		return channel, err
-	} else if len(joined) == 0 {
-		return channel, refused
-	}
-	if channel, err = me.data.ChannelByPK(ctx, me.user.PK, channel.PK); err != nil {
-		return channel, err
-	}
-	for _, person := range people {
-		w.canvases.recheckPerson(person.PK)
-	}
-	for id, ts := range joined {
-		if ts > 0 {
-			message := joinMessage(id, ts)
-			if id != me.user.ID && me.user.ID != "" {
-				message["inviter"] = me.user.ID
-			}
-			w.sendMessage(ctx, me, channel, message)
-		}
-		if accounts, err := me.data.MemberAccounts(ctx, channel.PK); err == nil {
-			event := realtime.Event{"type": "member_joined_channel", "user": id, "channel": channel.ID, "channel_type": memberChannelType(channel.Kind), "team": me.workspace.ID}
-			if id != me.user.ID && me.user.ID != "" {
-				event["inviter"] = me.user.ID
-			}
-			w.live.Send(accounts, event)
-		}
-		w.personJoined(ctx, me, id, channel)
-	}
-	return channel, refused
 }
 
 // defaultChannels is the messenger's admin.teams.settings.setDefaultChannels:

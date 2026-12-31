@@ -12,6 +12,7 @@ import { useLive } from "../liveBus";
 import { MrkdwnText, RichBlocks } from "../MessageText";
 import { Picture as AnyPicture } from "../OutsidePicture";
 import { linkTarget } from "../mrkdwn";
+import { ScreenBoundary } from "../ScreenBoundary";
 import { richBlocks, type RichBlock } from "../richtext";
 import { linkTyped } from "../typedLinks";
 import { useKit } from "./context";
@@ -20,10 +21,13 @@ import { blocksOf, type Block, type Cell, type Element } from "./model";
 import { fromMarkdown, plain, Said } from "./Words";
 import { listed } from "../namesSaid";
 
+/** Each block apart: one that couldn't be drawn says so in its place, whatever is around it — the rest of them, a
+ * tab, an app's home — as it was. */
 export function Blocks({ blocks, words = true }: { blocks: unknown; words?: boolean }) {
+  const { t } = useKit();
   return (
     <div className="m-kit">
-      {blocksOf(blocks).map((block, at) => (words || block.type !== "rich_text" ? <One key={block.block_id ?? at} block={block} /> : null))}
+      {blocksOf(blocks).map((block, at) => (words || block.type !== "rich_text" ? <ScreenBoundary key={block.block_id ?? at} t={t} card of={block}><One block={block} /></ScreenBoundary> : null))}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/slackexport"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
@@ -182,6 +183,11 @@ func (imports *importer) people(ctx context.Context, data *store.Store, one stor
 		if from.Profile.BotID != "" {
 			carry.users["bot:"+from.Profile.BotID] = user
 		}
+		if from.Workflow {
+			if err := writer.BroughtWorkflow(user.PK); err != nil {
+				return err
+			}
+		}
 		if own {
 			return nil
 		}
@@ -270,6 +276,9 @@ func (imports *importer) conversation(ctx context.Context, data *store.Store, on
 		if made, err = writer.ImportedConversation(from.ID, conversation); err != nil {
 			return err
 		}
+		if err := writer.LetInHere(workspace.ID, made.PK); err != nil {
+			return err
+		}
 		// What it made goes with it, should it be taken back.
 		if err := writer.MadeBy(made.PK, one.ID); err != nil {
 			return err
@@ -346,6 +355,9 @@ func (imports *importer) messages(ctx context.Context, data *store.Store, one *s
 			}
 			if err := imports.writers(ctx, data, *one, messages, carry); err != nil {
 				return err
+			}
+			for _, message := range messages {
+				searchengine.LoadKoreanFor(message.Text)
 			}
 			added, renewed := 0, false
 			return inTurnsEnding(ctx, data, len(messages), func(writer *store.Writer, at int) error {

@@ -195,7 +195,7 @@ func botProfile(id string, bot store.Person, team string) map[string]any {
 // botProfileRecord is botProfile in its contract's shape
 // (contracts/messenger-messages-wire.json).
 func botProfileRecord(id string, bot store.Person, team string) *messageBotProfileWire {
-	return &messageBotProfileWire{ID: id, Name: bot.RealName, IsWorkflowBot: strings.HasPrefix(id, "Wf"), Deleted: bot.Bot.Gone, Updated: bot.Bot.Updated,
+	return &messageBotProfileWire{ID: id, Name: bot.RealName, IsWorkflowBot: strings.HasPrefix(id, "Wf") || bot.Bot.Workflow, Deleted: bot.Bot.Gone, Updated: bot.Bot.Updated,
 		AppID: bot.App, UserID: bot.ID, TeamID: team, Icons: botIcons(bot)}
 }
 

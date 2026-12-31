@@ -377,6 +377,9 @@ func (w *web) endHuddles() {
 		time.Sleep(2 * time.Second)
 		data = w.service.Data()
 	}
+	if !w.unheld() {
+		return
+	}
 	ctx := context.Background()
 	open, err := data.OpenHuddles(ctx)
 	if err != nil {

@@ -1,7 +1,5 @@
 package messenger
 
-import "strings"
-
 // What a person's agent is asked before it joins a workspace for them, as
 // they do by opening an invitation's link or joining an open one: which
 // workspace, by whose invitation and as what. Someone in no workspace yet is
@@ -41,6 +39,6 @@ func (asked *question) joining() error {
 			places = append(places, "#"+short(channel.Name, 80))
 		}
 	}
-	asked.add("게스트로 이 채널만 봅니다: %s", "As a guest of these channels alone: %s", short(strings.Join(places, ", "), 400))
+	asked.add("게스트로 이 채널만 봅니다: %s", "As a guest of these channels alone: %s", every(places))
 	return nil
 }

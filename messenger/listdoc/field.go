@@ -77,5 +77,9 @@ func (column Column) Cell(value json.RawMessage) Field {
 			field.Value = value
 		}
 	}
+	// One that held nothing, as before it was filled, says null: no bytes are no JSON.
+	if len(value) == 0 && name != "rich_text" {
+		field.Value = nil
+	}
 	return field
 }

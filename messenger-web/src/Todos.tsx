@@ -16,7 +16,7 @@ import { MenuParts } from "./MenuParts";
 import { Faces, lineText, useNamesInLines } from "./mrkdwn";
 import { reminderAt, reminderChoices } from "./schedule";
 import { openInSplit, useSplitOffered } from "./splitView";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import { talked, TodoFace, TodoPlace, todoWriterSaid, useTodoLost, useWritersMet } from "./todoMessage";
 import type { Todo } from "./useTodos";
 import { fromNow } from "./useTodos";
@@ -129,17 +129,20 @@ export function TodoList(props: {
       <span className="m-menu-label">{icon}{words}</span>
     </button>
   );
-  // The times offered, and the one it has now where it isn't among them.
+  // The times offered, and the one it has now where it isn't among them — of
+  // one gone by, those to put it off for alone, under the word for that.
   const later = (todo: Todo) => {
-    const choices = reminderChoices(t, language), set = todo.due && new Date(todo.due * 1000);
+    const set = todo.due && new Date(todo.due * 1000), gone = Boolean(set && set.getTime() < now);
+    const choices = reminderChoices(t, language, undefined, gone);
     return <>
+      {gone && <div className="m-menu-group">{t("snooze")}</div>}
       {choices.map(([label, due]) => (
         <button key={label} type="button" role="menuitem" onClick={() => { setRowMenu(null); props.onRemind(todo, due); }}>
           <span>{label}</span>
         </button>
       ))}
-      {set && !choices.some(([, due]) => due.getTime() === set.getTime()) && (
-        <button type="button" role="menuitemradio" aria-checked={true} onClick={() => setRowMenu(null)}>
+      {set && !gone && !choices.some(([, due]) => due.getTime() === set.getTime()) && (
+        <button type="button" role="menuitem" onClick={() => setRowMenu(null)}>
           <span>{reminderAt(t, language, set)}</span>
         </button>
       )}
@@ -233,14 +236,9 @@ export function TodoList(props: {
           <button type="button" className="m-tool" aria-label={t("moreActions")} title={t("moreActions")} onClick={(event) => openRowMenu(event, todo, "more")}>
             <I.Kebab size={18} />
           </button>
-          {menuOpen && <Catch onClose={() => setRowMenu(null)} />}
-          {menuOpen && rowMenu?.kind === "snooze" && (
-            <div className="m-menu m-row-tools-menu" role="menu" style={rowMenu.place}>
-              {later(todo)}
-            </div>
-          )}
+          {menuOpen && rowMenu?.kind === "snooze" && <Menu className="m-row-tools-menu" style={rowMenu.place} onClose={() => setRowMenu(null)}>{() => later(todo)}</Menu>}
           {menuOpen && rowMenu?.kind === "more" && (
-            <div className="m-menu m-row-tools-menu" role="menu" style={rowMenu.place}>
+            <Menu className="m-row-tools-menu" style={rowMenu.place} onClose={() => setRowMenu(null)}>{() => (
               <MenuParts t={t} menu="activity" rows={{
                 mark: line(<I.Check size={16} />, t(todo.done ? "markNotDone" : "markDone"), () => props.onComplete(todo, !todo.done)),
                 home: todo.channel && line(<I.Home size={16} />, t("openInHome"), () => props.onHome(todo)),
@@ -252,7 +250,7 @@ export function TodoList(props: {
                 remind: !todo.done && <Sub label={t("editReminder")} icon={<I.Clock size={16} />}>{later(todo)}</Sub>,
                 clear: line(<I.Eraser size={16} />, t("clearTodo"), () => props.onRemove(todo), true),
               }} />
-            </div>
+            )}</Menu>
           )}
         </div>
       </div>
@@ -271,9 +269,8 @@ export function TodoList(props: {
             <I.Broom size={16} />
             <I.Caret size={14} />
           </button>
-          {menu === "tidy" && <Catch onClose={() => setMenu(null)} />}
           {menu === "tidy" && (
-            <div className="m-menu m-todo-menu" role="menu">
+            <Menu className="m-todo-menu" onClose={() => setMenu(null)}>{() => <>
               <div className="m-menu-group">{t("tidy")}</div>
               <Sub label={t("moveToSaved")}>
                 {([3, 7, 15, null] as const).map((days) => (
@@ -299,7 +296,7 @@ export function TodoList(props: {
               <button type="button" role="menuitem" onClick={() => { setMenu(null); props.onTidy({ kind: "gone" }); }}>
                 <span>{t("removeDeletedMessages")}</span>
               </button>
-            </div>
+            </>}</Menu>
           )}
         </div>
       </div>
@@ -309,9 +306,8 @@ export function TodoList(props: {
           {chosen ? `(${chosen})` : t("filter")}
           <I.Caret size={14} />
         </button>
-        {menu === "filter" && <Catch onClose={() => setMenu(null)} />}
         {menu === "filter" && (
-          <div className="m-menu m-todo-filter" role="menu">
+          <Menu className="m-todo-filter" onClose={() => setMenu(null)}>{() => <>
             <div className="m-menu-title">{t("filterBy")}</div>
             <Check on={all} label={t("selectAll")} onChange={() => setFilter(all ? NO_FILTER : { open: true, done: true, overdue: true, upcoming: true, none: true })} />
             <div className="m-menu-line" role="separator" />
@@ -323,22 +319,21 @@ export function TodoList(props: {
             <Check on={filter.overdue} label={t("overdueTodos")} onChange={() => toggle("overdue")} />
             <Check on={filter.upcoming} label={t("upcomingReminders")} onChange={() => toggle("upcoming")} />
             <Check on={filter.none} label={t("noReminders")} onChange={() => toggle("none")} />
-          </div>
+          </>}</Menu>
         )}
         <button type="button" className="m-outline m-small m-sort" aria-label={t("sortBy")} aria-expanded={menu === "sort"} onClick={() => setMenu(menu === "sort" ? null : "sort")}>
           <I.Sort size={16} />
           <I.Caret size={14} />
         </button>
-        {menu === "sort" && <Catch onClose={() => setMenu(null)} />}
         {menu === "sort" && (
-          <div className="m-menu m-todo-sort" role="menu">
+          <Menu className="m-todo-sort" onClose={() => setMenu(null)}>{() => <>
             <div className="m-menu-group">{t("sortBy")}</div>
             {(["due", "oldest", "newest"] as const).map((way) => (
               <button key={way} type="button" role="menuitemradio" aria-checked={sort === way} className={sort === way ? "m-menu-on" : ""} onClick={() => { setSort(way); setMenu(null); }}>
                 <span className="m-menu-label">{sort === way ? <I.Check size={16} /> : <span className="m-menu-space" />}{t(way === "due" ? "sortDue" : way === "oldest" ? "sortTodoOldest" : "sortTodoNewest")}</span>
               </button>
             ))}
-          </div>
+          </>}</Menu>
         )}
       </div>
       <div className="m-todo-rows">
@@ -381,7 +376,7 @@ export function TodoList(props: {
           language={language}
           title={t("reminderTitle")}
           reminder
-          start={custom.due && custom.due * 1000 > Date.now() ? new Date(custom.due * 1000) : undefined}
+          start={custom.due ? new Date(custom.due * 1000) : undefined}
           onClose={() => setCustom(null)}
           onPick={(due) => {
             props.onRemind(custom, due);

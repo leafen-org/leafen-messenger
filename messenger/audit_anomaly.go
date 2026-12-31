@@ -17,8 +17,8 @@ import (
 // write in place of the whole list.
 
 func (w *web) registerAnomalyAllow(api *slackapi.API) {
-	api.Handle("admin.audit.anomaly.allow.getItem", reading(w.anomalyAllowGet))
-	api.Handle("admin.audit.anomaly.allow.updateItem", changing(w.anomalyAllowSet))
+	api.Handle(adminAuditAnomalyAllowGetItemMethod, reading(w.anomalyAllowGet))
+	api.Handle(adminAuditAnomalyAllowUpdateItemMethod, changing(w.anomalyAllowSet))
 }
 
 type anomalyAllow struct {
@@ -49,7 +49,7 @@ func (w *web) anomalyAllowGet(ctx context.Context, call *slackapi.Call) (slackap
 			return nil, err
 		}
 	}
-	return slackapi.Result{"trusted_cidr": list.CIDR, "trusted_asns": list.ASNs}, nil
+	return slackapi.Answer(trustedNetworksAnswer{CIDR: list.CIDR, ASNs: list.ASNs}), nil
 }
 
 // anomalyAllowGiven is the allow list a call gives, in place of the whole.

@@ -55,7 +55,10 @@ export function Hooks(props: PageProps) {
               <WebhookTable {...props} />
               <ShownOnce t={t} made={props.made} name="webhook_url" label={t("appHookAddress")} />
               <PeoplePicker t={t} label={t("appHookAdd")} placeholder={t("appHookAdd")} choices={props.channels.map(channelChoice)} picked={[]} opens onPick={([channel]) => channel && void run("apps.webhooks.create",
-                { channel }).then((answer) => answer && props.keep({ webhook_url: linkOrigin() + String((answer as Partial<WebhookCreateAnswer>).webhook?.url ?? "") }, ["webhook_url"]))} />
+                { channel }).then((answer) => {
+                  const made = (answer as Partial<WebhookCreateAnswer> | null)?.webhook;
+                  if (made) props.keep({ webhook_url: linkOrigin() + made.url, webhook_id: made.id }, ["webhook_url", "webhook_id"]);
+                })} />
             </>
           )}
         </Part>

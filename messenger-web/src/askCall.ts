@@ -7,11 +7,11 @@
 // changed, which tells no one, nor of the words over what is forwarded or
 // shared, which call none but people (callsHere, useSuggestions.tsx).
 import { callMethod } from "./api";
-import { channelKnownNow, isDirect } from "./channelNames";
+import { channelKnownNow, channelPlacedNow, isDirect } from "./channelNames";
 import { callsMadeIn } from "./channelRules";
 import { prefNow, setMyPref } from "./myPrefs";
 import { oneAsk } from "./oneAsk";
-import { nameRulesNow } from "./quick";
+import { EVERY, rulesOf } from "./workspaceRules";
 
 const LARGE = 6;
 const ASKED_ON = "at_channel_warned";
@@ -41,7 +41,7 @@ async function known(channel: string): Promise<{ name: string; members: number }
 
 /** Whether words may go to a conversation: asked where they call everyone in a large channel. */
 export async function mayCallAll(text: string, channel: string, later = false): Promise<boolean> {
-  const said = callsIn(text), often = nameRulesNow().callWarning;
+  const said = callsIn(text), often = rulesOf(channelPlacedNow(channel) || EVERY).callWarning;
   if (said.length === 0 || often === "never" || isDirect(channel)) return true;
   const asked = prefNow(ASKED_ON);
   if ((often === "once" && asked) || (often === "daily" && asked === today())) return true;

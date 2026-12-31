@@ -23,16 +23,16 @@ export const PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/
 
 export const isPdf = (file: Pick<ShownFile, "name" | "mimetype">) => file.mimetype === "application/pdf" || /\.pdf$/iu.test(file.name);
 
-/** What a browser plays by itself: a clip recorded here, or a file of the kind. */
-export const isVideo = (file: Pick<ShownFile, "clip" | "mimetype">) => file.clip?.kind === "video" || /^video\/(mp4|webm|quicktime|ogg)$/.test(file.mimetype);
-export const isSound = (file: Pick<ShownFile, "clip" | "mimetype">) => file.clip?.kind === "audio" || /^audio\//.test(file.mimetype);
+/** What a browser plays by itself: a clip recorded here, or a file of the kind, but for one that stays (fileStays.ts). */
+export const isVideo = (file: Pick<ShownFile, "clip" | "mimetype" | "stays">) => file.stays !== "all" && (file.clip?.kind === "video" || /^video\/(mp4|webm|quicktime|ogg)$/.test(file.mimetype));
+export const isSound = (file: Pick<ShownFile, "clip" | "mimetype" | "stays">) => file.stays !== "all" && (file.clip?.kind === "audio" || /^audio\//.test(file.mimetype));
 
 /** A file of words, shown line by line and edited as they are. */
-export const isWords = (file: ShownFile) => /^text\/|^application\/(json|xml|x-sh|javascript|x-yaml)$/.test(file.mimetype) || /\.(txt|md|log|csv|json|ya?ml|sh|js|ts|py|go|css|sql)$/iu.test(file.name);
+export const isWords = (file: ShownFile) => file.stays !== "all" && (/^text\/|^application\/(json|xml|x-sh|javascript|x-yaml)$/.test(file.mimetype) || /\.(txt|md|log|csv|json|ya?ml|sh|js|ts|py|go|css|sql)$/iu.test(file.name));
 
-/** How a file opens: by its bytes where it has an address, else by its details. */
+/** How a file opens: by its bytes where it has an address and may be opened here, else by its details. */
 export function openingOf(file: ShownFile): Opening {
-  if (!file.url || file.away || file.hidden) return "details";
+  if (!file.url || file.away || file.hidden || file.stays === "all") return "details";
   if (PICTURES.has(file.mimetype)) return "picture";
   if (isVideo(file)) return "video";
   if (file.clip) return "details";

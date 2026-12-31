@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-sessions",
+  "methods": [
+    { "goName": "adminUsersSessionList", "tsName": "list", "name": "admin.users.session.list", "answer": "AdminSessionsAnswer" },
+    { "goName": "adminUsersSessionGetSettings", "tsName": "getSettings", "name": "admin.users.session.getSettings", "answer": "AdminSessionSettingsAnswer" },
+    { "goName": "adminUsersSessionReset", "tsName": "reset", "name": "admin.users.session.reset" },
+    { "goName": "adminUsersSessionResetBulk", "tsName": "resetBulk", "name": "admin.users.session.resetBulk" },
+    { "goName": "adminUsersSessionInvalidate", "tsName": "invalidate", "name": "admin.users.session.invalidate" },
+    { "goName": "adminUsersSessionSetSettings", "tsName": "setSettings", "name": "admin.users.session.setSettings" },
+    { "goName": "adminUsersSessionClearSettings", "tsName": "clearSettings", "name": "admin.users.session.clearSettings" },
+    { "goName": "adminUsersUnsupportedVersionsExport", "tsName": "exportUnsupportedVersions", "name": "admin.users.unsupportedVersions.export" },
+    { "goName": "adminAuthPolicyGetEntities", "tsName": "getPolicyEntities", "name": "admin.auth.policy.getEntities" },
+    { "goName": "adminAuthPolicyAssignEntities", "tsName": "assignPolicyEntities", "name": "admin.auth.policy.assignEntities" },
+    { "goName": "adminAuthPolicyRemoveEntities", "tsName": "removePolicyEntities", "name": "admin.auth.policy.removeEntities" }
+  ],
+  "records": [
+    {
+      "goName": "adminSessionSeenWire",
+      "tsName": "AdminSessionSeen",
+      "about": "A session as it was opened, or as it was used last.",
+      "fields": [
+        { "goName": "Date", "jsonName": "date", "goType": "int64", "tsType": "number", "about": "In Unix seconds." },
+        { "goName": "DeviceHardware", "jsonName": "device_hardware", "goType": "string", "tsType": "string" },
+        { "goName": "IP", "jsonName": "ip", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminSessionWire",
+      "tsName": "AdminSession",
+      "about": "A session open now. Its fields in the order their names sort, as the answer\nwrites them.",
+      "fields": [
+        { "goName": "Client", "jsonName": "client", "goType": "string", "tsType": "string", "about": "The program it is of." },
+        { "goName": "Country", "jsonName": "country", "goType": "string", "tsType": "string" },
+        { "goName": "Created", "jsonName": "created", "goType": "adminSessionSeenWire", "tsType": "AdminSessionSeen" },
+        { "goName": "Device", "jsonName": "device", "goType": "string", "tsType": "string" },
+        { "goName": "Recent", "jsonName": "recent", "goType": "adminSessionSeenWire", "tsType": "AdminSessionSeen" },
+        { "goName": "SessionID", "jsonName": "session_id", "goType": "string", "tsType": "string" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "UserAgent", "jsonName": "user_agent", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminSessionsAnswer",
+      "tsName": "AdminSessionsAnswer",
+      "about": "The sessions open now, a page of people at a time.",
+      "fields": [
+        { "goName": "ActiveSessions", "jsonName": "active_sessions", "goType": "[]adminSessionWire", "tsType": "AdminSession[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "adminSessionSettingsWire",
+      "tsName": "AdminSessionSettings",
+      "about": "For how long someone's sign-ins last, in seconds.",
+      "fields": [
+        { "goName": "BrowserDuration", "jsonName": "browser_duration", "goType": "int64", "tsType": "number" },
+        { "goName": "DesktopAppBrowserQuit", "jsonName": "desktop_app_browser_quit", "goType": "bool", "tsType": "boolean", "about": "Always false." },
+        { "goName": "DeviceDuration", "jsonName": "device_duration", "goType": "int64", "tsType": "number" },
+        { "goName": "Duration", "jsonName": "duration", "goType": "int64", "tsType": "number" },
+        { "goName": "MostDuration", "jsonName": "most_duration", "goType": "int64", "tsType": "number" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminSessionSettingsAnswer",
+      "tsName": "AdminSessionSettingsAnswer",
+      "fields": [
+        { "goName": "NoSettingsApplied", "jsonName": "no_settings_applied", "goType": "[]string", "tsType": "string[]", "about": "Always empty." },
+        { "goName": "SessionSettings", "jsonName": "session_settings", "goType": "[]adminSessionSettingsWire", "tsType": "AdminSessionSettings[]" }
+      ]
+    }
+  ]
+}

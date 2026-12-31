@@ -40,7 +40,7 @@
   color: var(--m-tile-chosen-icon);
 }
 .m-more-tile .m-rail-badge.m-rail-quiet {
-  background: var(--m-tile-count);
+  background: linear-gradient(var(--m-tile-count), var(--m-tile-count)), var(--m-quiet-under);
 }
 .m-more-words {
   display: grid;

@@ -72,7 +72,7 @@ func (w *web) fileHere(ctx context.Context, me caller, channel store.Channel, id
 		return file, "", err
 	}
 	if channel.ExtShared {
-		if err := w.refuseAcross(ctx, me, me.workspace.ID, map[bool]string{true: "lists", false: "canvases"}[file.Filetype == store.ListFiletype]); err != nil {
+		if err := w.refuseAcrossIn(ctx, me, channel, map[bool]string{true: "lists", false: "canvases"}[file.Filetype == store.ListFiletype]); err != nil {
 			return file, "", err
 		}
 	}
@@ -137,6 +137,7 @@ func (w *web) foldersList(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		}
 		folders = append(folders, bookmarkFolderWire{ID: folder.ID, Title: folder.Title, Bookmarks: items})
 	}
+	w.iconsLater(ctx, me, channel)
 	return slackapi.Answer(bookmarkFoldersListAnswer{Folders: folders}), nil
 }
 
@@ -158,12 +159,8 @@ func (w *web) foldersAdd(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	if err != nil {
 		return nil, err
 	}
-	tabs, err := me.data.Tabs(ctx, channel.PK)
-	if err != nil {
+	if err := roomAtTop(ctx, me, channel); err != nil {
 		return nil, err
-	}
-	if len(tabs) >= mostTabs {
-		return nil, slackapi.Refuse("too_many_tabs")
 	}
 	tab, err := tabID()
 	if err != nil {

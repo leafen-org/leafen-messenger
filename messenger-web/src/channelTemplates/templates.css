@@ -1,9 +1,10 @@
-/* "#채널에 템플릿 추가" (ChannelTemplates.tsx), a window: 1080 by 534, the bundles on a 250 side,
-   the one picked shown on the theme's deep ground in a card of tabs. */
+/* "#채널에 템플릿 추가" (ChannelTemplates.tsx), a window: 1080 wide and 80% of the screen's height less
+   44.8 (534 of 723), on a low one 340 where that is more; the bundles on a 250 side, the one picked
+   shown on the theme's deep ground in a card of tabs. */
 .m-modal.m-ct {
   display: flex;
   width: min(1080px, calc(100% - 48px));
-  height: min(534px, calc(100% - 48px));
+  height: max(calc(80vh - 44.8px), min(340px, calc(100% - 48px)));
   padding: 0;
   overflow: hidden;
 }

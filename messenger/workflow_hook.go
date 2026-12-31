@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"leafen.org/leafen/internal/nothingdone"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 	"leafen.org/leafen/leafen-messenger/messenger/workflowdoc"
@@ -87,7 +88,7 @@ func (w *web) serveTrigger(response http.ResponseWriter, request *http.Request) 
 	}
 	if _, err := w.workflows.start(request.Context(), data, workflow, happening{how: workflowdoc.Webhook, vars: vars, data: given}); err != nil {
 		guard.Failed("workflow webhook", err)
-		answer(http.StatusInternalServerError, map[string]any{"ok": false, "error": "internal_error"})
+		answer(nothingdone.Status(response.Header(), err), map[string]any{"ok": false, "error": "internal_error"})
 		return
 	}
 	answer(http.StatusOK, map[string]any{"ok": true})

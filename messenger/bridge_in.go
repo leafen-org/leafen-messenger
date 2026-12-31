@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackexport"
@@ -33,6 +34,7 @@ var slackPerson = regexp.MustCompile(`<@([UW][A-Z0-9]+)|"user_id":\s*"([UW][A-Z0
 // names is here, made when they weren't.
 func (line *slackLine) carrying(ctx context.Context, message slackexport.Message) (*carrier, error) {
 	w := line.bridges.web
+	searchengine.LoadKoreanFor(message.Text)
 	carry := &carrier{org: line.workspace.Org, users: map[string]store.User{}, channels: map[string]store.Made{}, origin: w.origin(), place: line.workspace}
 	names := []string{message.User}
 	for _, found := range slackPerson.FindAllStringSubmatch(message.Text+" "+string(message.Blocks), -1) {
@@ -62,7 +64,11 @@ func (line *slackLine) carrying(ctx context.Context, message slackexport.Message
 			carry.channels[source] = store.Made{ID: id}
 		}
 	}
-	if _, ok := carry.writer(message); !ok {
+	if bot, ok := carry.writer(message); ok {
+		if err := line.flow(ctx, message, bot); err != nil {
+			return nil, err
+		}
+	} else {
 		message.BotProfile.Name = cmp.Or(message.BotProfile.Name, message.Username, line.botName(ctx, message))
 		if err := w.imports.writers(ctx, line.data, store.Import{Org: line.workspace.Org, SourceTeam: line.link.Team}, []slackexport.Message{message}, carry); err != nil {
 			return nil, err
@@ -70,6 +76,25 @@ func (line *slackLine) carrying(ctx context.Context, message slackexport.Message
 		w.sendToWorkspace(ctx, line.me(store.User{}), workspaceChanged(workspaceChangedEventWire{}))
 	}
 	return carry, nil
+}
+
+// flow keeps that a bot here already is a workflow's, once, by the first it
+// writes that says so, and has the screens open read whose it is again.
+func (line *slackLine) flow(ctx context.Context, message slackexport.Message, bot store.User) error {
+	line.mu.Lock()
+	known := line.flows[bot.PK]
+	line.mu.Unlock()
+	if known || !message.ByWorkflow() {
+		return nil
+	}
+	if err := line.data.Write(ctx, func(writer *store.Writer) error { return writer.BroughtWorkflow(bot.PK) }); err != nil {
+		return err
+	}
+	line.mu.Lock()
+	line.flows[bot.PK] = true
+	line.mu.Unlock()
+	line.bridges.web.sendToWorkspace(ctx, line.me(store.User{}), workspaceChanged(workspaceChangedEventWire{}))
+	return nil
 }
 
 // botName is the name of the bot a message is from, as Slack has it, where
@@ -120,6 +145,11 @@ func (line *slackLine) person(ctx context.Context, id string) (store.User, error
 			var err error
 			if user, err = writer.ImportedUser(line.workspace.Org, id, who.Called(), who.Profile.Email, who.Profile.Title, who.Bot || id == "USLACKBOT", line.bridges.web.now()); err != nil {
 				return err
+			}
+			if who.Workflow {
+				if err := writer.BroughtWorkflow(user.PK); err != nil {
+					return err
+				}
 			}
 		}
 		return writer.Bring(line.link.Team, id, "user", user.ID, "")

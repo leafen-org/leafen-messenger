@@ -13,6 +13,7 @@ import { ReadFailed } from "../FailedLine";
 import * as I from "../icons";
 import type { FileVersion, ListVersionAnswer } from "../listsWire.generated";
 import { listed, noted } from "../namesSaid";
+import { useSideUnder } from "../canvas/sideUnder";
 import { ReadEnd } from "../ReadEnd";
 import { useRead } from "../useRead";
 import { useEscCloses, VersionDays, versionWhen, type Entry } from "../VersionDays";
@@ -95,6 +96,8 @@ export function ListVersions(props: { id: string; view: string; now: { items: It
   const [chosen, setChosen] = useState("");
   const entry = entries.find((one) => one.key === chosen) ?? entries[0];
   const at = entry?.version;
+  // The one kept before it, not always the number before: of those long ago only some are kept.
+  const last = entry && (entries[entries.indexOf(entry) + 1]?.version ?? entry.version - 1);
   const [shown, setShown] = useState<{ version: number; state: ListVersionAnswer; before: ListVersionAnswer | null } | null>(null);
   const [why, setWhy] = useState("");
   const [turn, setTurn] = useState(0);
@@ -115,7 +118,7 @@ export function ListVersions(props: { id: string; view: string; now: { items: It
     if (at === undefined) return;
     let alive = true;
     setWhy("");
-    void Promise.all([stateOf(at), at > 1 ? stateOf(at - 1) : null]).then(([state, before]) => {
+    void Promise.all([stateOf(at), last ? stateOf(last) : null]).then(([state, before]) => {
       if (!alive) return;
       if (!state.ok) return setWhy(state.error);
       // The oldest kept has none before it, and marks nothing.
@@ -124,7 +127,7 @@ export function ListVersions(props: { id: string; view: string; now: { items: It
     return () => {
       alive = false;
     };
-  }, [at, props.id, turn]);
+  }, [at, last, props.id, turn]);
   const whose = entry && { name: names[entry.user] ?? "", when: versionWhen(t, language, entry.at) };
   // The newest is how it stands now: nothing to put back.
   const past = at !== undefined && at !== read.items[0]?.version && shown?.version === at;
@@ -138,9 +141,9 @@ export function ListVersions(props: { id: string; view: string; now: { items: It
     const parts = [fields.length > 0 && t("restoreFields", { count: fields.length, names: listed(fields.map((column) => column.name)) }), cells > 0 && t("restoreCells", { count: cells })].filter(Boolean);
     return parts.join(" · ");
   };
-  const removed = asking ? goes() : "";
+  const removed = asking ? goes() : "", under = useSideUnder();
   return (
-    <div className="m-canvas-with m-list-past">
+    <div className="m-canvas-with m-list-past" {...under}>
       <div className="m-list-past-main">
         <h1 className="m-list-past-title">{shown?.state.title || t("untitledList")}</h1>
         <div className="m-list-past-body" aria-busy={!why && at !== undefined && shown?.version !== at}>

@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/reearth/ygo/crdt"
-	ygowebsocket "github.com/reearth/ygo/provider/websocket"
 
 	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
@@ -14,7 +13,7 @@ import (
 
 // inviteesInCanvases puts whoever came by an invitation in the invited one's
 // place in the canvases that called on them: a canvas's words are its shared
-// document's, changed in its room so whoever has it open sees them at once,
+// document's, changed there so whoever has it open sees them at once,
 // and read again for what it says of itself (its mentions, its words). What
 // else named them became theirs as they came (store.ClaimInvitee).
 func (w *web) inviteesInCanvases(ctx context.Context, claimed []store.Claimed) {
@@ -31,19 +30,21 @@ func (rooms *canvasRooms) rename(ctx context.Context, id, from, to string) error
 	// What someone just wrote is theirs before it; a name put in another's
 	// place is no edit of the line it is in.
 	rooms.settled(ctx, id)
+	data := rooms.web.service.Data()
+	file, err := data.FileByID(ctx, id)
 	renamed := false
-	err := rooms.server.Apply(ctx, id, func(doc *crdt.Doc, transact func(func(*crdt.Transaction))) {
-		fragment := doc.GetXmlFragment(canvasdoc.Fragment)
-		transact(func(txn *crdt.Transaction) { renamed = canvasdoc.Rename(fragment, txn, from, to) })
-	})
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, ygowebsocket.ErrNoChanges) || err == nil && !renamed {
+	if err == nil {
+		renamed, err = rooms.edit(ctx, data, file, 0, func(doc *crdt.Doc) error {
+			fragment := doc.GetXmlFragment(canvasdoc.Fragment)
+			doc.Transact(func(txn *crdt.Transaction) { canvasdoc.Rename(fragment, txn, from, to) })
+			return nil
+		})
+	}
+	if errors.Is(err, store.ErrNotFound) {
 		return nil
-	} else if err != nil {
-		return err
 	}
-	if !rooms.server.FlushRoom(ctx, id) {
-		return errors.New("messenger: a canvas's change wasn't kept")
+	if renamed {
+		rooms.settleAs(id, false)
 	}
-	rooms.settleAs(id, false)
-	return nil
+	return err
 }

@@ -15,16 +15,15 @@
   color: var(--m-on-accent);
   font: 900 13px/19.5px var(--m-font);
 }
-.m-profile-state.m-profile-gone {
-  gap: 8px;
-  background: var(--m-raised);
-  color: var(--m-text-dim);
-}
-/* A guest's, light: which kind, and the way to what guests are. */
-.m-profile-state.m-profile-guest {
+/* An account out of use and a guest's (which kind, and the way to what guests are): a light band, a
+   shade off the pane it stands on. */
+.m-profile-state:is(.m-profile-gone, .m-profile-guest) {
   gap: 8px;
   background: linear-gradient(var(--m-hover), var(--m-hover)), var(--m-raised);
   color: var(--m-text);
+}
+.m-profile-state.m-profile-gone {
+  color: var(--m-text-dim);
 }
 .m-profile-state-why {
   display: inline-flex;

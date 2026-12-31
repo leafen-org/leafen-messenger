@@ -23,19 +23,16 @@ import (
 
 func (w *web) registerDownloads(api *slackapi.API) {
 	// The messenger's own, for its administration.
-	api.Handle("admin.logs.downloads.get", reading(w.downloadsKeptGet))
-	api.Handle("admin.logs.downloads.set", changing(w.downloadsKeptSet))
+	api.Handle(adminLogsDownloadsGetMethod, reading(w.downloadsKeptGet))
+	api.Handle(adminLogsDownloadsSetMethod, changing(w.downloadsKeptSet))
 }
 
 // downloadsPref is the setting as its record names it.
 const downloadsPref = "download_records"
 
 // downloadsSaid is whether downloads are kept, and since when they are.
-func downloadsSaid(since int64) slackapi.Result {
-	if since == 0 {
-		return slackapi.Result{"enabled": false}
-	}
-	return slackapi.Result{"enabled": true, "since": since}
+func downloadsSaid(since int64) downloadsKeptAnswer {
+	return downloadsKeptAnswer{Enabled: since != 0, Since: since}
 }
 
 // downloadsKeptGet is whether they are kept, and whether the caller may set it.
@@ -52,8 +49,9 @@ func (w *web) downloadsKeptGet(ctx context.Context, call *slackapi.Call) (slacka
 	if refusal := (&slackapi.Error{}); sets != nil && !errors.As(sets, &refusal) {
 		return nil, sets
 	}
-	said["can_set"] = sets == nil
-	return said, nil
+	may := sets == nil
+	said.CanSet = &may
+	return slackapi.Answer(said), nil
 }
 
 // downloadsKeptSet has downloads kept from now on, or no more, in every
@@ -69,7 +67,7 @@ func (w *web) downloadsKeptSet(ctx context.Context, call *slackapi.Call) (slacka
 	defer w.settingMu.Unlock()
 	was, err := me.data.DownloadsKeptSince(ctx, me.workspace.Org)
 	if err != nil || on == (was != 0) {
-		return downloadsSaid(was), err
+		return slackapi.Answer(downloadsSaid(was)), err
 	}
 	now, since := w.now(), int64(0)
 	if on {
@@ -83,7 +81,7 @@ func (w *web) downloadsKeptSet(ctx context.Context, call *slackapi.Call) (slacka
 	}); err != nil {
 		return nil, err
 	}
-	return downloadsSaid(since), nil
+	return slackapi.Answer(downloadsSaid(since)), nil
 }
 
 // keepsDownloads says whether an organization's log keeps downloads now; where

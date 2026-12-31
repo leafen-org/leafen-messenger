@@ -81,6 +81,10 @@
   border-inline-start: 1px solid var(--m-line);
   background: var(--m-view);
 }
+/* Another was asked for since, in its place: it is there again as that one closes. */
+.m-wo-pane[hidden] {
+  display: none;
+}
 .m-wo-pane > header {
   display: flex;
   align-items: center;

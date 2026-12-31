@@ -3,6 +3,7 @@
 // ticket). It comes back by itself, with a new ticket and what the reader
 // may do by then; what was written while it was down goes as it does.
 import { LiveSocket } from "@leafen/shared-web/liveSocket";
+import * as decoding from "lib0/decoding";
 import { useEffect, useState } from "react";
 import { WebsocketProvider } from "y-websocket";
 import * as Y from "yjs";
@@ -21,8 +22,12 @@ export type CanvasLive = {
   up: boolean;
   // Not up, as it is stopped on the way, by a network or a proxy.
   stopped?: boolean;
+  // The server holds what was written in it and can't save it yet.
+  unsaved?: boolean;
 };
 
+// The frame it says so with, and that all of it is saved since (canvas_unsaved.go).
+const UNSAVED_FRAME = 100;
 // How the server ends a connection whose person's access changed.
 const ACCESS_CHANGED = 4003;
 // How it ends one whose edit it couldn't take, or that sent more at once
@@ -76,13 +81,21 @@ export function useCanvasLive(id: string): { live: CanvasLive | null; why: strin
         provider = made;
         const held = doc;
         unsent = false;
+        // Told as each connection comes, where it is so: not told, all is saved.
+        let unsaved = false;
+        made.messageHandlers[UNSAVED_FRAME] = (_encoder, decoder) => {
+          unsaved = decoding.readVarString(decoder) === "unsaved";
+          if (made === provider && alive) setLive((now) => now && { ...now, unsaved });
+        };
         held.on("update", (_update: Uint8Array, origin: unknown) => {
           if (origin !== made && !(made.wsconnected && made.synced)) unsent = true;
         });
         // Each connection needs a ticket of its own: this one ended, another
         // is asked for rather than the same address tried again.
         made.on("status", ({ status }: { status: string }) => {
-          if (status === "connected") opened = true;
+          if (status !== "connected") return;
+          opened = true;
+          unsaved = false;
         });
         made.on("connection-close", (event: CloseEvent | null) => {
           if (made !== provider || !alive) return;
@@ -101,7 +114,7 @@ export function useCanvasLive(id: string): { live: CanvasLive | null; why: strin
           waits = 0;
           unsent = false;
           setWhy("");
-          setLive({ doc: held, provider: made, access, up: true });
+          setLive({ doc: held, provider: made, access, up: true, unsaved });
         });
       } else {
         provider.params = { ticket: String(answer.ticket) };

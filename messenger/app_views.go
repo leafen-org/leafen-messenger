@@ -125,29 +125,28 @@ func checkView(view map[string]any, kind string) error {
 	return nil
 }
 
-// viewObject is a view as an app and its person's screen read it.
+// viewObject is a view as an app and its person's screen read it: what the app
+// wrote, whole, under what is said of it here.
 func (w *web) viewObject(one store.View, installation store.Installation, workspace store.Workspace) map[string]any {
 	view := map[string]any{}
 	_ = json.Unmarshal([]byte(one.View), &view)
-	object := maps.Clone(view)
-	object["id"], object["team_id"], object["hash"], object["app_id"], object["bot_id"] = one.ID, workspace.ID, one.Hash, installation.App, installation.Bot
-	object["root_view_id"], object["app_installed_team_id"], object["previous_view_id"] = one.Root, workspace.ID, nil
+	// What the app left out, or gave as null, is at nothing.
+	given := func(name string, without any) any {
+		if view[name] == nil {
+			return without
+		}
+		return view[name]
+	}
+	said := appViewWire{ID: one.ID, Type: view["type"], TeamID: workspace.ID, AppID: installation.App, AppInstalledTeamID: workspace.ID, BotID: installation.Bot,
+		Hash: one.Hash, RootViewID: one.Root, Blocks: view["blocks"], Title: view["title"], Submit: view["submit"], Close: view["close"],
+		SubmitDisabled: view["submit_disabled"], State: given("state", map[string]any{"values": map[string]any{}}), CallbackID: given("callback_id", ""),
+		ExternalID: given("external_id", ""), PrivateMetadata: given("private_metadata", ""), ClearOnClose: given("clear_on_close", false),
+		NotifyOnClose: given("notify_on_close", false)}
 	if one.Previous != "" {
-		object["previous_view_id"] = one.Previous
+		said.PreviousViewID = &one.Previous
 	}
-	for _, name := range []string{"private_metadata", "callback_id", "external_id"} {
-		if object[name] == nil {
-			object[name] = ""
-		}
-	}
-	for _, name := range []string{"clear_on_close", "notify_on_close"} {
-		if object[name] == nil {
-			object[name] = false
-		}
-	}
-	if object["state"] == nil {
-		object["state"] = map[string]any{"values": map[string]any{}}
-	}
+	object := maps.Clone(view)
+	maps.Copy(object, slackapi.Fields(said))
 	return object
 }
 
@@ -161,13 +160,13 @@ func appMe(call *slackapi.Call) (caller, error) {
 }
 
 // showView keeps a view and has its person's screens draw it.
-func (w *web) showView(ctx context.Context, me caller, one store.View, account, how, screen string) (map[string]any, error) {
+func (w *web) showView(ctx context.Context, me caller, one store.View, account, event, screen string) (map[string]any, error) {
 	one.Hash = newSecret("", 8)
 	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.SaveView(one) }); err != nil {
 		return nil, err
 	}
 	object := w.viewObject(one, me.installation, me.workspace)
-	w.live.Send([]string{account}, realtime.Event{"type": "view_" + how, "view": object, "screen": screen})
+	w.live.Send([]string{account}, realtime.Event(slackapi.Fields(viewEventWire{Type: event, View: object, Screen: screen})))
 	return object, nil
 }
 
@@ -206,7 +205,7 @@ func (w *web) openView(ctx context.Context, call *slackapi.Call, push bool) (sla
 		// Opened by a step's function, what is done in it goes to that function.
 		err = me.data.Write(ctx, func(writer *store.Writer) error { return writer.ViewOfStep(id, me.function) })
 	}
-	return slackapi.Result{"view": object}, err
+	return slackapi.Answer(viewAnswer{View: object}), err
 }
 
 // placeView opens a window for someone, over another when pushed.
@@ -234,7 +233,7 @@ func (w *web) placeView(ctx context.Context, me caller, view map[string]any, use
 	if one.View, one.External, err = encoded(view); err != nil {
 		return nil, err
 	}
-	return w.showView(ctx, me, one, account, "opened", screen)
+	return w.showView(ctx, me, one, account, viewOpenedEvent, screen)
 }
 
 // viewsUpdate draws a view anew; with a hash, only while nothing else has
@@ -261,7 +260,7 @@ func (w *web) viewsUpdate(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		return nil, err
 	}
 	object, err := w.redraw(ctx, me, one, view)
-	return slackapi.Result{"view": object}, err
+	return slackapi.Answer(viewAnswer{View: object}), err
 }
 
 func (w *web) redraw(ctx context.Context, me caller, one store.View, view map[string]any) (map[string]any, error) {
@@ -273,7 +272,7 @@ func (w *web) redraw(ctx context.Context, me caller, one store.View, view map[st
 	if err != nil {
 		return nil, err
 	}
-	return w.showView(ctx, me, one, accounts[one.User], "updated", "")
+	return w.showView(ctx, me, one, accounts[one.User], viewUpdatedEvent, "")
 }
 
 // viewsPublish draws an app's home for someone.
@@ -307,5 +306,5 @@ func (w *web) viewsPublish(ctx context.Context, call *slackapi.Call) (slackapi.R
 		return nil, slackapi.Refuse("hash_conflict")
 	}
 	object, err := w.redraw(ctx, me, one, view)
-	return slackapi.Result{"view": object}, err
+	return slackapi.Answer(viewAnswer{View: object}), err
 }

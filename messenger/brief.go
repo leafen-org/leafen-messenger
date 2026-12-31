@@ -15,7 +15,7 @@ import (
 // briefed is a message as an agent reads it.
 func briefed(message map[string]any, people map[string]string) map[string]any {
 	short := map[string]any{}
-	for _, name := range []string{"ts", "text", "user", "bot_id", "thread_ts", "reply_count", "latest_reply", "subtype", "username", "permalink", "channel", "topic", "purpose", "name", "old_name"} {
+	for _, name := range []string{"ts", "text", "cards", "user", "bot_id", "thread_ts", "reply_count", "latest_reply", "subtype", "username", "permalink", "channel", "topic", "purpose", "name", "old_name"} {
 		if value, ok := message[name]; ok && value != "" && value != 0 {
 			short[name] = value
 		}
@@ -40,7 +40,11 @@ func briefed(message map[string]any, people map[string]string) map[string]any {
 	if files, _ := message["files"].([]map[string]any); len(files) > 0 {
 		words := []map[string]any{}
 		for _, file := range files {
-			words = append(words, map[string]any{"id": file["id"], "name": file["name"], "mimetype": file["mimetype"], "size": file["size"], "url_private": file["url_private"]})
+			one := map[string]any{"id": file["id"], "name": file["name"], "mimetype": file["mimetype"], "size": file["size"], "url_private": file["url_private"]}
+			if title := mcpArg(file, "title"); title != mcpArg(file, "name") {
+				one["title"] = title
+			}
+			words = append(words, one)
 		}
 		short["files"] = words
 	}

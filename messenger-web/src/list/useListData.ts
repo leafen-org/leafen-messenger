@@ -8,18 +8,22 @@ import { acted, sayWhy } from "../act";
 import { callMethod } from "../api";
 import type { FileObject } from "../filesWire.generated";
 import type { ListFacts, ListMetadata, ListsInfoAnswer } from "../listsWire.generated";
+import { staysChanged } from "../fileStays";
 import { useLive } from "../liveBus";
 import { watch } from "../watching";
+import { givenRulesChanged } from "../workspaceRules";
 import { HOLDS, words, type Column, type Item, type View } from "./model";
 
 /** A list as slackLists.info answers it, its views as the screen keeps them. */
 export type ListInfo = Omit<FileObject & ListFacts, "list_metadata"> & Required<Pick<FileObject, "title">> & {
   list_metadata: Omit<ListMetadata, "views"> & { views: View[] };
 };
-export type Sharing = Pick<ListsInfoAnswer, "users" | "channels" | "everyone"> & Partial<Pick<ListsInfoAnswer, "owner_shares">>;
+export type Sharing = Pick<ListsInfoAnswer, "users" | "channels" | "everyone"> & Partial<Pick<ListsInfoAnswer, "owner_shares" | "kept_to_owner">>;
 export type ListData = {
   info: ListInfo;
   sharing: Sharing;
+  // Whether it may be written out as a file where the reader is.
+  downloads: boolean;
   items: Item[];
 };
 
@@ -60,7 +64,8 @@ export function useListData(id: string, onGone: () => void) {
   const readInfo = useCallback(async () => {
     const answer = await callMethod("slackLists.info", { list_id: id });
     if (!answer.ok) return { why: answer.error };
-    return { info: answer.list as ListInfo, sharing: { users: answer.users, channels: answer.channels, everyone: answer.everyone, owner_shares: answer.owner_shares } as Sharing };
+    const { users, channels, everyone, owner_shares, kept_to_owner } = answer;
+    return { info: answer.list as ListInfo, downloads: !answer.downloads_off, sharing: { users, channels, everyone, owner_shares, kept_to_owner } as Sharing };
   }, [id]);
 
   // The list shows with its first page of items, the rest added a page at a
@@ -123,7 +128,7 @@ export function useListData(id: string, onGone: () => void) {
     // Come back, or whom the barriers part changed: what may be done with it is as it is now.
     else if (event.type === "hello" || (event.type === "channel_rules_changed" && !event.channel)) void load();
     else if ((event.type === "list_changed" && event.list_id === id && event.whole) || (event.type === "file_access_changed" && event.file_id === id)) void load();
-    else if ((event.type === "list_changed" && event.list_id === id) || (event.type === "file_change" && event.file_id === id))
+    else if ((event.type === "list_changed" && event.list_id === id) || (event.type === "file_change" && event.file_id === id) || givenRulesChanged(event) || staysChanged(event))
       void readInfo().then((about) => !("why" in about) && setData((now) => now && { ...now, ...about }));
   });
 

@@ -5,11 +5,23 @@
 import { loadSession } from "@leafen/shared-web/authSessionStore";
 import { leaveForSignIn } from "@leafen/shared-web/commonSignIn";
 import { REAUTH_HEADER } from "@leafen/shared-web/reauth";
+import { admissionRefusal } from "@leafen/shared-web/serverBusy";
 import { fetchSignedIn } from "@leafen/shared-web/signedInRequests";
 import { readShowingFileNames } from "@leafen/shared-web/fileNames";
 
 import { ownReason } from "./hostRefusal";
 import { noteReach, setOut } from "./reach";
+import type { ActivitiesAnswers } from "./activitiesWire.generated";
+import type { AdminAnalyticsAnswers } from "./adminAnalyticsWire.generated";
+import type { AdminAppsAnswers } from "./adminAppsWire.generated";
+import type { AdminChannelsAnswers } from "./adminChannelsWire.generated";
+import type { AdminGroupsAnswers } from "./adminGroupsWire.generated";
+import type { AdminMembersAnswers } from "./adminMembersWire.generated";
+import type { AdminRulesAnswers } from "./adminRulesWire.generated";
+import type { AdminSecurityAnswers } from "./adminSecurityWire.generated";
+import type { AdminSessionsAnswers } from "./adminSessionsWire.generated";
+import type { AdminWorkspaceAnswers } from "./adminWorkspaceWire.generated";
+import type { AgentsAnswers } from "./agentsWire.generated";
 import type { AppConnectionsAnswers } from "./appConnectionsWire.generated";
 import type { AppsAnswers } from "./appsWire.generated";
 import type { AssistantAnswers } from "./assistantWire.generated";
@@ -30,6 +42,7 @@ import type { InvitesAnswers } from "./invitesWire.generated";
 import type { LinksAnswers } from "./linksWire.generated";
 import type { ListsAnswers } from "./listsWire.generated";
 import type { MessagesAnswers } from "./messagesWire.generated";
+import type { OauthAnswers } from "./oauthWire.generated";
 import type { PinsAnswers } from "./pinsWire.generated";
 import type { PrefsAnswers } from "./prefsWire.generated";
 import type { PresenceAnswers } from "./presenceWire.generated";
@@ -44,6 +57,7 @@ import type { TeamAnswers } from "./teamWire.generated";
 import type { TodosAnswers } from "./todosWire.generated";
 import type { UsergroupsAnswers } from "./usergroupsWire.generated";
 import type { UsersAnswers } from "./usersWire.generated";
+import type { ViewsAnswers } from "./viewsWire.generated";
 import type { WorkflowsAnswers } from "./workflowsWire.generated";
 import { whenPageStays } from "./pageGoing";
 
@@ -93,7 +107,10 @@ export type Contracted = ConversationsAnswers & MessagesAnswers & ChatAnswers & 
   & PresenceAnswers & UsergroupsAnswers & TeamAnswers & EmojiAnswers & BookmarksAnswers & DraftsAnswers & TodosAnswers & RemindersAnswers
   & ClientAnswers & LinksAnswers & SearchAnswers & UsersAnswers & PrefsAnswers
   & SectionsAnswers & StatusesAnswers & InvitesAnswers & FilesAnswers & TabsAnswers & ConnectAnswers & ListsAnswers & CanvasesAnswers
-  & WorkflowsAnswers & AppConnectionsAnswers & AppsAnswers & InteractionsAnswers & AssistantAnswers & HostingAnswers & ExternalAuthAnswers;
+  & WorkflowsAnswers & AppConnectionsAnswers & AppsAnswers & InteractionsAnswers & AssistantAnswers & HostingAnswers & ExternalAuthAnswers
+  & ActivitiesAnswers & OauthAnswers & ViewsAnswers & AgentsAnswers
+  & AdminChannelsAnswers & AdminMembersAnswers & AdminGroupsAnswers & AdminSessionsAnswers & AdminAppsAnswers
+  & AdminWorkspaceAnswers & AdminRulesAnswers & AdminSecurityAnswers & AdminAnalyticsAnswers;
 
 /** A contracted method's answer: what it answers when it worked, its
  * refusal when not. */
@@ -213,9 +230,11 @@ async function ask(method: string, args: Record<string, string> | FormData, head
     noteReach("unanswered");
     return { ok: false, error: "network" };
   }
-  // What stands before the server answers so in its place, the server away.
-  noteReach(response.status >= 502 && response.status <= 504 ? "unanswered" : "answered");
-  if (!response.ok) {
+  // What stands before the server answers so in its place, the server away — but its own word that it was too busy still,
+  // once it was asked again long enough (shared-web serverBusy.ts), is an answer.
+  const busy = await admissionRefusal(response);
+  noteReach(response.status >= 502 && response.status <= 504 && !busy ? "unanswered" : "answered");
+  if (!response.ok && !busy) {
     way?.over();
     unanswered = true;
     return { ok: false, error: `http_${response.status}` };

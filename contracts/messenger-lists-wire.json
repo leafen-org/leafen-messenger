@@ -313,10 +313,12 @@
     {
       "goName": "listsInfoAnswer",
       "tsName": "ListsInfoAnswer",
-      "about": "A list as its screen shows it around its items, with whom it is given to\nand what anybody with its link may do (everyone), and whether only its\nowner shares it.",
+      "about": "A list as its screen shows it around its items, with whom it is given to\nand what anybody with its link may do (everyone), and whether only its\nowner shares it, as its owner chose and as the workspaces it stands in have it;\ndownloads_off where they keep it from being written out for the reader (files_staying.go).",
       "fields": [
         { "goName": "Channels", "jsonName": "channels", "goType": "[]givenChannelWire", "tsType": "GivenChannel[]" },
+        { "goName": "DownloadsOff", "jsonName": "downloads_off", "goType": "bool", "tsType": "boolean" },
         { "goName": "Everyone", "jsonName": "everyone", "goType": "string", "tsType": "string" },
+        { "goName": "KeptToOwner", "jsonName": "kept_to_owner", "goType": "bool", "tsType": "boolean" },
         { "goName": "List", "jsonName": "list", "goType": "map[string]any", "tsType": "FileObject & ListFacts" },
         { "goName": "OwnerShares", "jsonName": "owner_shares", "goType": "bool", "tsType": "boolean" },
         { "goName": "Users", "jsonName": "users", "goType": "[]givenUserWire", "tsType": "GivenUser[]" }

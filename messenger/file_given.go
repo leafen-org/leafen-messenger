@@ -177,7 +177,7 @@ func (w *web) given(ctx context.Context, reader fileReader, origin string, said 
 	if !bytes.Contains(said, []byte(ownParam)) {
 		return said
 	}
-	until := reader.until(w.now())
+	until, staying := reader.until(w.now()), stayMarks{w: w, ctx: ctx, reader: reader}
 	var out []byte
 	from, signedFile, mark, signed := 0, "", "", ""
 	for at := 0; ; {
@@ -206,7 +206,7 @@ func (w *web) given(ctx context.Context, reader fileReader, origin string, said 
 				guard.Failed("a file's address signed", err)
 				return said
 			}
-			signedFile, signed = file, "as="+url.QueryEscape(reader.String())+amp+"exp="+strconv.FormatInt(until, 10)+amp+"sig="+sig
+			signedFile, signed = file, "as="+url.QueryEscape(reader.String())+amp+"exp="+strconv.FormatInt(until, 10)+amp+"sig="+sig+staying.of(file)
 		}
 		param += start
 		end := param + len(ownParam) + len(mark)
@@ -260,10 +260,13 @@ func markedFile(address []byte) (string, int) {
 }
 
 // answered is a method's answer as its caller is given it: the names of
-// channels they don't read left out (channelsNamed), and its files' addresses
-// theirs.
+// channels they don't read left out (channelsNamed), what lets someone in too
+// for one that only reads (key_openers.go), and its files' addresses theirs.
 func (w *web) answered(ctx context.Context, call *slackapi.Call, said []byte) ([]byte, error) {
 	named, err := w.channelsNamed(ctx, call, said)
+	if err == nil && toldNoOpeners(call) {
+		named, err = withoutOpeners(named)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -290,6 +293,14 @@ func (w *web) forApp(ctx context.Context, installation store.Installation, what 
 }
 
 // heardAs is an event as one connection of the live line is sent it.
-func (w *web) heardAs(person account.Identity, said []byte) []byte {
-	return w.given(context.Background(), personReads(person), "", said)
+func (w *web) heardAs(ctx context.Context, person account.Identity, said []byte) []byte {
+	if person.Grade == account.GradeRead {
+		plain, err := withoutOpeners(said)
+		if err != nil {
+			guard.Failed("an event for a key that only reads", err)
+			return []byte(`{}`)
+		}
+		said = plain
+	}
+	return w.given(ctx, personReads(person), "", said)
 }

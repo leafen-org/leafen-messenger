@@ -8,10 +8,10 @@ import { Over } from "../Confirm";
 import * as I from "../icons";
 import { PeoplePicker } from "../PeoplePicker";
 import { PHOTO_MOST_MB, tooHeavy } from "../photoMost";
-import { useNameRules } from "../quick";
 import { whenLabel } from "../schedule";
 import { SelectField } from "../SelectField";
 import type { Words } from "../words";
+import { HOME, useRules } from "../workspaceRules";
 import { useKnown } from "./context";
 import { MOST_TITLE, type Workflow } from "./model";
 import { Card, Published, publishedAt } from "./Published";
@@ -67,7 +67,7 @@ export function PublishDialog(props: { workflow: Workflow; place: string; say: (
   const [about, setAbout] = useState(workflow.description);
   const [usable, setUsable] = useState(workflow.usable ?? "everyone");
   const [outside, setOutside] = useState(workflow.outside ?? false);
-  const offered = useNameRules().workflowsOutside && usable !== "managers";
+  const offered = useRules(HOME).workflowsOutside && usable !== "managers";
   const picture = usePicture(workflow);
   const [going, setGoing] = useState(false);
   // Published: where it is started from ("" for what starts by itself).
@@ -181,7 +181,7 @@ export function PermissionsDialog(props: { workflow: Workflow; place: string; on
   const [copyable, setCopyable] = useState(workflow.copyable ?? "everyone");
   // Whether connected organizations find and run it too, where the workspace lets them.
   const [outside, setOutside] = useState(workflow.outside ?? false);
-  const offered = useNameRules().workflowsOutside && usable !== "managers";
+  const offered = useRules(HOME).workflowsOutside && usable !== "managers";
   const save = async () => {
     const went = await act("workflows.update", { workflow_id: workflow.id, managers: managers.join(","), chosen: JSON.stringify(usable === "chosen" ? chosen : []), usable, copyable,
       ...(offered ? { outside: String(outside) } : {}) });

@@ -35,7 +35,7 @@ func (w *web) tellLateMentions(ctx context.Context, me caller, channel store.Cha
 		if one.installation.BotUser == 0 || !slices.ContainsFunc(added, func(person store.Person) bool { return person.PK == one.installation.BotUser }) {
 			continue
 		}
-		if asBot, _ := one.manifest.Hears("app_mention"); !asBot || !slices.Contains(one.installation.BotScopes, eventScopes["app_mention"]) {
+		if !one.hearsItsName() {
 			continue
 		}
 		if told := worded("app_mention", event, one.bot.ID); told != nil {

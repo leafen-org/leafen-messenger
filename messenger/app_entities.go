@@ -27,6 +27,15 @@ import (
 // work-object-edit, and its actions' presses block_actions. The messenger keeps
 // none of the app's comments.
 
+// The messenger's own methods for a card an app put, each telling its app.
+const (
+	entitiesOpenMethod     = "entities.open"
+	entitiesCommentsMethod = "entities.comments"
+	entitiesCommentMethod  = "entities.comment"
+	entitiesEditMethod     = "entities.edit"
+	entitiesActMethod      = "entities.act"
+)
+
 var entityTypes = map[string]bool{"slack#/entities/file": true, "slack#/entities/task": true, "slack#/entities/incident": true,
 	"slack#/entities/content_item": true, "slack#/entities/calendar_event": true, "slack#/entities/item": true}
 
@@ -34,6 +43,7 @@ var entityTypes = map[string]bool{"slack#/entities/file": true, "slack#/entities
 // screen asked, under which request, and the entity's place.
 type entityAsk struct {
 	account, request          string
+	workspace                 store.Workspace
 	channel, ts, link, entity string
 	expires                   time.Time
 }
@@ -67,11 +77,11 @@ func (w *web) registerEntities(api *slackapi.API) {
 	api.Handle("entity.presentDetails", changing(w.entityAnswer("entity_details")))
 	api.Handle("entity.presentComments", changing(w.entityAnswer("entity_comments")))
 	api.Handle("entity.acknowledgeCommentAction", changing(w.entityAnswer("entity_comment_done")))
-	api.Handle("entities.open", changing(w.entitiesAsk("entity_details_requested")))
-	api.Handle("entities.comments", changing(w.entitiesAsk("entity_comments_requested")))
-	api.Handle("entities.comment", changing(w.entitiesComment))
-	api.Handle("entities.edit", changing(w.entitiesEdit))
-	api.Handle("entities.act", changing(w.entitiesAct))
+	api.Handle(entitiesOpenMethod, changing(w.entitiesAsk("entity_details_requested")))
+	api.Handle(entitiesCommentsMethod, changing(w.entitiesAsk("entity_comments_requested")))
+	api.Handle(entitiesCommentMethod, changing(w.entitiesComment))
+	api.Handle(entitiesEditMethod, changing(w.entitiesEdit))
+	api.Handle(entitiesActMethod, changing(w.entitiesAct))
 }
 
 // checkEntity says whether an app's entity is one the Web API takes.
@@ -154,7 +164,7 @@ func (w *web) entitiesAsk(kind string) func(context.Context, *slackapi.Call) (sl
 			trigger := w.apps.newTrigger(trigger{user: me.user.PK, account: me.account.UserID, installation: one.installation.ID})
 			link := arg(call, "url")
 			entityURL, _ := entity["url"].(string)
-			keepEntityAsk(trigger, entityAsk{account: me.account.UserID, request: arg(call, "request"), channel: channel.ID, ts: store.TS(message.TS), link: link, entity: entityURL})
+			keepEntityAsk(trigger, entityAsk{account: me.account.UserID, workspace: me.workspace, request: arg(call, "request"), channel: channel.ID, ts: store.TS(message.TS), link: link, entity: entityURL})
 			now := store.TS(w.now().UnixMicro())
 			event := realtime.Event{"type": kind, "user": me.user.ID, "external_ref": entity["external_ref"], "entity_url": entityURL,
 				"link": map[string]any{"url": link, "domain": hostOf(link)}, "app_unfurl_url": link, "event_ts": now, "trigger_id": trigger,
@@ -172,7 +182,15 @@ func (w *web) entitiesAsk(kind string) func(context.Context, *slackapi.Call) (sl
 			w.apps.tell(ctx, one, event, one.bot.ID, true)
 			asked = true
 		}
-		return slackapi.Result{"entity": entity, "app": map[string]any{"id": one.app.ID, "name": one.app.Name}, "asked": asked}, nil
+		preview, err := w.entityPreview(ctx, me.data, one, me.workspace, me.account.UserID, entity)
+		if err != nil {
+			return nil, err
+		}
+		answer := slackapi.Result{"entity": entity, "app": map[string]any{"id": one.app.ID, "name": one.app.Name}, "asked": asked}
+		if preview != nil {
+			answer["preview"] = preview
+		}
+		return answer, nil
 	}
 }
 
@@ -232,24 +250,35 @@ func (w *web) entityAnswer(kind string) func(context.Context, *slackapi.Call) (s
 				if !entityShaped(metadata) {
 					return nil, slackapi.Refuse("invalid_metadata")
 				}
+				// Its full-size preview is said apart, as far as it may be shown.
+				preview, err := w.entityPreview(ctx, me.data, one, ask.workspace, ask.account, metadata)
+				if err != nil {
+					return nil, err
+				}
+				if preview != nil {
+					event["preview"] = preview
+				}
 				event["metadata"] = metadata
 			}
-			var failed map[string]any
-			if _, err := structured(call, "error", &failed); err != nil || !shaped(failed, &struct {
-				Status  string `json:"status"`
-				Title   string `json:"custom_title"`
-				Message string `json:"custom_message"`
-			}{}) {
-				return nil, slackapi.Refuse("invalid_arguments")
+			failed, err := entityFailed(call)
+			if err != nil {
+				return nil, err
 			}
 			if failed != nil {
 				event["error"] = failed
 			}
 		case "entity_comments":
 			comments := []map[string]any{}
-			// Signed in to the app first, there are none to give yet.
-			if given, err := structured(call, "comments", &comments); err != nil || !given && !flag(call, "user_auth_required") || len(comments) > 100 || !commentsShaped(comments...) {
+			failed, err := commentsFailed(call)
+			if err != nil {
+				return nil, err
+			}
+			// Signed in to the app first, or not to be shown, there are none to give.
+			if given, err := structured(call, "comments", &comments); err != nil || !given && failed == nil && !flag(call, "user_auth_required") || len(comments) > 100 || !commentsShaped(comments...) {
 				return nil, slackapi.Refuse("invalid_arguments")
+			}
+			if failed != nil {
+				event["error"] = failed
 			}
 			deleting := arg(call, "delete_action_id")
 			for _, comment := range comments {
@@ -271,6 +300,30 @@ func (w *web) entityAnswer(kind string) func(context.Context, *slackapi.Call) (s
 		w.live.Send([]string{ask.account}, event)
 		return slackapi.Result{}, nil
 	}
+}
+
+// entityFailed is why an app can't show something of an entity (error), in words
+// of its own where it gives any; nil where it says nothing of it.
+func entityFailed(call *slackapi.Call) (map[string]any, error) {
+	var failed map[string]any
+	if _, err := structured(call, "error", &failed); err != nil || !shaped(failed, &struct {
+		Status  string `json:"status"`
+		Title   string `json:"custom_title"`
+		Message string `json:"custom_message"`
+	}{}) {
+		return nil, slackapi.Refuse("invalid_arguments")
+	}
+	return failed, nil
+}
+
+// commentsFailed is entityFailed of an entity's comments. The Web API names the
+// argument and says nothing of its shape: it is taken as the details' is, and as
+// plain words, as an action's on a comment is.
+func commentsFailed(call *slackapi.Call) (map[string]any, error) {
+	if words := strings.TrimSpace(arg(call, "error")); words != "" && !strings.HasPrefix(words, "{") {
+		return map[string]any{"custom_message": words}, nil
+	}
+	return entityFailed(call)
 }
 
 // entityDone is something someone did with one of an app's entities, as the
@@ -297,7 +350,7 @@ func (w *web) entityInteraction(ctx context.Context, me caller, call *slackapi.C
 	if message.ThreadTS != 0 {
 		place["thread_ts"] = store.TS(message.ThreadTS)
 	}
-	keepEntityAsk(payload["trigger_id"].(string), entityAsk{account: me.account.UserID, request: arg(call, "request"), channel: channel.ID,
+	keepEntityAsk(payload["trigger_id"].(string), entityAsk{account: me.account.UserID, workspace: me.workspace, request: arg(call, "request"), channel: channel.ID,
 		ts: store.TS(message.TS), link: arg(call, "url"), entity: entityURL})
 	return entityDone{payload: payload, entity: entity, place: place, one: one}, nil
 }

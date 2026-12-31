@@ -63,14 +63,28 @@ DELETE FROM conversation_members WHERE (conversation, user) IN (SELECT conversat
 // keptColumns are what a row of conversation_members keeps of its person's
 // place there; words follows their keywords by itself (members_words_join).
 const keptColumns = `joined_at, channel_manager, manager_since, last_read, closed_ts, leave_at, notify, muted, desktop_push, mobile_push, mobile_level,
-	badge_all, broadcasts, follow_threads`
+	badge_all, broadcasts, follow_threads, let_in`
 
-// leftBehind are the channels of the workspace at ?2 that no other the person
-// at ?1 stays in has; one the whole organization shares is none of them.
-const leftBehind = `SELECT cw.conversation FROM conversation_workspaces AS cw JOIN conversations AS c ON c.pk = cw.conversation
-	WHERE cw.workspace = ?2 AND c.org_wide = 0 AND NOT EXISTS (
-		SELECT 1 FROM conversation_workspaces AS other JOIN workspace_members AS wm ON wm.workspace = other.workspace
-		WHERE other.conversation = cw.conversation AND other.workspace != ?2 AND wm.user = ?1 AND wm.left_at IS NULL)`
+// leftBehind are the channels of the workspace at ?2 the person at ?1 is in by no
+// other they stay in: one they are a member of that has it, or are a guest of that
+// let them in (let_in.go). Where nobody knows which did, a guest of both keeps it and
+// whoever was a member here leaves it: a guest is where they are let into. One the
+// whole organization shares is each workspace's of it, and stays with who is in none.
+const leftBehind = `SELECT cm.conversation FROM conversation_members AS cm JOIN conversations AS c ON c.pk = cm.conversation AND c.kind IN ('public', 'private')
+	WHERE cm.user = ?1 AND (c.org_wide = 0 AND EXISTS (SELECT 1 FROM conversation_workspaces WHERE conversation = c.pk AND workspace = ?2)
+			OR c.org_wide = 1 AND c.org = (SELECT org FROM workspaces WHERE id = ?2) AND EXISTS (SELECT 1 ` + staysIn + `))
+		AND NOT EXISTS (SELECT 1 ` + staysIn + `
+			AND (c.org_wide = 1 OR EXISTS (SELECT 1 FROM conversation_workspaces WHERE conversation = c.pk AND workspace = wm.workspace))
+			AND (wm.role NOT IN ` + guestRoles + ` OR instr(' ' || cm.let_in || ' ', ' ' || wm.workspace || ' ') > 0 OR ` + unknownBy + ` AND NOT ` + wasMember + `))`
+
+// staysIn are the other workspaces (wm) of a channel's organization (c) the person
+// at ?1 is in as they leave the one at ?2.
+const staysIn = `FROM workspace_members AS wm JOIN workspaces AS w ON w.id = wm.workspace AND w.org = c.org AND w.deleted_at IS NULL
+	WHERE wm.user = ?1 AND wm.workspace != ?2 AND wm.left_at IS NULL`
+
+// wasMember says whether the person at ?1 is, or was as they left it, more than
+// a guest in the workspace at ?2.
+const wasMember = `EXISTS (SELECT 1 FROM workspace_members WHERE workspace = ?2 AND user = ?1 AND role NOT IN ` + guestRoles + `)`
 
 // putAside takes someone out of the channels they leave behind in a workspace,
 // keeping their place in each for when they are back (backIn).
@@ -83,7 +97,17 @@ func (w *Writer) putAside(workspace string, user int64) error {
 	if err := w.goesFrom(user, `cm.conversation IN (`+leftBehind+`)`, workspace); err != nil {
 		return err
 	}
-	_, err := w.exec(`DELETE FROM conversation_members WHERE user = ?1 AND conversation IN (`+leftBehind+`)`, user, workspace)
+	return w.leaves(workspace, user)
+}
+
+// leaves takes someone out of the channels they leave behind in a workspace; what
+// they stay in elsewhere, it let them into no more.
+func (w *Writer) leaves(workspace string, user int64) error {
+	if _, err := w.exec(`DELETE FROM conversation_members WHERE user = ?1 AND conversation IN (`+leftBehind+`)`, user, workspace); err != nil {
+		return err
+	}
+	_, err := w.exec(forgetLetIn+` WHERE cm.user = ?2 AND `+letBy("?1")+`
+		AND EXISTS (SELECT 1 FROM workspace_members WHERE user = ?2 AND workspace != ?1 AND left_at IS NULL)`, workspace, user)
 	return err
 }
 

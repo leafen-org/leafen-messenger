@@ -61,6 +61,12 @@ type heardBy struct {
 	started []eventTrigger
 }
 
+// hearsItsName says whether an app hears of its bot being named.
+func (one heardBy) hearsItsName() bool {
+	asBot, _ := one.manifest.Hears("app_mention")
+	return asBot && one.bot.ID != "" && slices.Contains(one.installation.BotScopes, eventScopes["app_mention"])
+}
+
 func newApps(w *web) *apps {
 	return &apps{web: w, wake: make(chan struct{}, 1), telling: map[string]chan struct{}{}, unanswered: map[string]bool{},
 		places: make(chan struct{}, mostRequests), fewPlaces: make(chan struct{}, mostUnanswered), sockets: map[string][]*appSocket{}, tickets: map[string]socketTicket{},
@@ -176,18 +182,27 @@ func (apps *apps) spreadKept(ctx context.Context) {
 		if err != nil || len(kept) == 0 {
 			return
 		}
+		restored, err := apps.web.restoredAt(ctx)
+		if err != nil {
+			return
+		}
 		deliveries := []store.Delivery{}
 		for _, one := range kept {
+			came := []store.Delivery{}
 			if told, is := toldAlone(one.Job); is {
 				// Due as it is queued: after what was written down before it.
 				now := apps.web.now().UnixMilli()
-				deliveries = append(deliveries, store.Delivery{Installation: told.Installation, EventID: told.EventID, Payload: told.Payload, NextAt: now, CreatedAt: now})
-				continue
+				came = append(came, store.Delivery{Installation: told.Installation, EventID: told.EventID, Payload: told.Payload, NextAt: now, CreatedAt: now})
+			} else if event := (realtime.Event{}); json.Unmarshal([]byte(one.Job), &event) == nil {
+				came = apps.spread(ctx, event)
 			}
-			event := realtime.Event{}
-			if json.Unmarshal([]byte(one.Job), &event) == nil {
-				deliveries = append(deliveries, apps.spread(ctx, event)...)
+			// What waited in a backup has its own time, so no app is told it again (tellDue).
+			for at := range came {
+				if keptBefore(one.Kept, restored) {
+					came[at].CreatedAt = one.Kept * 1000
+				}
 			}
+			deliveries = append(deliveries, came...)
 		}
 		if data.Write(ctx, func(writer *store.Writer) error {
 			for _, delivery := range deliveries {
@@ -218,7 +233,7 @@ func (apps *apps) run() {
 		// What was written down before the server started is told first.
 		heard, again := apps.web.outbox.heard(appsHear), time.NewTicker(5*time.Second)
 		defer again.Stop()
-		for {
+		for apps.web.unheld() {
 			apps.spreadKept(ctx)
 			select {
 			case <-heard:
@@ -237,21 +252,47 @@ func (apps *apps) run() {
 		case <-over:
 			return
 		}
+		if apps.web.held() {
+			continue
+		}
 		apps.deliver(ctx)
 	}
 }
 
 // spread is an event as each app that hears of it is to be sent it.
 func (apps *apps) spread(ctx context.Context, event realtime.Event) []store.Delivery {
+	deliveries := []store.Delivery{}
+	apps.hearing(ctx, event, func(one heardBy, event realtime.Event, whose store.User, bot bool) bool {
+		data := apps.web.service.Data()
+		if data == nil {
+			return false
+		}
+		event, err := namedTo(ctx, data.Within(one.installation.Workspace), whose.PK, event)
+		if err != nil {
+			return false
+		}
+		delivery, ok := apps.delivery(ctx, one, event, whose.ID, bot)
+		if ok {
+			deliveries = append(deliveries, delivery)
+		}
+		return ok
+	})
+	return deliveries
+}
+
+// hearing gives each installation that hears of an event, with the event as it
+// hears it, by its bot or by a person it acts for, to told, which says whether
+// it was: an app is told an event once. What a call would tell them of is
+// asked by it too, before it does (outside_passed_on.go).
+func (apps *apps) hearing(ctx context.Context, event realtime.Event, told func(one heardBy, event realtime.Event, whose store.User, bot bool) bool) {
 	installed, err := apps.installed(ctx)
 	if err != nil || len(installed) == 0 {
-		return nil
+		return
 	}
-	deliveries := []store.Delivery{}
 	// An app is told an event once, however many of its installations see it:
 	// by the first that does (apps.event.authorizations.list names the rest). A
 	// message is told once under one of its names.
-	told := map[string]bool{}
+	heard := map[string]bool{}
 	heardAs := func(one heardBy, name string) string {
 		if strings.HasPrefix(name, "message.") {
 			name = "message."
@@ -259,17 +300,8 @@ func (apps *apps) spread(ctx context.Context, event realtime.Event) []store.Deli
 		return one.app.ID + " " + name
 	}
 	put := func(one heardBy, event realtime.Event, name string, whose store.User, bot bool) {
-		data := apps.web.service.Data()
-		if data == nil {
-			return
-		}
-		event, err := namedTo(ctx, data.Within(one.installation.Workspace), whose.PK, event)
-		if err != nil {
-			return
-		}
-		if delivery, ok := apps.delivery(ctx, one, event, whose.ID, bot); ok {
-			deliveries = append(deliveries, delivery)
-			told[heardAs(one, name)] = true
+		if told(one, event, whose, bot) {
+			heard[heardAs(one, name)] = true
 		}
 	}
 	names, channel := kindsHeard(event), channelOfEvent(event)
@@ -278,7 +310,7 @@ func (apps *apps) spread(ctx context.Context, event realtime.Event) []store.Deli
 	// happened; what happened nowhere known reaches none.
 	place, known := apps.placeOf(ctx, event, channel)
 	if !known {
-		return nil
+		return
 	}
 	// A code channel's messages are also message.session, told an app once.
 	if kind, _ := event["channel_type"].(string); event["type"] == "message" && (kind == "channel" || kind == "group") && channel != "" {
@@ -292,7 +324,7 @@ func (apps *apps) spread(ctx context.Context, event realtime.Event) []store.Deli
 		}
 		one = place.toldAt(ctx, apps.web.service.Data(), one)
 		for _, name := range names {
-			if told[heardAs(one, name)] {
+			if heard[heardAs(one, name)] {
 				continue
 			}
 			asBot, asUser := one.manifest.Hears(name)
@@ -338,7 +370,6 @@ func (apps *apps) spread(ctx context.Context, event realtime.Event) []store.Deli
 			}
 		}
 	}
-	return deliveries
 }
 
 // sees says whether a bot or a person is told of something in a

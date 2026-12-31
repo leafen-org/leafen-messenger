@@ -32,8 +32,9 @@ type federation struct {
 	senders map[string]bool
 	// woken are what cuts short the rests of the senders whose servers are off.
 	woken map[string]wakes
-	// filling are those whose messages of before are being asked for, and
-	// copies what each is held by while something is put in it.
+	// filling are those whose messages of before are being asked for — true once
+	// they were asked for again meanwhile —, and copies what each is held by while
+	// something is put in it.
 	filling map[coming]bool
 	copies  map[int64]*sync.Mutex
 }

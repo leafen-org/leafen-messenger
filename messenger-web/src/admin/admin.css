@@ -94,9 +94,10 @@
   justify-content: flex-end;
 }
 .m-admin-bar > input {
-  flex: 1;
+  /* A box says of itself what fits in it: --said is how long that is (FindBox.tsx). */
+  flex: 1 1 min(100%, calc(var(--said, 0px) + 2px));
   min-width: 200px;
-  max-width: 320px;
+  max-width: max(320px, calc(var(--said, 0px) + 2px));
   margin-inline-start: auto;
 }
 .m-admin-bar > input,
@@ -251,9 +252,6 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--m-line);
 }
-.m-admin-pair select {
-  width: 100%;
-}
 .m-admin-check {
   display: flex;
   align-items: flex-start;
@@ -389,10 +387,21 @@
 .m-admin-app { display: flex; align-items: center; gap: 10px; }
 .m-admin-icon { display: flex; align-items: center; gap: 12px; }
 .m-admin-icon .m-workspace-icon { width: 64px; height: 64px; margin: 0; font-size: 24px; line-height: 64px; }
-.m-admin-preset { display: flex; align-items: center; gap: 8px; margin: 8px 0; max-width: 620px; }
+/* Every line's fields as wide as the one's over it, the choice of when to clear it under its name, said once. */
+.m-admin-preset { display: grid; grid-template-columns: 36px minmax(0, 1fr) 192px 28px; align-items: end; gap: 8px; margin: 8px 0; max-width: 620px; }
+.m-admin-preset > .m-icon-button { margin-block-end: 4px; }
+.m-admin-preset-lasts > span { display: block; margin-block-end: 4px; font-weight: 700; }
+.m-admin-preset:not(:first-of-type) .m-admin-preset-lasts > span { display: none; }
+@media (max-width: 767px) {
+  /* The choice under the words, its name before it in each line. */
+  .m-admin-preset { grid-template-columns: 36px minmax(0, 1fr) 28px; margin-block: 16px; }
+  .m-admin-preset > .m-icon-button { grid-area: 1 / 3; }
+  .m-admin-preset .m-admin-preset-lasts { grid-area: 2 / 2 / auto / -1; display: grid; grid-template-columns: minmax(0, 1fr) 184px; align-items: center; gap: 8px; }
+  .m-admin-preset:nth-of-type(n) .m-admin-preset-lasts > span { display: block; margin: 0; font-weight: 400; }
+}
 .m-admin-preset input {
-  flex: 1;
   box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   height: 36px;
   padding: 0 12px;

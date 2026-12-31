@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { Over } from "../Confirm";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import type { Word, Words } from "../words";
 import { newID, type Definition, type Step } from "../workflow/model";
 import { KIND_MARKS, variablesOf, type VariableKind, type VariableMade } from "./variable";
@@ -54,9 +55,9 @@ export function VariableDialog(props: { t: Words; name: string; onClose: () => v
         </label>
         <label>
           <strong>{t("variableKind")}</strong>
-          <select value={kind} onChange={(event) => setKind(event.target.value as VariableKind)}>
+          <ListPick value={kind} onChange={(event) => setKind(event.target.value as VariableKind)}>
             {KINDS.map(([one, word]) => <option key={one} value={one}>{t(word)}</option>)}
-          </select>
+          </ListPick>
         </label>
         <div className="m-modal-buttons">
           <button type="button" className="m-plain" onClick={props.onClose}>{t("cancel")}</button>

@@ -58,6 +58,14 @@ select {
   border-radius: 8px;
   background: var(--m-raised);
 }
+/* The caret of a list to pick from (ListPick.tsx) lies as that of the messenger's own does (menus.css). */
+.leafen-list-pick {
+  --pick-room: 32px;
+  --pick-edge: 10px;
+}
+.leafen-list-pick > svg {
+  color: var(--m-text-dim);
+}
 
 /* A field of several lines, as one of a single line is: anything a place says of its own comes first. */
 :where(textarea) {
@@ -92,6 +100,10 @@ select {
   color: var(--m-text-bright);
   box-shadow: inset 0 0 0 1px var(--m-warning);
   font-size: 14px;
+}
+.m-server-band > .m-outline {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* Top bar */

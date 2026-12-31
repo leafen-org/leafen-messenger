@@ -1,9 +1,6 @@
 package store
 
-import (
-	"context"
-	"errors"
-)
+import "errors"
 
 // Who a channel lets in, by where it is: a channel is in some of its
 // organization's workspaces, and only their people come into it — whoever of
@@ -28,13 +25,5 @@ const outsideQuery = `SELECT EXISTS (SELECT 1 FROM users WHERE pk = ?2 AND kind 
 func (w *Writer) outsidePlaces(conversation, user int64) (bool, error) {
 	var outside bool
 	err := w.row(outsideQuery, conversation, user).Scan(&outside)
-	return outside, err
-}
-
-// OutsidePlaces says whether a person is kept out of a channel by where it
-// is, for those who add many at once to leave them out.
-func (store *Store) OutsidePlaces(ctx context.Context, conversation, user int64) (bool, error) {
-	var outside bool
-	err := store.db.QueryRowContext(ctx, outsideQuery, conversation, user).Scan(&outside)
 	return outside, err
 }

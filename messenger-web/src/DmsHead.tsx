@@ -8,7 +8,7 @@ import { EmojiFace } from "./EmojiFace";
 import * as I from "./icons";
 import { broadcast } from "./liveBus";
 import { Submenu, SubmenuRow } from "./Submenu";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 /** Whose direct messages the list shows. */
@@ -30,9 +30,8 @@ export function DmsHeadMenu({ t, who, onWho }: { t: Words; who: DmsWho; onWho: (
         <h1>{t("directMessages")}</h1>
         <I.Caret size={12} />
       </button>
-      {open && <Catch onClose={close} />}
       {open && (
-        <div className="m-menu m-dms-menu" role="menu">
+        <Menu className="m-dms-menu" onClose={close}>{() => <>
           <button type="button" role="menuitem" onClick={() => (close(), broadcast({ type: "open_preferences", section: "vip" }))}>
             <span>{t("dmsVip")}</span>
           </button>
@@ -46,7 +45,7 @@ export function DmsHeadMenu({ t, who, onWho }: { t: Words; who: DmsWho; onWho: (
               ))}
             </Submenu>
           </SubmenuRow>
-        </div>
+        </>}</Menu>
       )}
     </span>
   );

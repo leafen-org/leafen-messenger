@@ -10,6 +10,7 @@
 import { useState } from "react";
 
 import { act } from "./act";
+import { useActsIn } from "./adminPlaces";
 import { callMethod } from "./api";
 import { ArchiveAsk } from "./ArchiveAsk";
 import type { Info } from "./ChannelEdit";
@@ -20,6 +21,7 @@ import { GuestAccess } from "./GuestAccess";
 import { AT, ChannelWords } from "./channelMark";
 import { ChannelOrganizations } from "./ChannelOrganizations";
 import { DeleteChannel, HuddleRow, PostingRow } from "./ChannelPermissions";
+import { EditRow } from "./DetailsRow";
 import { ChannelPrivacy } from "./ChannelPrivacy";
 import { useChannelMay } from "./accountMay";
 import { acts, useChannelRules } from "./channelRules";
@@ -70,7 +72,7 @@ export function ChannelSettings(props: {
   const [sharing, setSharing] = useState(false);
   const rules = useChannelRules(channel.id);
   const archives = changes && acts(rules, "can_archive");
-  const may = useChannelMay();
+  const may = useChannelMay(useActsIn(channel.id));
   // Copying the members' names, said for a moment when it copied.
   const copied = useCopied();
   const [failed, setFailed] = useState("");
@@ -108,13 +110,10 @@ export function ChannelSettings(props: {
       {inOrder(SETTINGS, {
         name: (
           <div className="m-card">
-            <div className="m-card-row">
-              <div>
-                <strong>{t("channelNameCard")}</strong>
-                <p><ChannelWords said={`# ${AT}`} name={channel.name} locked={channel.is_private} size={15} /></p>
-              </div>
-              {rules.mayRename && <button type="button" className="m-link-button" aria-label={t("editOf", { what: t("channelNameCard") })} onClick={props.onRename}>{t("edit")}</button>}
-            </div>
+            <EditRow t={t} label={t("editOf", { what: t("channelNameCard") })} onEdit={rules.mayRename && props.onRename}>
+              <strong>{t("channelNameCard")}</strong>
+              <p><ChannelWords said={`# ${AT}`} name={channel.name} locked={channel.is_private} size={15} /></p>
+            </EditRow>
           </div>
         ),
         rules: (

@@ -15,7 +15,7 @@ import { PlacePicker } from "./PlacePicker";
 import { useCallable } from "./callable";
 import { Over } from "./Confirm";
 import { Composer, type Taken } from "./Composer";
-import { useChannelMaking } from "./guest";
+import { useChannelMaking, useMakesChannels } from "./guest";
 import * as I from "./icons";
 import { KitPlaceContext } from "./kit/screen";
 import { broadcast, useLive } from "./liveBus";
@@ -28,6 +28,7 @@ import type { SentFile } from "./sendFiles";
 import type { Place } from "./sidebar";
 import { Avatar, IconButton } from "./ui";
 import type { Words } from "./words";
+import { HOME } from "./workspaceRules";
 
 export function CodeChannelNew(props: {
   t: Words; language: string; me: string; names: Record<string, string>; onClose: () => void;
@@ -43,10 +44,13 @@ export function CodeChannelNew(props: {
   const [picked, setAgent] = useState<string | null>(null);
   const agent = picked ?? (agents.length === 1 ? agents[0]!.id : "");
   const several = (props.places?.length ?? 0) > 1;
-  const [place, setPlace] = useState(() => props.places?.find((one) => one.id === teamHere())?.id ?? props.places?.[0]?.id ?? "");
+  // Those of theirs they make channels in, the one before them first.
+  const makes = useMakesChannels(), places = (props.places ?? []).filter((one) => makes(one.id));
+  const [place, setPlace] = useState(() => places.find((one) => one.id === teamHere())?.id ?? places[0]?.id ?? "");
   // A guest of many channels makes a private one alone (guest.ts).
-  const making = useChannelMaking();
-  const [isPrivate, setIsPrivate] = useState(making === "private");
+  const making = useChannelMaking(place || HOME);
+  const [hides, setIsPrivate] = useState(false);
+  const isPrivate = hides || making === "private";
   const [named, setNamed] = useState("");
   const [going, setGoing] = useState(false);
   const take = useRef<(() => Taken) | null>(null);
@@ -67,7 +71,7 @@ export function CodeChannelNew(props: {
     setGoing(false);
     if (!answer.ok) return String(answer.error ?? "");
     props.onClose();
-    broadcast({ type: "open_message", channel: String(answer.channel_id) });
+    broadcast({ type: "open_message", channel: answer.channel_id });
     return null;
   }
   async function create() {
@@ -94,7 +98,7 @@ export function CodeChannelNew(props: {
           {!message && several && (
             <>
               <span className="m-field-label m-code-new-label">{numbered(t("workspaceLabel"))}</span>
-              <PlacePicker t={t} places={props.places ?? []} place={place} onPick={setPlace} />
+              <PlacePicker t={t} places={places} place={place} onPick={setPlace} />
               <p className="m-code-new-help">{t("workspaceChoiceHelp")}</p>
             </>
           )}

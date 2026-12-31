@@ -55,6 +55,7 @@
   background: var(--m-view);
   color: var(--m-text-bright);
   font: 700 13px var(--m-font);
+  white-space: nowrap;
   opacity: 0;
 }
 div.m-canvas-cover-add {
@@ -530,13 +531,26 @@ div.m-canvas-cover-add {
   background: var(--m-view);
   box-sizing: border-box;
 }
-/* The canvas goes on beside its comments, not under them. */
+/* The canvas goes on beside its comments, not under them; above them where that leaves it too little room (sideUnder.ts). */
 @media (min-width: 768px) {
-  .m-canvas:has(> .m-canvas-talks:not([hidden])) > .m-canvas-page {
+  .m-canvas-with:not([data-under]) .m-canvas:has(> .m-canvas-talks:not([hidden])) > .m-canvas-page {
     margin-inline-end: 360px;
   }
-  .m-canvas:has(> .m-canvas-talks:not([hidden])) > :is(.m-canvas-bar, .m-canvas-top) {
+  .m-canvas-with:not([data-under]) .m-canvas:has(> .m-canvas-talks:not([hidden])) > :is(.m-canvas-bar, .m-canvas-top) {
     inset-inline-end: 360px;
+  }
+  .m-canvas-with[data-under] .m-canvas:has(> .m-canvas-talks:not([hidden])) > .m-canvas-page {
+    flex: 0 0 55%;
+    box-sizing: border-box;
+  }
+  .m-canvas-with[data-under] .m-canvas:has(> .m-canvas-talks:not([hidden])) > .m-canvas-bar {
+    bottom: calc(45% + 20px);
+  }
+  .m-canvas-with[data-under] .m-canvas > .m-canvas-talks {
+    top: 55%;
+    width: 100%;
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--m-line);
   }
 }
 /* A thread alone, without its canvas: over the whole of what it stands in, whose cross closes it. */

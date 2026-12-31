@@ -32,13 +32,20 @@ export function useKindsBeside(): boolean {
 }
 
 // channels is null until the channels are read: asked for as the counts show (onCounting).
-type Asked = { t: Words; tab: Tab; line: string; args: Record<string, string>; people: number; channels: number | null; onPick: (tab: Tab) => void; onCounting: () => void };
+// found is how many of the kind shown the results say there are, once they do; anew, how many times they were read again.
+type Asked = {
+  t: Words; tab: Tab; line: string; args: Record<string, string>; people: number; channels: number | null; found?: { total: number; more: boolean }; anew: number;
+  onPick: (tab: Tab) => void; onCounting: () => void;
+};
 
 const COUNTED = ["messages", "dms", "files", "canvases"] as const;
 
+const counted = (total: number, more?: boolean) => `${formatNumber(total)}${more ? "+" : ""}`;
+
 /** How many there are of each kind, read as they are to be shown: those the
- * server searches in one call for them all. */
-function useCounts({ t, line, args, people, channels, onCounting }: Asked): Record<Tab, string> {
+ * server searches in one call for them all, the kind shown as its results count
+ * them. */
+function useCounts({ t, tab, line, args, people, channels, found: shown, anew, onCounting }: Asked): Record<Tab, string> {
   const [counts, setCounts] = useState<Partial<Record<Tab, string>>>({});
   const asked = JSON.stringify([line, args]);
   useEffect(onCounting, []);
@@ -47,13 +54,16 @@ function useCounts({ t, line, args, people, channels, onCounting }: Asked): Reco
     // quiet: the counts are only left off; the results below say why a search failed (useSearch.tsx).
     void callMethod("search.all", { query: line, kinds: "true", lines: linesSaid(t), ...args }).then((answer) => {
       const found = answer.ok && "kinds" in answer ? answer.kinds : undefined;
-      if (alive && found) setCounts(Object.fromEntries(COUNTED.map((one) => [one, `${formatNumber(found[one].total)}${found[one].total_more ? "+" : ""}`])));
+      if (alive && found) setCounts(Object.fromEntries(COUNTED.map((one) => [one, counted(found[one].total, found[one].total_more)])));
     });
     return () => {
       alive = false;
     };
-  }, [asked]);
-  return { messages: "", dms: "", files: "", canvases: "", ...counts, people: formatNumber(people), channels: channels === null ? "" : formatNumber(channels) };
+  }, [asked, anew]);
+  return {
+    messages: "", dms: "", files: "", canvases: "", ...counts, ...(shown && { [tab]: counted(shown.total, shown.more) }),
+    people: formatNumber(people), channels: channels === null ? "" : formatNumber(channels),
+  };
 }
 
 /** Where the kinds stand: the line of the menu, and of the column's ⋮. */

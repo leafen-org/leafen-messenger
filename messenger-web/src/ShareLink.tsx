@@ -47,7 +47,7 @@ export function ShareLinkWindow({ t, channel, onClose }: { t: Words; channel: { 
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     }
-    sayAlone(channel.id, t("shareLinkMade", { channel: `<#${channel.id}>` }), { kind: "shareLink", url });
+    sayAlone(channel.id, t("shareLinkMade", { channel: `<#${channel.id}>` }), { kind: "shareLink", url, invite: String(answer.invite_id) });
     banded.add(channel.id);
     told();
   };

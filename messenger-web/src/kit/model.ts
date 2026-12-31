@@ -1,6 +1,7 @@
 // Block Kit as an app writes it: blocks, the elements in them people press,
 // choose and write in, and what those hold (state).
 import { richBlocks } from "../richtext";
+import type { AppView } from "../viewsWire.generated";
 import type { Word } from "../words";
 
 export type Text = { type?: string; text?: string; emoji?: boolean; verbatim?: boolean };
@@ -82,20 +83,8 @@ export type Cell = { type?: string; text?: string; elements?: unknown };
 export type Held = { type: string; [name: string]: unknown };
 export type State = Record<string, Record<string, Held>>;
 
-/** An app's window or home. */
-export type View = {
-  id: string;
-  type: "modal" | "home";
-  app_id: string;
-  hash?: string;
-  root_view_id?: string;
-  previous_view_id?: string | null;
-  title?: Text;
-  submit?: Text | null;
-  close?: Text | null;
-  blocks?: Block[];
-  submit_disabled?: boolean;
-};
+/** An app's window or home, its blocks as they are drawn. */
+export type View = AppView & { blocks?: Block[] };
 
 export const blocksOf = (given: unknown): Block[] => (Array.isArray(given) ? (given.filter((one) => one && typeof one === "object") as Block[]) : []);
 

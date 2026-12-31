@@ -75,6 +75,9 @@ func (own *ownFiles) run() {
 		case <-own.wake:
 		case <-next.C:
 		}
+		if !own.web.unheld() {
+			return
+		}
 		if err := own.bring(own.web.loops.ctx()); err != nil && own.web.loops.ctx().Err() == nil {
 			guard.Failed("own files brought", err)
 		}

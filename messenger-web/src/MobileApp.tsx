@@ -5,8 +5,12 @@
 // phone's browser signed in as this account, and the code beneath it goes into
 // the sign-in screen's "코드로 로그인" — the way the sign-in screen's hint
 // names. A new code comes before the last runs out; closing the window ends it.
+// Where the server opens on its own computer alone no phone could open either:
+// the window says that outside access comes first, in their place.
 import { useEffect, useState } from "react";
 import type { AccountDeviceCode } from "@leafen/shared-web/authWire.generated";
+import { linkReach, outsideAccessFirst } from "@leafen/shared-web/serverFacts";
+import { readServerAdministrator } from "@leafen/shared-web/serverAdministrator";
 import { API_ROOT, fetchSignedIn } from "@leafen/shared-web/signedInRequests";
 
 import { Over } from "./Confirm";
@@ -30,6 +34,8 @@ export function MobileApp({ t, workspace, onClose }: { t: Words; workspace: stri
   const [code, setCode] = useState<AccountDeviceCode | null>(null);
   const [failed, setFailed] = useState(false);
   const [picture, setPicture] = useState("");
+  // As the code's own address says; till it comes the window says nothing of scanning one.
+  const local = code !== null && linkReach(code.url) === "loopback";
   useEffect(() => {
     let alive = true;
     let made: AccountDeviceCode | null = null;
@@ -52,7 +58,7 @@ export function MobileApp({ t, workspace, onClose }: { t: Words; workspace: stri
     };
   }, []);
   useEffect(() => {
-    if (!code) return;
+    if (!code || local) return;
     let alive = true;
     // Signed in, the phone opens the messenger.
     const link = `${code.url}${code.url.includes("?") ? "&" : "?"}next=${encodeURIComponent("/messenger/")}`;
@@ -60,7 +66,7 @@ export function MobileApp({ t, workspace, onClose }: { t: Words; workspace: stri
     return () => {
       alive = false;
     };
-  }, [code]);
+  }, [code, local]);
   return (
     <Over onClose={onClose}>
       <div className="m-modal m-qr-window m-mobile-app" role="dialog" aria-label={t("mobileAppTitle", { workspace })} onClick={(event) => event.stopPropagation()}>
@@ -68,13 +74,33 @@ export function MobileApp({ t, workspace, onClose }: { t: Words; workspace: stri
           <h2>{t("mobileAppTitle", { workspace })}</h2>
           <button type="button" className="m-icon-button" aria-label={t("close")} onClick={onClose}><I.Close size={18} /></button>
         </div>
-        <p>{t("mobileAppHelp")}</p>
+        {local ? <OutsideFirst /> : (code || failed) && <p>{t("mobileAppHelp")}</p>}
         {failed && <p className="m-kit-wrong" role="alert">{t("apiDown")}</p>}
-        {picture && <img className="m-invite-qr" src={picture} alt={t("qrCode")} width={148} height={148} />}
-        {code && <p className="m-mobile-code-help">{t("mobileAppCode")}</p>}
-        {code && <strong className="m-mobile-code">{code.code}</strong>}
+        {!local && picture && <img className="m-invite-qr" src={picture} alt={t("qrCode")} width={148} height={148} />}
+        {code && !local && <p className="m-mobile-code-help">{t("mobileAppCode")}</p>}
+        {code && !local && <strong className="m-mobile-code">{code.code}</strong>}
         <p className="m-dim m-mobile-later">{t("mobileAppLater")}</p>
       </div>
     </Over>
+  );
+}
+
+function OutsideFirst() {
+  // Null until known: an administrator is never told to ask one.
+  const [administrator, setAdministrator] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void readServerAdministrator().then((answer) => alive && setAdministrator(answer));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const said = outsideAccessFirst();
+  return (
+    <div className="m-mobile-first">
+      <p>{said.line}</p>
+      {administrator && <button type="button" className="m-green" onClick={() => window.location.assign(said.href)}>{said.fix}</button>}
+      {administrator === false && <p className="m-dim">{said.ask}</p>}
+    </div>
   );
 }

@@ -45,6 +45,7 @@ const (
 func (w *web) registerProfiles(api *slackapi.API) {
 	w.registerNameRecordings(api)
 	api.Handle(usersProfileGetMethod, reading(w.profileGet))
+	api.Handle(usersProfileOutsideMethod, reading(w.profileSeenOutside))
 	api.Handle(teamProfileGetMethod, reading(w.teamProfile))
 	api.Handle(teamProfileSetMethod, changing(w.teamProfileSet))
 	api.Handle(usersProfileSetMethod, changing(w.profileSet))
@@ -271,6 +272,11 @@ const (
 // bot among them, with what else changed of them (profileChanged,
 // statusChanged).
 func (w *web) personChanged(ctx context.Context, me caller, user int64, also ...string) (store.Person, error) {
+	ctx, done, err := w.inTurn(ctx, "person", strconv.FormatInt(user, 10))
+	if err != nil {
+		return store.Person{}, err
+	}
+	defer done()
 	people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{user})
 	if err != nil {
 		return store.Person{}, err

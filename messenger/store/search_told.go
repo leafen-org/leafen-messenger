@@ -34,10 +34,12 @@ type sought struct {
 	Calls []string    `json:"calls"`
 }
 
-// soughtRow are words that stand in a row, and where the last ends.
+// soughtRow are words that stand in a row, and where the last ends; Quoted are
+// a phrase's, which stand as written.
 type soughtRow struct {
-	Words []string `json:"words"`
-	Ends  ending   `json:"ends"`
+	Words  []string `json:"words"`
+	Ends   ending   `json:"ends"`
+	Quoted bool     `json:"quoted,omitempty"`
 }
 
 func (one *sought) row(asked string, how ending) {
@@ -53,15 +55,19 @@ func (one *sought) row(asked string, how ending) {
 	}
 }
 
+func (one *sought) quote(phrase string) {
+	if words := searchengine.Words(searchengine.Fold(phrase)); len(words) > 0 {
+		one.Rows = append(one.Rows, soughtRow{Words: words, Ends: phraseEnds(phrase), Quoted: len(words) > 1 || !searchengine.PairedWord(words[0])})
+	}
+}
+
 // sought is an asking as it is looked for in a text.
 func (one asking) sought() sought {
 	found := sought{Calls: one.called}
 	for _, word := range one.words {
 		found.row(word, one.ends(word))
 	}
-	if words := searchengine.Words(searchengine.Fold(one.phrase)); len(words) > 0 {
-		found.Rows = append(found.Rows, soughtRow{Words: words, Ends: phraseEnds(one.phrase)})
-	}
+	found.quote(one.phrase)
 	return found
 }
 
@@ -89,8 +95,11 @@ func (text *told) holds(row soughtRow) bool {
 	if names(text.words, row.Words, row.Ends) {
 		return true
 	}
+	if row.Quoted {
+		return false
+	}
 	if text.grams == "" {
-		text.grams = searchengine.Grams(text.folded)
+		text.grams = searchTerms(text.text)
 	}
 	return names(text.grams, row.Words, row.Ends)
 }
@@ -205,12 +214,14 @@ func (query Query) told(where *clauses, asked []asking) {
 
 // without is what a search is without, any of it.
 func (query Query) without() sought {
-	either := sought{}
-	for _, one := range query.Without {
-		if words := searchengine.Words(searchengine.Fold(one)); len(words) > 0 {
-			either.Rows = append(either.Rows, soughtRow{Words: words, Ends: phraseEnds(one)})
-		}
-		either.Calls = append(either.Calls, calledBy(query.Called, one, phraseEnds(one))...)
+	either, ends := sought{}, query.ends()
+	for _, word := range folded(query.Without) {
+		either.row(word, ends(word))
+		either.Calls = append(either.Calls, calledBy(query.Called, word, ends(word))...)
+	}
+	for _, phrase := range query.WithoutPhrases {
+		either.quote(phrase)
+		either.Calls = append(either.Calls, calledByPhrase(query.Called, phrase)...)
 	}
 	return either
 }

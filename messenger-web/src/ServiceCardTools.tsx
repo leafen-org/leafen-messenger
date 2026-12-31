@@ -8,17 +8,17 @@ import { useState, type ReactNode } from "react";
 
 import { act, sayDone } from "./act";
 import { AddToList } from "./AddToList";
+import { putsAtTopNow } from "./channelRules";
 import { Confirm } from "./Confirm";
-import { FolderLines, linkIntoFolder, useNewFolder } from "./FileFolders";
 import { GivenPick } from "./GivenPick";
 import * as I from "./icons";
+import { useLinkPuts } from "./LinkPuts";
 import { broadcast } from "./liveBus";
 import { MenuParts } from "./MenuParts";
 import { openFileWindow } from "./mrkdwn";
 import { cardService, copyCardLink, linkOfCard, opensAt, previewOf, type ServiceCard } from "./serviceCards";
 import type { CardsIn } from "./ServiceLinkCards";
 import { ServicePreview } from "./ServicePreview";
-import { Submenu, SubmenuRow } from "./Submenu";
 import { Under } from "./Under";
 import type { Words } from "./words";
 
@@ -27,13 +27,14 @@ const markdownLink = (title: string, url: string) => `[${title.replace(/[\\[\]]/
 
 export function ServiceCardTools({ t, card, at, onRemove }: { t: Words; card: ServiceCard; at: CardsIn; onRemove?: () => void }) {
   const [menu, setMenu] = useState<"" | "more" | "add">("");
-  const [filing, setFiling] = useState(false);
   const [window, setWindow] = useState<"" | "preview" | "list" | "canvas" | "remove">("");
-  const newFolder = useNewFolder(t);
+  const puts = useLinkPuts(t, at.channel);
   const title = card.title || t("untitled"), url = linkOfCard(card);
-  const close = () => (setMenu(""), setFiling(false)), shut = () => setWindow("");
+  const close = () => (setMenu(""), puts.shut()), shut = () => setWindow("");
   const share = () => broadcast({ type: "share_link", card });
-  const put = (folder: { id: string; title: string }) => void linkIntoFolder(t, { url, title, own: true }, at.channel, folder);
+  // Its own people's, and the conversation's who may put anything at its top.
+  const top = putsAtTopNow(at.channel);
+  const offered = { section: Boolean(at.me), folder: Boolean(at.me) && top.folder, tab: Boolean(at.me) && top.tab };
   // Once it is in a canvas, the canvas opens on it.
   const intoCanvas = async (canvas: string) => {
     shut();
@@ -71,11 +72,7 @@ export function ServiceCardTools({ t, card, at, onRemove }: { t: Words; card: Se
             details: seen && item(t("servicePreview"), () => setWindow("preview")),
             "open-in": item(t("serviceOpenIn", { service: cardService(t, card) }), () => openFileWindow(opensAt(card.url)), I.OpenInNew),
             todo: at.me && item(t("addTodo"), () => void act("todos.create", { channel_id: at.channel, message_ts: at.ts }).then((went) => went && sayDone(t("todoAdded")))),
-            "add-to-folder": at.me && (
-              <SubmenuRow open={filing} onOpen={() => setFiling(true)} onClose={() => setFiling(false)} row={<><span>{t("addToFolder")}</span><I.CaretRight size={14} /></>}>
-                <Submenu><FolderLines t={t} channel={at.channel} onPut={put} onDone={close} onNew={() => newFolder.ask(at.channel, put)} /></Submenu>
-              </SubmenuRow>
-            ),
+            ...puts.lines({ url, title, own: true }, offered, close),
           }} />
         ), t("moreActions"))}
       </span>
@@ -86,7 +83,7 @@ export function ServiceCardTools({ t, card, at, onRemove }: { t: Words; card: Se
       {window === "list" && <AddToList t={t} me={at.me} names={at.names} channel={at.channel} ts={at.ts} name={() => [{ type: "link", url, text: title }]} onClose={shut} />}
       {window === "canvas" && <GivenPick t={t} names={at.names} kind="canvas" title={t("addToCanvasTitle")} look="m-attach-pick" onClose={shut} onPick={(canvas) => void intoCanvas(canvas)} />}
       {window === "remove" && <Confirm t={t} title={t("removePreviewTitle")} yes={t("removePreviewYes")} danger onClose={shut} onYes={() => (shut(), onRemove?.())} />}
-      {newFolder.window}
+      {puts.window}
     </>
   );
 }

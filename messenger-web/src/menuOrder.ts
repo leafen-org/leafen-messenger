@@ -240,7 +240,7 @@ export const FILE_TOOLS = ["share", "download", "details", "edit"] as const;
 export const BOX_TOOLS = parts(["attach", "format", "emoji", "mention", "own", "slash"], ["video", "audio"]);
 
 /** A channel's details, 정보: what it is, who looks after it and whose it is, where it comes from, leaving it. */
-export const ABOUT = parts(["name", "description", "topic"], ["managers", "places", "slack"], ["creator", "id"], ["leave"]);
+export const ABOUT = parts(["name", "description", "topic"], ["managers", "places", "slack"], ["creator", "id"], ["take"], ["leave"]);
 
 /** Its 설정, card by card: its name, the rules in it, whom it reaches outside, what it keeps, its members' names, putting it away. */
 export const SETTINGS = ["name", "rules", "organizations", "connect", "history", "copies", "away"] as const;

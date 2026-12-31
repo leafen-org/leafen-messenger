@@ -278,6 +278,11 @@ func (condition Condition) Holds(vars Vars) bool {
 			return (words > wanted) == (condition.Operator == "greater") && words != wanted
 		}
 		return one > other && condition.Operator == "greater" || one < other && condition.Operator == "less"
+	case "at_least", "at_most":
+		// Of two numbers alone: an answer left empty is neither.
+		one, err := strconv.ParseFloat(words, 64)
+		other, wrong := strconv.ParseFloat(wanted, 64)
+		return err == nil && wrong == nil && (one >= other && condition.Operator == "at_least" || one <= other && condition.Operator == "at_most")
 	}
 	return false
 }

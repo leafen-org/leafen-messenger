@@ -32,7 +32,8 @@ var lineSaid = []string{
 	"renamed the channel from ", "changed the name of this conversation to ", "took away the name of this conversation, ",
 	"added an integration to this channel: ",
 	" any member of those workspaces can now find and join this channel.", " any member of that workspace can now find and join this channel.",
-	" can now find and join this channel.", " any member of ", " available to all of ", "has added ", "has made ", ", another ", ", other ", " workspaces.", " workspace.", " to ",
+	" only members there can now find and join this channel.", " can now find and join this channel.", " any member of ", " available to all of ", "has added ", "has made ",
+	"has removed ", " from all other ", " it is now in ", " it is no longer in ", ", another ", ", other ", " workspaces.", " workspace.", " to ",
 }
 
 // bridgeSaid are the words of a line of a channel joined to one elsewhere,
@@ -89,7 +90,7 @@ func (query Query) asking() []asking {
 	}
 	for _, phrase := range query.Phrases {
 		if phrased(phrase) {
-			asked = append(asked, asking{phrase: phrase, called: calledBy(query.Called, phrase, phraseEnds(phrase))})
+			asked = append(asked, asking{phrase: phrase, called: calledByPhrase(query.Called, phrase)})
 		}
 	}
 	return asked

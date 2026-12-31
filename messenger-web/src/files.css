@@ -95,9 +95,6 @@
   background: var(--m-view);
   color: var(--m-danger);
 }
-.m-attached-card:hover > .m-attached-warn {
-  visibility: hidden;
-}
 .m-attached-again {
   position: absolute;
   inset: 0;
@@ -162,8 +159,11 @@
   border-radius: 50%;
   background: var(--m-view);
 }
-.m-attached-card:hover > .m-attached-busy {
-  visibility: hidden;
+/* A finger's card has both at once, each at a corner of its own (pagesInBox.css). */
+@media (any-hover: hover) {
+  .m-attached-card:hover > :is(.m-attached-warn, .m-attached-busy) {
+    visibility: hidden;
+  }
 }
 .m-files {
   display: grid;
@@ -491,18 +491,21 @@ section + .m-files-list {
   background: var(--m-hover);
   color: var(--m-text);
 }
-.m-files-nav button {
+.m-files-nav :is(button, a) {
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: 28px;
   padding: 0 10px;
   border-radius: 6px;
-  color: var(--m-sidebar-text); text-align: start;
+  color: var(--m-sidebar-text); text-align: start; text-decoration: none;
 }
 /* A recent workflow's name on one line, cut short where it is long. */
 .m-files-nav > :is(button, .m-files-recent) {
   min-width: 0;
+}
+.m-files-nav h2 .m-icon-button {
+  padding: 0;
 }
 .m-files-nav-name {
   overflow: hidden;
@@ -529,7 +532,7 @@ section + .m-files-list {
   border-radius: 6px;
   color: var(--m-sidebar-text);
 }
-.m-files-nav .m-files-recent > button {
+.m-files-nav .m-files-recent > :is(button, a) {
   color: inherit;
 }
 .m-files-recent > [data-leads] {

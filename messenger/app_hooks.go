@@ -87,8 +87,8 @@ func (w *web) oauthAsk(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	}
 	// Its bot's name and the sites it unfurls say what its scopes let it do,
 	// in the words the screen shows for each.
-	result := slackapi.Result{"app": appObject(asks.app, asks.manifest), "bot_scopes": asks.given.bot, "user_scopes": asks.given.user, "team": me.workspace.Name,
-		"team_id": me.workspace.ID, "asks_channel": slices.Contains(asks.given.bot, "incoming-webhook"), "bot_name": asks.manifest.Features.Bot.Name, "unfurl_domains": asks.manifest.Features.Unfurls}
+	answer := oauthAskAnswer{App: appObject(asks.app, asks.manifest), BotScopes: asks.given.bot, UserScopes: asks.given.user, Team: me.workspace.Name,
+		TeamID: me.workspace.ID, AsksChannel: slices.Contains(asks.given.bot, "incoming-webhook"), BotName: asks.manifest.Features.Bot.Name, UnfurlDomains: asks.manifest.Features.Unfurls}
 	// One the reader may not install says why, and whether they may ask for it,
 	// before they say yes to it.
 	refusal := &slackapi.Error{}
@@ -97,21 +97,17 @@ func (w *web) oauthAsk(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 		if err != nil {
 			return nil, err
 		}
-		result["may_not_install"], result["is_requested"], result["may_request"], result["needs_reason"] = refusal.Code, stands.requested, stands.may, stands.reason
+		answer.MayNotInstall, answer.IsRequested, answer.MayRequest, answer.NeedsReason = refusal.Code, &stands.requested, &stands.may, &stands.reason
 	} else if err != nil {
 		return nil, err
 	}
 	// One that may be installed over the whole organization says so to its
 	// administrators, with the organization's name (app_oauth_org.go).
-	if can, org := w.orgInstallInfo(ctx, me, asks.manifest); can != nil {
-		result["can_install_org"], result["org_name"] = *can, *org
-	}
-	if administers, err := w.administersOf(ctx, call, me, asks.manifest, asks.given.user); err != nil {
+	answer.CanInstallOrg, answer.OrgName = w.orgInstallInfo(ctx, me, asks.manifest)
+	if answer.Administers, err = w.administersOf(ctx, call, me, asks.manifest, asks.given.user); err != nil {
 		return nil, err
-	} else if administers != nil {
-		result["administers"] = administers
 	}
-	return result, nil
+	return slackapi.Answer(answer), nil
 }
 
 // appLetIn is what a person's yes to an app lets in, as its code will keep it;
@@ -179,7 +175,7 @@ func (w *web) oauthAllow(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	if flag(call, "denied") {
 		query.Set("error", "access_denied")
 		back.RawQuery = query.Encode()
-		return slackapi.Result{"redirect": back.String()}, nil
+		return slackapi.Answer(oauthAllowAnswer{Redirect: back.String()}), nil
 	}
 	code := newSecret("", 24)
 	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.KeepGrant(code, granted) }); err != nil {
@@ -187,7 +183,7 @@ func (w *web) oauthAllow(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	}
 	query.Set("code", code)
 	back.RawQuery = query.Encode()
-	return slackapi.Result{"redirect": back.String()}, nil
+	return slackapi.Answer(oauthAllowAnswer{Redirect: back.String()}), nil
 }
 
 // grantLife is how long a code waits to be traded.
@@ -248,9 +244,9 @@ func (w *web) oauthAccess(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	result := slackapi.Result{"app_id": app.ID, "team": map[string]any{"id": me.workspace.ID, "name": me.workspace.Name}, "enterprise": map[string]any{"id": me.workspace.Org, "name": w.orgNamed(ctx, me)},
-		"is_enterprise_install": false, "authed_user": map[string]any{"id": me.user.ID}}
-	if err := w.orgAccess(ctx, me, installation, granted, result); err != nil {
+	answer := oauthAccessAnswer{AppID: app.ID, Team: tokenTeam(me.workspace, granted.Org), Enterprise: w.tokenEnterprise(ctx, me), IsEnterpriseInstall: granted.Org,
+		AuthedUser: oauthAuthedUserWire{ID: me.user.ID}}
+	if err := w.addToChosen(ctx, me, installation, granted); err != nil {
 		return nil, err
 	}
 	if token := tokens["bot"]; token != "" {
@@ -258,9 +254,10 @@ func (w *web) oauthAccess(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		if err != nil {
 			return nil, err
 		}
-		result["access_token"], result["token_type"], result["scope"], result["bot_user_id"] = token, "bot", strings.Join(installation.BotScopes, ","), people[installation.BotUser].ID
+		scopes := strings.Join(installation.BotScopes, ",")
+		answer.AccessToken, answer.TokenType, answer.Scope, answer.BotUserID = token, "bot", &scopes, people[installation.BotUser].ID
 		if refresh := tokens["bot_refresh"]; refresh != "" {
-			result["refresh_token"], result["expires_in"] = refresh, int(rotationLife.Seconds())
+			answer.RefreshToken, answer.ExpiresIn = refresh, int(rotationLife.Seconds())
 		}
 	}
 	if token := tokens["user"]; token != "" {
@@ -268,11 +265,11 @@ func (w *web) oauthAccess(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		if err != nil {
 			return nil, err
 		}
-		authed := map[string]any{"id": me.user.ID, "scope": scopes, "access_token": token, "token_type": "user"}
+		authed := &answer.AuthedUser
+		authed.Scope, authed.AccessToken, authed.TokenType = &scopes, token, "user"
 		if refresh := tokens["user_refresh"]; refresh != "" {
-			authed["refresh_token"], authed["expires_in"] = refresh, int(rotationLife.Seconds())
+			authed.RefreshToken, authed.ExpiresIn = refresh, int(rotationLife.Seconds())
 		}
-		result["authed_user"] = authed
 	}
 	if granted.Channel != 0 {
 		channel, err := data.ChannelByPK(ctx, me.user.PK, granted.Channel)
@@ -287,9 +284,9 @@ func (w *web) oauthAccess(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		if origin, unknown := w.api.Origin(call); unknown == nil {
 			hook.URL, hook.ConfigurationURL = origin+hook.URL, origin+hook.ConfigurationURL
 		}
-		result["incoming_webhook"] = hook
+		answer.IncomingWebhook = &hook
 	}
-	return result, nil
+	return slackapi.Answer(answer), nil
 }
 
 // authRevoke ends the token a call came with. With test set (1 or true) it only

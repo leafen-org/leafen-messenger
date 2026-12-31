@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { useKnown } from "./context";
 import { asked, askable } from "./fieldQuestions";
 import { FilePick } from "./fields";
@@ -56,10 +57,10 @@ export function FormImport(props: { onCancel: () => void; onMade: (steps: Step[]
           <p className="m-wf-import-note"><strong>{t("wfImportNote")}</strong>{t("wfImportNoteMore")}</p>
           <label className="m-wf-field">
             <span>{t("wfImportFrom")}</span>
-            <select value={from} onChange={(event) => setFrom(event.target.value)}>
+            <ListPick value={from} onChange={(event) => setFrom(event.target.value)}>
               <option value="">{t("wfFindStep")}</option>
               <optgroup label={t("lists")}>{FROM.map(([type, one]) => <option key={type} value={type}>{t(one)}</option>)}</optgroup>
-            </select>
+            </ListPick>
             <small className="m-dim">{t("wfImportHint")}</small>
           </label>
         </div>

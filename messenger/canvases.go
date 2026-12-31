@@ -214,7 +214,7 @@ func (w *web) canvasesCreate(ctx context.Context, call *slackapi.Call, places ca
 			return nil, err
 		}
 		if found.ExtShared {
-			if err := w.refuseAcross(ctx, me, me.workspace.ID, "canvases"); err != nil {
+			if err := w.refuseAcrossIn(ctx, me, found, "canvases"); err != nil {
 				return nil, err
 			}
 		}
@@ -237,7 +237,7 @@ func (w *web) conversationsCanvasesCreate(ctx context.Context, call *slackapi.Ca
 		return nil, err
 	}
 	if channel.ExtShared {
-		if err := w.refuseAcross(ctx, me, me.workspace.ID, "canvases"); err != nil {
+		if err := w.refuseAcrossIn(ctx, me, channel, "canvases"); err != nil {
 			return nil, err
 		}
 	}
@@ -277,6 +277,9 @@ func (w *web) canvasesConnect(ctx context.Context, api *slackapi.API, call *slac
 	if err != nil {
 		return nil, err
 	}
+	if access, err = w.opensHere(ctx, me, file.ID, access); err != nil {
+		return nil, err
+	}
 	ticket, err := w.canvases.ticket(me, file.ID)
 	if err != nil {
 		return nil, err
@@ -289,8 +292,8 @@ func (w *web) canvasesConnect(ctx context.Context, api *slackapi.API, call *slac
 // just made in it; one deleted, whose words are kept a day to be put back,
 // has none to anything meanwhile.
 func (w *web) canvasState(ctx context.Context, me caller, file store.File) ([]byte, error) {
-	if !w.canvases.server.FlushRoom(ctx, file.ID) {
-		return nil, errors.New("messenger: a canvas's changes aren't kept yet")
+	if err := w.canvases.keepNow(ctx, file.ID); err != nil {
+		return nil, err
 	}
 	if now, err := me.data.FileByID(ctx, file.ID); err != nil || now.Deleted {
 		return nil, goneCanvas(store.ErrNotFound)
@@ -395,7 +398,7 @@ func (w *web) canvasesCopy(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if title := arg(call, "title"); title != "" {
 		canvas.Title = []canvasdoc.Node{{Type: canvasdoc.Text, Text: title}}
 	}
-	made, err := w.keepCopyAt(ctx, call, me, canvasdoc.Canvas{Title: canvas.Title, Cover: canvas.Cover, Blocks: canvasdoc.Fresh(canvas.Blocks)}, channel)
+	made, err := w.keepCopyAt(ctx, call, me, canvasdoc.Canvas{Title: canvas.Title, Cover: canvas.Cover, Blocks: canvasdoc.Fresh(canvas.Blocks)}, channel, file)
 	if err != nil {
 		return nil, err
 	}
@@ -450,6 +453,9 @@ func (w *web) canvasesInfo(ctx context.Context, call *slackapi.Call) (slackapi.R
 	canvas := canvasObjectWire{ID: file.ID, Title: file.Title, Access: access, CanComment: comments, Viewers: w.viewers(ctx, me, file), Owner: people[file.User].ID, Created: file.CreatedAt,
 		Updated: record.EditedAt, Everyone: file.EveryoneLevel(), OwnerShares: file.OwnerShares, IsTemplate: record.Template, IsEmpty: record.Words == "",
 		Users: users, Channels: channels, CanShare: access != "read" && w.shareAllowed(ctx, me, file) == nil}
+	if err := saysKept(ctx, me, file.ID, &canvas); err != nil {
+		return nil, err
+	}
 	if canvas.Held, err = heldOf(ctx, me, file); err != nil {
 		return nil, err
 	}

@@ -36,3 +36,50 @@ func TestNamedOutsideAsTheirWorkspaceSays(t *testing.T) {
 		return name == real && called == "Called Mo"
 	})
 }
+
+// Someone in two workspaces is known to other organizations one way, whichever
+// channel they meet them in: as both of theirs let them be, not as the first.
+func TestKnownOutsideAsEachOfTheirWorkspacesLets(t *testing.T) {
+	for name, narrow := range map[string]int{"the first lets less": 0, "the second lets less": 1} {
+		t.Run(name, func(t *testing.T) {
+			s := newSharing(t, "names")
+			s.share()
+			who := s.onB("auth.test", nil)
+			teams := []string{who["team_id"].(string), ok(t, s.onBAsAdmin("admin.teams.create", map[string]string{"team_name": "Second", "team_domain": "second"}), "a second")["team"].(string)}
+			ok(t, s.onBAsAdmin("admin.users.assign", map[string]string{"team_id": teams[1], "user_id": who["user_id"].(string)}), "in the second")
+			s.onB("users.profile.set", map[string]string{"profile": `{"display_name":"Called Mo","title":"Planner","pronouns":"they"}`})
+			set := func(team int, settings string) {
+				t.Helper()
+				ok(t, s.onBAsAdmin("admin.settings.set", map[string]string{"team_id": teams[team], "settings": settings}), "settings")
+			}
+			seen := func(what, called, title, pronouns string) {
+				t.Helper()
+				told := s.onB("users.profile.outside", nil)["profile"].(map[string]any)
+				for field, wanted := range map[string]string{"display_name": called, "title": title, "pronouns": pronouns} {
+					if got, _ := told[field].(string); got != wanted {
+						t.Errorf("%s: %s is said to be %q, not %q", what, field, got, wanted)
+					}
+				}
+				eventually(t, what+", there", func() bool {
+					for _, one := range s.onA("users.list", map[string]string{"include_external": "true"})["members"].([]any) {
+						if person := one.(map[string]any); person["is_external"] == true {
+							profile := person["profile"].(map[string]any)
+							there, _ := profile["display_name"].(string)
+							work, _ := profile["title"].(string)
+							return there == called && work == title
+						}
+					}
+					return false
+				})
+			}
+			set(1-narrow, `{"slack_connect_profile":"standard","allow_display_pronouns":true}`)
+			seen("where one of theirs lets their work details out", "", "", "")
+			set(narrow, `{"slack_connect_profile":"standard","allow_display_pronouns":false}`)
+			seen("where both do, and one shows no pronouns", "Called Mo", "Planner", "")
+			set(narrow, `{"allow_display_pronouns":true}`)
+			seen("where both show them", "Called Mo", "Planner", "they")
+			set(narrow, `{"slack_connect_profile":""}`)
+			seen("where one lets them out no more", "", "", "")
+		})
+	}
+}

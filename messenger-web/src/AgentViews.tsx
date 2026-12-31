@@ -1,19 +1,20 @@
 // A code channel's tabs its agents set: a page of HTML, shown apart and kept to
 // the addresses its agent named; a diff (the Code tab); blocks; a pull
 // request's link. A canvas or a list opens as itself.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import type { AgentView, AgentViewShown } from "./agentsWire.generated";
 import { callMethod } from "./api";
 import * as I from "./icons";
 import { useLive } from "./liveBus";
 import { Blocks } from "./kit/Blocks";
+import { KitContext } from "./kit/context";
+import { useKitState } from "./kit/useKitState";
 import { linkTarget } from "./mrkdwn";
 import { unheard } from "./unheard";
 import type { LiveEvent } from "./live";
 import type { Words } from "./words";
 
-export type AgentView = { view_id: string; type: string; view_key?: string; name?: string; canvas_id?: string; list_id?: string; pr_url?: string };
-type Shown = AgentView & { content?: string; csp?: string[]; blocks?: unknown; base_branch?: string; head_branch?: string };
 
 // What may change a channel's tabs, or what the reader is shown of them: the
 // tabs themselves, a file deleted, a channel left — a page may be a file read
@@ -34,7 +35,7 @@ export function useAgentViews(channel?: string): AgentView[] {
     if (!channel) return;
     void callMethod("agents.conversations.views", { channel_id: channel }).then((answer) => {
       if (asked.current.channel !== channel) return;
-      if (answer.ok) setViews((answer.session_views as AgentView[]) ?? []);
+      if (answer.ok) setViews(answer.session_views);
       else asked.current.again = window.setTimeout(read, 5000);
     });
   };
@@ -49,7 +50,7 @@ export function useAgentViews(channel?: string): AgentView[] {
 }
 
 /** A tab's words: its name, else what it is. */
-export function viewWords(t: Words, view: AgentView): string {
+export function viewWords(t: Words, view: { view_id: string; type: string; name?: string; view_key?: string }): string {
   if (view.view_id === "code") return t("agentCodeTab");
   return view.name || view.view_key || t(view.type === "pull_request" ? "agentPRTab" : view.type === "diff" ? "agentDiffTab" : "agentPageTab");
 }
@@ -94,12 +95,20 @@ function DiffLines({ text }: { text: string }) {
   );
 }
 
+/** A tab of blocks: its agent is told of what is pressed in it, as an app is of a message's. */
+function BlocksPane({ channel, view }: { channel: string; view: AgentViewShown }) {
+  const { kit } = useKitState({ at: { channel, view_id: view.view_id }, blocks: view.blocks });
+  const here = useMemo(() => kit && { ...kit, channel }, [kit, channel]);
+  if (!here) return null;
+  return <KitContext.Provider value={here}><div className="m-kit-home"><Blocks blocks={view.blocks} /></div></KitContext.Provider>;
+}
+
 export function AgentViewPane({ t, channel, view }: { t: Words; channel: string; view: string }) {
-  const [shown, setShown] = useState<Shown | null>(null);
+  const [shown, setShown] = useState<AgentViewShown | null>(null);
   const [why, setWhy] = useState("");
   const read = () =>
     void callMethod("agents.conversations.getView", { channel_id: channel, view_id: view }).then((answer) =>
-      answer.ok ? (setShown(answer.view as Shown), setWhy("")) : setWhy(answer.error));
+      answer.ok ? (setShown(answer.view), setWhy("")) : setWhy(answer.error));
   useEffect(read, [channel, view]);
   useLive((event) => {
     if (changes(event, channel)) read();
@@ -113,7 +122,7 @@ export function AgentViewPane({ t, channel, view }: { t: Words; channel: string;
       ) : shown.type === "diff" ? (
         <DiffLines text={shown.content ?? ""} />
       ) : shown.type === "block_kit" ? (
-        <div className="m-kit-home"><Blocks blocks={shown.blocks} /></div>
+        <BlocksPane key={shown.view_id} channel={channel} view={shown} />
       ) : shown.type === "pull_request" ? (
         <div className="m-agent-pr">
           <strong>{shown.name || shown.view_key}</strong>

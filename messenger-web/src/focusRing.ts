@@ -26,6 +26,13 @@ export function giveBack(to: HTMLElement | null | undefined, keys: boolean) {
   to.focus({ preventScroll: true });
 }
 
+/** Goes to a button by a key, its ring about it: a browser draws none after a key pressed with ⌃ or ⌘. */
+export function goTo(to: HTMLElement | null | undefined) {
+  if (!to) return;
+  marked(to, "ring");
+  to.focus({ preventScroll: true });
+}
+
 /** Rings a window's button that has the focus otherwise than by a press on it: as the window opened, or came to its next step. */
 export function followRing() {
   let pressed: Element | null = null;

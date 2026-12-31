@@ -59,15 +59,21 @@ type runState struct {
 	// Log is what each step did and when.
 	Log []stepLog `json:"log,omitempty"`
 	// Began is when the workflow started, for a run a button's press split
-	// off since; Spent says that of the buttons a run waits at, those that go
-	// once pressed went (workflow_press.go).
-	Began int64 `json:"began,omitempty"`
-	Spent bool  `json:"spent,omitempty"`
+	// off since. Gone are the buttons, by ID, that went of those a run waits at
+	// (workflow_press.go) — Spent, in one from before it named them, says that
+	// all that go once pressed did —, and Stands is where their messages are.
+	Began  int64    `json:"began,omitempty"`
+	Gone   []string `json:"gone,omitempty"`
+	Spent  bool     `json:"spent,omitempty"`
+	Stands []stand  `json:"stands,omitempty"`
 	// Origin is the server's address for the links its messages carry.
 	Origin string `json:"origin,omitempty"`
 	// ByApp says an app installed on the server started it, or filled in a
 	// form of it: nothing it writes has the server go out to an address.
 	ByApp bool `json:"by_app,omitempty"`
+	// Agent is set of a run an agent that had read what came from outside had
+	// the last word in (workflows_held_outside.go).
+	Agent *agentBehind `json:"agent,omitempty"`
 	// Said is why an app couldn't do its step, in its own words.
 	Said string `json:"said,omitempty"`
 	// Titles are what the titles of the forms it came to read as, by their step.
@@ -77,6 +83,8 @@ type runState struct {
 	// Bounded is the step the run waits on that fails, not passes, once its
 	// time comes: an app's that never answered.
 	Bounded string `json:"bounded,omitempty"`
+	// Waited is the wait it is at, as it was before a clock found put back had it begin anew (clock_back_waits.go).
+	Waited *waited `json:"waited,omitempty"`
 	// Stepping is the step of an app's workflow being done, as its activity
 	// says it, and Component the workflow's ID there (workflow_step_activity.go).
 	Stepping  *stepping `json:"stepping,omitempty"`
@@ -114,6 +122,8 @@ type happening struct {
 	fits   func(workflowdoc.Trigger) bool
 	// byApp says an app installed on the server did it as them.
 	byApp bool
+	// agent is who it is held for, an agent's doing (behind).
+	agent *agentBehind
 	// once names it, for a workflow that starts once for each ("" for none).
 	once string
 	// data is what happened as an app's workflow is told of it, and given
@@ -138,13 +148,15 @@ func (w *web) happened(ctx context.Context, me caller, watch store.Watch, what h
 		if json.Unmarshal([]byte(workflow.Published), &definition) != nil || !what.fits(definition.Trigger) || !w.mayStart(ctx, me.data, workflow, definition, what) {
 			continue
 		}
+		what.agent = w.behind(ctx, me, started{does: definition, vars: what.begun()})
 		_, _ = w.workflows.start(ctx, me.data, workflow, what)
 	}
 }
 
 // start keeps a new run of a workflow and goes on with it at once.
 func (engine *workflowEngine) start(ctx context.Context, data *store.Store, workflow store.Workflow, what happening) (store.Run, error) {
-	state := runState{Vars: workflowdoc.Vars{}, At: []frame{{}}, Person: what.person, Starter: what.person, Publisher: workflow.PublishedBy, Origin: engine.web.origin(), ByApp: what.byApp}
+	state := runState{Vars: workflowdoc.Vars{}, At: []frame{{}}, Person: what.person, Starter: what.person, Publisher: workflow.PublishedBy,
+		Origin: engine.web.origin(), ByApp: what.byApp, Agent: what.agent}
 	if err := json.Unmarshal([]byte(workflow.Published), &state.Definition); err != nil {
 		return store.Run{}, err
 	}
@@ -209,45 +221,6 @@ const runLife = 90 * 24 * time.Hour
 func (engine *workflowEngine) forget(ctx context.Context) {
 	if data := engine.web.service.Data(); data != nil {
 		_ = data.Write(ctx, func(writer *store.Writer) error { return writer.ForgetRuns(engine.web.now().Add(-runLife)) })
-	}
-}
-
-// due goes on with every run whose turn came: those a server left running,
-// and those whose time to go on did; and starts the scheduled workflows.
-func (engine *workflowEngine) due(ctx context.Context) {
-	data := engine.web.service.Data()
-	if data == nil {
-		return
-	}
-	now := engine.web.now()
-	if runs, err := data.RunsToDo(ctx, now, 200); err == nil {
-		for _, run := range runs {
-			engine.goOn(run.ID)
-		}
-	}
-	workflows, err := data.DueWorkflows(ctx, now)
-	if err != nil {
-		return
-	}
-	for _, workflow := range workflows {
-		definition := workflowdoc.Definition{}
-		if json.Unmarshal([]byte(workflow.Published), &definition) != nil {
-			continue
-		}
-		next, what := time.Time{}, happening{how: workflowdoc.Schedule}
-		if definition.App != "" {
-			next, what.data = appDue(ctx, data, workflow, now)
-		} else if at, err := definition.Trigger.Next(now); err == nil {
-			next = at
-		}
-		at := int64(0)
-		if !next.IsZero() {
-			at = next.Unix()
-		}
-		if err := data.Write(ctx, func(writer *store.Writer) error { return writer.NextStart(workflow.ID, at) }); err != nil {
-			continue
-		}
-		_, _ = engine.start(ctx, data, workflow, what)
 	}
 }
 
@@ -337,6 +310,13 @@ func (engine *workflowEngine) run(ctx context.Context, id string) {
 		engine.end(ctx, data, workflow, &run, state, "failed", &failed{step, slackapi.Refuse("app_step_timed_out")})
 		return
 	}
+	if at := state.stepOf(run.WaitingFor); run.Status == "waiting" && len(at.Buttons()) > 0 {
+		// The last of its buttons is off: nobody goes on with it.
+		_ = data.Write(ctx, func(writer *store.Writer) error {
+			return writer.EndWaiting(run, "completed", store.RunExpired, engine.web.now())
+		})
+		return
+	}
 	if run.Status == "waiting" {
 		// Its time came: what it waited for is over.
 		state.came(run.WaitingFor, engine.web.now())
@@ -397,7 +377,7 @@ func (engine *workflowEngine) run(ctx context.Context, id string) {
 		state.Vars[step.ID+".started"] = workflowdoc.Value{Type: workflowdoc.Time, Is: float64(began)}
 		state.did(step, began)
 		if wait != nil {
-			run.Status, run.WaitingFor, run.WaitingUser, run.DueAt = "waiting", step.ID, wait.user, wait.due
+			run.Status, run.WaitingFor, run.WaitingUser, run.DueAt, state.Waited = "waiting", step.ID, wait.user, wait.due, nil
 			if wait.bounded {
 				state.Bounded = step.ID
 			}

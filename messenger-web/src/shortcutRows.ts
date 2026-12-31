@@ -168,6 +168,7 @@ export const GROUPS: Group[] = [
       { word: "scCanvasTalks", keys: [[COMMAND, OPTION, "T"]] },
       { word: "scCanvasReactions", keys: [[COMMAND, OPTION, "E"]] },
       { word: "scContextMenu", keys: [["Ctrl", "Enter"]] },
+      { word: "scTableHands", keys: [["Ctrl", "Shift", "Enter"]] },
       { word: "scReaderView", keys: [[COMMAND, OPTION, "R"]] },
       { word: "scFind", keys: [[COMMAND, "F"]] },
       { word: "scFindPrevious", keys: [[COMMAND, "Shift", "F"]] },

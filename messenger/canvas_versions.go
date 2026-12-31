@@ -17,7 +17,7 @@ func (w *web) canvasesVersions(ctx context.Context, call *slackapi.Call) (slacka
 	if err != nil {
 		return nil, err
 	}
-	if err := w.versionsAllowed(ctx, me); err != nil {
+	if err := w.versionsAllowed(ctx, me, file); err != nil {
 		return nil, err
 	}
 	most := more(call, 200)
@@ -59,7 +59,7 @@ func (w *web) versionObjects(ctx context.Context, me caller, versions []store.Ca
 
 // version is the version a call names, as a canvas.
 func (w *web) version(ctx context.Context, me caller, file store.File, call *slackapi.Call) (canvasdoc.Canvas, error) {
-	if err := w.versionsAllowed(ctx, me); err != nil {
+	if err := w.versionsAllowed(ctx, me, file); err != nil {
 		return canvasdoc.Canvas{}, err
 	}
 	number, err := strconv.ParseInt(arg(call, "version"), 10, 64)

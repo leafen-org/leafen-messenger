@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import "./importWays.css";
 
@@ -38,10 +39,10 @@ export function ImportLines({ t, going, give, onBack }: AdminShared & { going: b
             onChange={(event) => (setFile(event.target.files?.[0] ?? null), setWhy(""), (event.target.value = ""))} />
         </div>
         <label className="m-wf-field"><span>{t("importLinesSign")}</span>
-          <select value={sign} onChange={(event) => setSign(event.target.value)}>
+          <ListPick value={sign} onChange={(event) => setSign(event.target.value)}>
             <option value=",">{t("importSignComma")} ( , )</option><option value=";">{t("importSignSemicolon")} ( ; )</option>
             <option value={"\\t"}>{t("importSignTab")}</option><option value="|">{t("importSignBar")} ( | )</option>
-          </select>
+          </ListPick>
         </label>
         {why && <p className="m-kit-wrong" role="alert">{why}</p>}
         <button type="submit" className="m-green" disabled={!file || going} aria-busy={going || undefined}><I.Upload size={16} /> {t(going ? "importLooking" : "importLinesGive")}</button>

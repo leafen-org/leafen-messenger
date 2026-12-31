@@ -92,6 +92,10 @@ button.m-files-open {
 /* On the desk the pages lie on, light whichever theme the screen is in. */
 .m-document-stage[data-sheet] .m-document-note {
   color: CanvasText;
+  color-scheme: light;
+}
+.m-document-stage[data-sheet] .m-document-note .m-outline {
+  color: inherit;
 }
 .m-document-shut {
   color: CanvasText;
@@ -141,6 +145,11 @@ button.m-files-open {
 .m-document-zoom button:disabled {
   opacity: 0.4;
   cursor: default;
+}
+.m-document-zoom .leafen-list-pick {
+  --pick-room: 24px;
+  --pick-edge: 4px;
+  block-size: 100%;
 }
 .m-document-zoom select {
   block-size: 100%;

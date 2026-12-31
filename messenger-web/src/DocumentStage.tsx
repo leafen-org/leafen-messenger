@@ -17,6 +17,7 @@ import { callMethod } from "./api";
 import { framedOf } from "./fileOpening";
 import { FramedStage } from "./FramedStage";
 import { hostRefusalOf, whyFileWontOpen } from "./hostRefusal";
+import { ListPick } from "./ListPick";
 import type { ShownFile } from "./MessageFiles";
 import { PasswordAsked } from "./PasswordAsked";
 import { PdfPageHere } from "./PdfPageHere";
@@ -227,9 +228,9 @@ function DrawnStage({ t, language, file }: { t: Words; language: string; file: S
       </div>
       <div className="m-document-zoom">
         <button type="button" aria-label={t("zoomOut")} title={t("zoomOut")} disabled={zoom === ZOOMS[0]} onClick={() => step(-1)}>−</button>
-        <select aria-label={t("zoom")} value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
+        <ListPick aria-label={t("zoom")} value={zoom} onChange={(event) => setZoom(Number(event.target.value))}>
           {ZOOMS.map((size) => <option key={size} value={size}>{size}%</option>)}
-        </select>
+        </ListPick>
         <button type="button" aria-label={t("zoomIn")} title={t("zoomIn")} disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)}>+</button>
       </div>
       {drawn === "drawn" && page.of > 0 && <div className="m-document-at">{t("pageOf", { at: page.at, of: page.of })}</div>}

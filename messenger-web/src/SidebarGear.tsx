@@ -14,6 +14,7 @@ import { SUGGESTED } from "./menuOrder";
 import { everySection, type SectionChange, type Sections } from "./useSections";
 import type { Words } from "./words";
 import { Submenu, SubmenuRow } from "./Submenu";
+import { Menu } from "./Under";
 
 // The gear menu's suggested sections (their emoji by name).
 const SUGGESTIONS = {
@@ -75,55 +76,52 @@ export function SidebarGear(props: { t: Words; sections: Sections; mutedAway: bo
         <I.Gear size={18} />
       </button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={close} />
-          <div className="m-menu m-section-menu" role="menu" style={{ position: "fixed", top: open.top, insetInlineStart: open.start }}>
-            <SubmenuRow open={sub} onOpen={() => setSub(true)} onClose={() => setSub(false)}
-              row={<><span>{t("filterAndSort")}</span><span className="m-menu-value">{same("filter") ? t(FILTER_WORD[filter]) : t("perSection")}</span><I.CaretRight size={12} /></>}>
-                <Submenu>
-                  <div className="m-menu-group">{t("conversationsFilterBy")}</div>
-                  {FILTERS.map((value) => radio(same("filter") === value, t(FILTER_WORD[value]), () => apply({ filter: value }), value === "active" ? t("activeHint") : undefined))}
-                  {radio(!same("filter"), t("perSection"))}
-                  <div className="m-menu-line" role="separator" />
-                  <div className="m-menu-group">{t("conversationsSortBy")}</div>
-                  {SORTS.map((value) => radio(same("sort") === value, t(SORT_WORD[value]), () => apply({ sort: value })))}
-                </Submenu>
-            </SubmenuRow>
-            {props.mutedAway && (
-              <button type="button" role="menuitem" onClick={() => (close(), void setMyPref("sidebar_hide_muted", "false"))}>
-                <span>{t("showMuted")}</span>
-              </button>
-            )}
-            <div className="m-menu-line" role="separator" />
-            <div className="m-menu-group">{t("quickTips")}</div>
-            <button type="button" role="menuitem" disabled>
-              <I.Broom size={16} />
-              <span className="m-menu-words">
-                {t("tidyChannels")}
-                <small>{t("tidyNothing")}</small>
-              </span>
+        <Menu className="m-section-menu" style={{ position: "fixed", top: open.top, insetInlineStart: open.start }} onClose={close}>{() => <>
+          <SubmenuRow open={sub} onOpen={() => setSub(true)} onClose={() => setSub(false)}
+            row={<><span>{t("filterAndSort")}</span><span className="m-menu-value">{same("filter") ? t(FILTER_WORD[filter]) : t("perSection")}</span><I.CaretRight size={12} /></>}>
+              <Submenu>
+                <div className="m-menu-group">{t("conversationsFilterBy")}</div>
+                {FILTERS.map((value) => radio(same("filter") === value, t(FILTER_WORD[value]), () => apply({ filter: value }), value === "active" ? t("activeHint") : undefined))}
+                {radio(!same("filter"), t("perSection"))}
+                <div className="m-menu-line" role="separator" />
+                <div className="m-menu-group">{t("conversationsSortBy")}</div>
+                {SORTS.map((value) => radio(same("sort") === value, t(SORT_WORD[value]), () => apply({ sort: value })))}
+              </Submenu>
+          </SubmenuRow>
+          {props.mutedAway && (
+            <button type="button" role="menuitem" onClick={() => (close(), void setMyPref("sidebar_hide_muted", "false"))}>
+              <span>{t("showMuted")}</span>
             </button>
-            <button type="button" role="menuitem" onClick={() => (close(), props.onBulk())}>
-              <I.ManyChecks size={16} />
-              <span>{t("bulkManage")}</span>
+          )}
+          <div className="m-menu-line" role="separator" />
+          <div className="m-menu-group">{t("quickTips")}</div>
+          <button type="button" role="menuitem" disabled>
+            <I.Broom size={16} />
+            <span className="m-menu-words">
+              {t("tidyChannels")}
+              <small>{t("tidyNothing")}</small>
+            </span>
+          </button>
+          <button type="button" role="menuitem" onClick={() => (close(), props.onBulk())}>
+            <I.ManyChecks size={16} />
+            <span>{t("bulkManage")}</span>
+          </button>
+          <div className="m-menu-line" role="separator" />
+          <div className="m-menu-group">{t("suggestedSections")}</div>
+          <button type="button" role="menuitem" onClick={() => (close(), sx.setDialog({ kind: "new" }))}>
+            <span>{t("customSection")}</span>
+          </button>
+          {SUGGESTED.map((one) => SUGGESTIONS[one]).map(([emoji, word]) => (
+            <button key={word} type="button" role="menuitem" onClick={() => (close(), sx.setDialog({ kind: "new", name: t(word), emoji }))}>
+              <span className="m-menu-emoji"><EmojiFace name={emoji} /></span>
+              <span>{t(word)}</span>
             </button>
-            <div className="m-menu-line" role="separator" />
-            <div className="m-menu-group">{t("suggestedSections")}</div>
-            <button type="button" role="menuitem" onClick={() => (close(), sx.setDialog({ kind: "new" }))}>
-              <span>{t("customSection")}</span>
-            </button>
-            {SUGGESTED.map((one) => SUGGESTIONS[one]).map(([emoji, word]) => (
-              <button key={word} type="button" role="menuitem" onClick={() => (close(), sx.setDialog({ kind: "new", name: t(word), emoji }))}>
-                <span className="m-menu-emoji"><EmojiFace name={emoji} /></span>
-                <span>{t(word)}</span>
-              </button>
-            ))}
-            <div className="m-menu-line" role="separator" />
-            <button type="button" role="menuitem" onClick={() => (close(), broadcast({ type: "open_preferences", section: "home" }))}>
-              <span>{t("editDefaults")}</span>
-            </button>
-          </div>
-        </>
+          ))}
+          <div className="m-menu-line" role="separator" />
+          <button type="button" role="menuitem" onClick={() => (close(), broadcast({ type: "open_preferences", section: "home" }))}>
+            <span>{t("editDefaults")}</span>
+          </button>
+        </>}</Menu>
       )}
     </span>
   );

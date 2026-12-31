@@ -106,7 +106,7 @@
 }
 .m-day-pick > .m-menu.m-month {
   position: static;
-  width: 302px;
+  width: calc(100% + 2px);
   min-width: 0;
   padding: 0;
   border: 0;

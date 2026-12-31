@@ -21,8 +21,7 @@ import (
 // the file for anyone, logged in or not (files_public_page.go); its secret is
 // made from when it was shared, so a link taken away stays dead and sharing
 // again makes a new one. A workspace's administrators turn the sharing off in
-// its rules (public_file_sharing), which takes every link of the organization's
-// files away.
+// its rules (public_file_sharing), which takes the links of the files in it away.
 
 // publicSecretLength is how many hex digits a link's secret has.
 const publicSecretLength = 20
@@ -112,11 +111,13 @@ func (w *web) filesSharePublic(ctx context.Context, call *slackapi.Call) (slacka
 	if err := publicOK(file); err != nil {
 		return nil, err
 	}
-	set, err := rulesOf(ctx, me.data, me.workspace.ID)
+	places, err := fileHolds(ctx, me, file.ID)
 	if err != nil {
 		return nil, err
 	}
-	if !set.PublicFiles {
+	if kept, err := anyRule(ctx, me.data, places, func(set rules) bool { return !set.PublicFiles }); err != nil {
+		return nil, err
+	} else if kept {
 		return nil, slackapi.Refuse("not_allowed")
 	}
 	// Its uploader, or anyone for a file in a public channel.
@@ -238,12 +239,31 @@ func (w *web) publicFileOf(ctx context.Context, data *store.Store, key string) (
 	if err != nil || file.ID != id || file.Hidden || file.CutOff || publicOK(file) != nil {
 		return store.File{}, false
 	}
-	return file, true
+	// Put in a workspace that lets none be made since the link was, it opens nothing.
+	places, err := fileIsIn(ctx, data, file)
+	if err != nil {
+		return store.File{}, false
+	}
+	kept, err := anyRule(ctx, data, places, func(set rules) bool { return !set.PublicFiles })
+	return file, err == nil && !kept
 }
 
-// revokeOrgPublic takes every link for anyone of an organization's files
-// away, as a workspace's administrators turn the sharing off.
-func revokeOrgPublic(writer *store.Writer, org string) error {
-	_, err := writer.RevokeOrgPublic(org)
-	return err
+// publicIn are the files with a link for anyone that are in a workspace, whose
+// links go as its administrators turn the sharing off.
+func publicIn(ctx context.Context, data *store.Store, workspace store.Workspace) ([]int64, error) {
+	files, err := data.PublicFiles(ctx, workspace.Org)
+	if err != nil {
+		return nil, err
+	}
+	found := []int64{}
+	for _, file := range files {
+		places, err := fileIsIn(ctx, data, file)
+		if err != nil {
+			return nil, err
+		}
+		if slices.Contains(places, workspace.ID) {
+			found = append(found, file.PK)
+		}
+	}
+	return found, nil
 }

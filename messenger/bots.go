@@ -299,7 +299,7 @@ func (w *web) sayOpen(me caller, kind, id string, open bool) {
 // bookmarkObject is a channel's bookmark as the Web API answers it.
 func bookmarkObject(one store.Bookmark, channel store.Channel) bookmarkWire {
 	return bookmarkWire{ID: one.ID, ChannelID: channel.ID, Title: one.Title, Link: one.Link, Emoji: one.Emoji, Type: one.Type, EntityID: entityOf(one), ParentID: one.Parent,
-		DateCreated: one.CreatedAt, DateUpdated: one.UpdatedAt, Rank: one.Position, LastUpdatedByUserID: one.UpdatedBy}
+		DateCreated: one.CreatedAt, DateUpdated: one.UpdatedAt, Rank: one.Position, LastUpdatedByUserID: one.UpdatedBy, IconURL: iconOf(one)}
 }
 
 // bookmarking is the conversation a call names, when its caller may change
@@ -388,13 +388,26 @@ func (w *web) bookmarksAdd(ctx context.Context, call *slackapi.Call) (slackapi.R
 		if _, err := w.tabChannel(ctx, me, channel.ID, tabRow); err != nil {
 			return nil, err
 		}
+		if err := roomAtTop(ctx, me, channel); err != nil {
+			return nil, err
+		}
+	}
+	leaves, err := w.leavesIcon(ctx, call, one.Link)
+	if err != nil {
+		return nil, err
 	}
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		if one.Parent, err = folderFor(writer, w, me, channel, arg(call, "parent_id")); err != nil {
 			return err
 		}
-		if one, err = writer.AddBookmark(channel.PK, me.user.PK, one); err != nil || !file.Given() || !gives {
+		if one, err = writer.AddBookmark(channel.PK, me.user.PK, one); err != nil {
 			return err
+		}
+		if leaves {
+			return writer.LeaveLinkIcon(channel.PK, one.Link)
+		}
+		if !file.Given() || !gives {
+			return nil
 		}
 		return giveAtTop(writer, me, file, tabGrant(call, channel.PK), w.now())
 	}); err != nil {
@@ -405,6 +418,7 @@ func (w *web) bookmarksAdd(ctx context.Context, call *slackapi.Call) (slackapi.R
 		w.tabsAnew(ctx, me.data, file.ID, channel.ID)
 	}
 	w.bookmarksChanged(ctx, me, channel)
+	w.iconsLater(ctx, me, channel)
 	return slackapi.Answer(bookmarkAnswer{Bookmark: bookmarkObject(one, channel)}), nil
 }
 
@@ -439,10 +453,20 @@ func (w *web) bookmarksEdit(ctx context.Context, call *slackapi.Call) (slackapi.
 		return nil, slackapi.Refuse("invalid_link")
 	}
 	one.UpdatedAt, one.UpdatedBy = w.now().Unix(), me.user.ID
-	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.EditBookmark(one, me.user.PK) }); err != nil {
+	leaves, err := w.leavesIcon(ctx, call, one.Link)
+	if err != nil {
+		return nil, err
+	}
+	if err := me.data.Write(ctx, func(writer *store.Writer) error {
+		if err := writer.EditBookmark(one, me.user.PK); err != nil || !leaves {
+			return err
+		}
+		return writer.LeaveLinkIcon(channel.PK, one.Link)
+	}); err != nil {
 		return nil, err
 	}
 	w.bookmarksChanged(ctx, me, channel)
+	w.iconsLater(ctx, me, channel)
 	return slackapi.Answer(bookmarkAnswer{Bookmark: bookmarkObject(one, channel)}), nil
 }
 

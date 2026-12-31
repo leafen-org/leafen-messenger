@@ -4,12 +4,14 @@
 // link. Its address opens as a message's link does (useOwnLinks.ts: one to a
 // message here goes to it), ✎ has its words and its address changed, 🗑 leaves
 // the words with no link. Where nothing is written the link itself opens, and
-// the card says where to. ⌘ or Ctrl with a press opens it at once.
+// the card says where to. ⌘ or Ctrl with a press opens it at once; with Enter,
+// the keys go from the words into the card (canvasKeys.ts), and Esc brings them back.
 import { getMarkRange, type Editor } from "@tiptap/core";
 import { TextSelection, type Transaction } from "@tiptap/pm/state";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
+import { Apart } from "@leafen/shared-web/boxFault";
 import { imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 import * as I from "../icons";
@@ -18,6 +20,7 @@ import { linkTarget } from "../mrkdwn";
 import { Catch } from "../Under";
 import type { Words } from "../words";
 import { caretNow } from "./caretNow";
+import { inCode } from "./codeNames";
 import { isRemote } from "./remote";
 import { toolsOver } from "./TextTools";
 import "./linkCard.css";
@@ -49,9 +52,23 @@ function linkAt(editor: Editor, drawn: HTMLAnchorElement) {
   return { ...range, link, words: whole ? state.doc.textBetween(range.from, range.to) : "" };
 }
 
-type Shown = { link: HTMLAnchorElement; y: number; held: boolean };
+/** The link the caret is in, at either end of its words too. In code only within them: ⌘Enter goes on after it (codeNames.ts). */
+export function linkHere(editor: Editor): HTMLAnchorElement | null {
+  const { empty, from } = editor.state.selection, off = inCode(editor.state) ? 1 : 0;
+  if (!empty) return null;
+  return [...editor.view.dom.querySelectorAll<HTMLAnchorElement>("a[href]")].find((one) => {
+    const at = linkAt(editor, one);
+    return at && from >= at.from + off && from <= at.to - off;
+  }) ?? null;
+}
 
-export function LinkCard({ t, editor, box, writing }: { t: Words; editor: Editor; box: RefObject<HTMLDivElement | null>; writing: boolean }) {
+// keys: they go into the card as it comes.
+type Shown = { link: HTMLAnchorElement; y: number; held: boolean; keys?: boolean };
+
+export function LinkCard({ t, editor, box, writing, into }: {
+  // A turn each time the keys go into the card of the link the caret is in.
+  t: Words; editor: Editor; box: RefObject<HTMLDivElement | null>; writing: boolean; into: number;
+}) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [asked, setAsked] = useState<{ link: HTMLAnchorElement; words: string; href: string; at: DOMRect } | null>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -63,7 +80,8 @@ export function LinkCard({ t, editor, box, writing }: { t: Words; editor: Editor
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(then, wait);
   };
-  const shut = () => (window.clearTimeout(timer.current), setShown(null));
+  // The keys go back to the words from it.
+  const shut = () => (window.clearTimeout(timer.current), card.current?.contains(document.activeElement) && editor.view.focus(), setShown(null));
   const away = () => soon(() => !now.current?.held && setShown(null), 250);
 
   useEffect(() => {
@@ -130,6 +148,10 @@ export function LinkCard({ t, editor, box, writing }: { t: Words; editor: Editor
     };
   }, [editor, box]);
   useEffect(() => shut(), [writing]);
+  useEffect(() => {
+    const link = into ? linkHere(editor) : null;
+    if (link) (window.clearTimeout(timer.current), setShown({ link, y: editor.view.coordsAtPos(editor.state.selection.from).top + 1, held: true, keys: true }));
+  }, [into]);
 
   // Under the line of it that was pointed at, over it where the page ends or the bar along its foot stands; whole within the page.
   useLayoutEffect(() => {
@@ -144,6 +166,7 @@ export function LinkCard({ t, editor, box, writing }: { t: Words; editor: Editor
       top: page.scrollTop + (under ? line.bottom + GAP : line.top - GAP - own.offsetHeight) - whole.top,
       insetInlineStart: Math.max(8, Math.min(sidesOf(line).start - sidesOf(whole).start, page.clientWidth - own.offsetWidth - 8)),
     });
+    if (shown.keys && !own.contains(document.activeElement)) own.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
   }, [shown]);
   const held = shown?.held ? shown.link : asked?.link;
   useEffect(() => {
@@ -189,7 +212,9 @@ export function LinkCard({ t, editor, box, writing }: { t: Words; editor: Editor
         </div>
       )}
       {asked && createPortal(
-        <LinkAsk t={t} start={asked} onClose={() => (setAsked(null), void editor.commands.focus())} onDone={(next) => (setAsked(null), change(asked.link, next))} />,
+        <Apart onClose={() => (setAsked(null), void editor.commands.focus())}>
+          <LinkAsk t={t} start={asked} onClose={() => (setAsked(null), void editor.commands.focus())} onDone={(next) => (setAsked(null), change(asked.link, next))} />
+        </Apart>,
         document.body,
       )}
     </>

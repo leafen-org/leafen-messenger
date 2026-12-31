@@ -8,9 +8,9 @@ import { keptPage, type PageState } from "./Pages";
 import { keep, keptJSON } from "./kept";
 import { nameOrder } from "./nameOrder";
 import { keepRecent, readRecent } from "./QuickSearch";
-import { nameRulesNow } from "./quick";
 import type { RawChannel } from "./raw";
 import { placesOf } from "./sidebar";
+import { rulesOf } from "./workspaceRules";
 
 /** The general channel — the first workspace's (home), when the reader is in
  * several —; on this browser's first time there, the channel its
@@ -22,7 +22,7 @@ function firstChannel(all: RawChannel[], home: string): RawChannel | undefined {
   const generals = all.filter((channel) => channel.is_general && channel.is_member);
   const general = generals.find((channel) => channel.context_team_id === home) ?? generals[0];
   const started = `messenger.started.${home}`;
-  const start = localStorage.getItem(started) ? undefined : all.find((channel) => channel.id === nameRulesNow().startChannel && channel.is_member);
+  const start = localStorage.getItem(started) ? undefined : all.find((channel) => channel.id === rulesOf(home).startChannel && channel.is_member);
   localStorage.setItem(started, "1");
   return start ?? general ?? theirs(all, home);
 }
@@ -50,6 +50,13 @@ export function firstPlace(all: RawChannel[], home: string, place: string): RawC
   const last = at ? all.find((channel) => channel.id === at) : undefined;
   if (last && !last.is_archived && (last.is_im || last.is_mpim ? last.is_open !== false : last.is_member)) return last;
   return firstChannel(all, home);
+}
+
+/** A channel as it stands now, to be opened: how many are in it, its topic, the reader in it or not, and whether it goes on. */
+export function asItStands(place: Conversation, raw: RawChannel | undefined): Conversation {
+  if (place.kind !== "channel") return place;
+  const member = raw ? Boolean(raw.is_member) : place.member !== false;
+  return { ...place, members: raw?.num_members ?? place.members, member, topic: raw?.topic?.value, archived: raw?.is_archived, frozen: raw?.is_frozen || raw?.is_archived_by_host };
 }
 
 /** The first channel the reader is in, by name as the sidebar sorts them —

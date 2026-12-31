@@ -83,7 +83,14 @@ func plainRefusal(code string) error {
 // servers apart, as plainRefusal says it: the code on the first line, which
 // the screens say in the reader's language, then its words with the one
 // step, for whoever opens the address itself.
+//
+// So does one for what a workspace of the host's keeps from being downloaded
+// (files_staying.go), with its code alone.
 func plainServed(response http.ResponseWriter, code string) {
+	if code == filesOff {
+		http.Error(response, code, http.StatusForbidden)
+		return
+	}
 	said := code
 	var refusal *slackapi.Error
 	if errors.As(plainRefusal(code), &refusal) && len(refusal.Messages) > 0 {
@@ -94,7 +101,8 @@ func plainServed(response http.ResponseWriter, code string) {
 
 // hostSaidPlain is why a host refused a file's bytes for an address read on
 // the way (serveFederatedFile), as this server says it: the host's own
-// address is the other's here, and the one it refused is this server's.
+// address is the other's here, and the one it refused is this server's; or
+// filesOff, for one a workspace there keeps.
 type hostSaidPlain struct{ code string }
 
 func (said hostSaidPlain) Error() string { return "messenger: a file's host refused it: " + said.code }
@@ -111,6 +119,8 @@ func hostPlain(answer *http.Response) error {
 		return hostSaidPlain{plainThere}
 	case plainThere:
 		return hostSaidPlain{plainHere}
+	case filesOff:
+		return hostSaidPlain{filesOff}
 	}
 	return nil
 }

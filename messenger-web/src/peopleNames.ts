@@ -3,9 +3,11 @@
 // screens show (quick.ts: shownName). What their profiles say in the fields
 // their organization shows in search (users.list's profile.fields) finds them
 // too ("검색에 표시") — though it is no name of theirs to show.
+import { foldedWords, nameForm, soNamedFirst } from "@leafen/shared-web/soNamed";
+
 import { searchedNow } from "./profileNames";
-import { nameRulesNow } from "./quick";
 import { asName } from "./words";
+import { rulesOf } from "./workspaceRules";
 
 const known = new Map<string, string[]>();
 const searched = new Map<string, string[]>();
@@ -44,10 +46,10 @@ export function keepNames(people: Read[]) {
   }
 }
 
-/** What finds a person besides their names, in lower case. */
-export const searchedWords = (id: string) => [...(searched.get(id) ?? []), ...saidWords(id)].map((word) => word.toLowerCase());
+/** What finds a person besides their names, folded as what is typed is compared. */
+export const searchedWords = (id: string) => [...(searched.get(id) ?? []), ...saidWords(id)].map(foldedWords);
 const saidWords = (id: string) =>
-  sounded.get(id) && searchedNow("name_pronunciation") && !nameRulesNow().profileHidden.split(",").includes("name_pronunciation") ? [sounded.get(id)!] : [];
+  sounded.get(id) && searchedNow("name_pronunciation") && !rulesOf().profileHidden.split(",").includes("name_pronunciation") ? [sounded.get(id)!] : [];
 
 const namesOf = (one: { id: string; name: string }) => [asName(one.name), ...(known.get(one.id) ?? []).filter((name) => name !== one.name)];
 
@@ -64,7 +66,7 @@ const left = new Set<string>();
 let alikes: Map<string, string[]> | null = null;
 
 const sayable = (id: string) => {
-  const { email = "", title = "" } = seen.get(id) ?? {}, rules = nameRulesNow(), off = rules.profileHidden.split(",");
+  const { email = "", title = "" } = seen.get(id) ?? {}, rules = rulesOf(), off = rules.profileHidden.split(",");
   return [...(known.get(id) ?? []), off.includes("email") || rules.emails === "none" ? "" : email, title, id].filter(Boolean);
 };
 
@@ -101,13 +103,24 @@ export function toldApart(id: string): string {
  * that isn't shown, and what tells them from another of the shown one. */
 export const besideName = (one: { id: string; name: string }) => [...new Set([otherName(one), toldApart(one.id)])].filter(Boolean).join(" · ");
 
-/** Whether any name of theirs holds what is typed (in lower case). */
-export const calledBy = (one: { id: string; name: string }, typed: string) =>
-  !typed || namesOf(one).some((name) => name.toLowerCase().includes(typed)) || searchedWords(one.id).some((word) => word.includes(typed));
+/** Whether any name of theirs holds what is typed. */
+export function calledBy(one: { id: string; name: string }, typed: string): boolean {
+  const words = nameForm(typed);
+  return !words || namesOf(one).some((name) => foldedWords(name).includes(words)) || searchedWords(one.id).some((word) => word.includes(words));
+}
+
+/** A name as a list shows it and as it is typed: a channel shown with its "#" is typed without it too. */
+export const asTyped = (name: string): string[] => (/^#./u.test(name) ? [name, name.slice(1)] : [name]);
+
+/** What a person or a channel in a list is typed for by, the name shown first. */
+export const typedNames = (one: { id: string; name: string }): string[] => [...asTyped(one.name), ...allNames(one)];
+
+/** Of those what is typed finds — people, channels —, whoever goes by just that first: by the name shown, then by another of theirs. */
+export const soCalledFirst = <One extends { id: string; name: string }>(found: readonly One[], typed: string): One[] => soNamedFirst(found, typed, typedNames);
 
 /** Whether any name of theirs, or a word in it, begins with what is typed. */
 export const begunBy = (one: { id: string; name: string }, typed: string) =>
-  [...namesOf(one).map((name) => name.toLowerCase()), ...searchedWords(one.id)].some((name) => name.startsWith(typed) || name.split(/\s+/).some((word) => word.startsWith(typed)));
+  [...namesOf(one).map(foldedWords), ...searchedWords(one.id)].some((name) => name.startsWith(typed) || name.split(/\s+/).some((word) => word.startsWith(typed)));
 
 // Whether a name begins with what is typed, but for one letter: another in its place, one too many, or one left out.
 function nearly(name: string, typed: string): boolean {
@@ -121,11 +134,11 @@ function nearly(name: string, typed: string): boolean {
 // syllable of Korean, or a character, is a part of its own.
 const saysEnough = (typed: string) => typed.length > 1 || /[^\x00-\x7f]/.test(typed);
 
-/** How well what is typed after "@" (in lower case) calls on a name: 0 where each of its words begins a word of one of
+/** How well what is typed after "@" (folded) calls on a name: 0 where each of its words begins a word of one of
  * the names, in any order; 1 where one of them holds it further on — 민재 calls on 오민재 —; 2 where it is several words
  * that are such a name but for one letter; null where it calls on nobody — the list closes once that is everyone. */
 export function callsOn(names: string[], typed: string): 0 | 1 | 2 | null {
-  const asked = typed.split(/\s+/).filter(Boolean), all = names.map((name) => name.toLowerCase());
+  const asked = typed.split(/\s+/).filter(Boolean), all = names.map(foldedWords);
   if (all.some((name) => name.startsWith(typed) || asked.every((word) => name.split(/\s+/).some((one) => one.startsWith(word))))) return 0;
   if (saysEnough(typed) && all.some((name) => name.includes(typed))) return 1;
   return /\s/.test(typed) && all.some((name) => nearly(name, typed)) ? 2 : null;

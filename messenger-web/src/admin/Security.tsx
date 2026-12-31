@@ -2,8 +2,7 @@
 // second factor is the messenger's own rule, stricter than the server's, as
 // each service may be; how long sign-ins last and resetting passwords are the
 // server's, as every sign-in is, on its management page, where these rows lead.
-// There are no device settings: the messenger is opened in a browser or
-// Leafen's app on a computer, and the phone apps' settings are set apart.
+// Beneath them, whether files are downloaded to devices (SecurityDevices.tsx).
 import { useEffect, useState } from "react";
 import { ACCOUNT_PAGE_PATH } from "@leafen/shared-web/commonSignIn";
 import { ownPlaceLink } from "@leafen/shared-web/ownPlaces";
@@ -13,6 +12,7 @@ import { callMethod } from "./adminCalls";
 import { whyWords } from "../FailedLine";
 import type { Word } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
+import { SecurityDevices } from "./SecurityDevices";
 
 // The server's management page's sections these rows lead to: how long a
 // sign-in lasts is set on its single sign-on connections, and every managed
@@ -30,7 +30,7 @@ export default function Security({ t, owner }: AdminShared) {
   useEffect(() => {
     void callMethod("admin.rules.get").then((answer) => {
       if (!answer.ok) return setWhy(whyWords(t, answer.error));
-      setRequired(Boolean((answer.rules as { second_factor?: boolean }).second_factor));
+      setRequired(answer.rules.second_factor);
     });
   }, []);
   const save = async () => {
@@ -82,6 +82,7 @@ export default function Security({ t, owner }: AdminShared) {
           {serverRow("secPasswordReset", "secOnServerValue", "secPasswordHelp", SERVER_PASSWORDS)}
         </div>
       )}
+      <SecurityDevices t={t} owner={owner} />
     </>
   );
 }

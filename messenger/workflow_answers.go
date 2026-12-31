@@ -64,6 +64,13 @@ func (w *web) serveAnswers(response http.ResponseWriter, request *http.Request) 
 		http.Error(response, "restricted_action", http.StatusForbidden)
 		return
 	}
+	if kept, err := staysIn(ctx, me, workflow.Workspace); err != nil || kept != staysNot {
+		if err == nil {
+			err = refuseStaying()
+		}
+		refusedStaying(response, err)
+		return
+	}
 	answers, err := w.answersOf(ctx, me, workflow)
 	if err != nil {
 		http.Error(response, "service_unavailable", http.StatusServiceUnavailable)

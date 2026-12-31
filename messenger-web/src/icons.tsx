@@ -249,6 +249,8 @@ export const LeaveCall = LeaveCallIcon;
 export const Slash = SlashCommandIcon;
 export const Close = CloseIcon;
 export const Bookmark = BookmarkIcon;
+/** What is saved already, in a menu that takes an icon as it is. */
+export const Bookmarked: typeof BookmarkIcon = (props) => <BookmarkIcon {...props} filled />;
 export const Pin = PinIcon;
 export const Lock = LockIcon;
 // A link or a thing turned off (⊘).

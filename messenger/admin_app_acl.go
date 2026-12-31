@@ -20,10 +20,10 @@ var aclKinds = []string{"everyone", "named_entities", "named_entities_exclude", 
 var aclChannelModes = []string{"all_channels", "specific_channels", "all_channels_except"}
 
 func (w *web) registerAdminAppACL(api *slackapi.API) {
-	api.Handle("admin.apps.permissions.set", changing(w.appPermissionsSet))
-	api.Handle("admin.apps.permissions.add", changing(w.appPermissionsChange(true)))
-	api.Handle("admin.apps.permissions.remove", changing(w.appPermissionsChange(false)))
-	api.Handle("admin.apps.permissions.list", reading(w.appPermissionsList))
+	api.Handle(adminAppsPermissionsSetMethod, changing(w.appPermissionsSet))
+	api.Handle(adminAppsPermissionsAddMethod, changing(w.appPermissionsChange(true)))
+	api.Handle(adminAppsPermissionsRemoveMethod, changing(w.appPermissionsChange(false)))
+	api.Handle(adminAppsPermissionsListMethod, reading(w.appPermissionsList))
 }
 
 // aclApp is the organization's app a call names, by an administrator who may say
@@ -84,14 +84,14 @@ func (w *web) aclEntities(ctx context.Context, me caller, call *slackapi.Call) (
 }
 
 func aclAnswer(acl store.AdminAppACL) slackapi.Result {
-	answer := slackapi.Result{"permission_type": acl.Kind, "channel_restriction_mode": acl.ChannelMode, "channel_ids": acl.Channels}
+	answer := adminAppPermissionsAnswer{PermissionType: acl.Kind, ChannelRestrictionMode: acl.ChannelMode, ChannelIDs: acl.Channels}
 	if acl.Kind == "no_one" {
-		answer["channel_restriction_mode"] = "no_one"
+		answer.ChannelRestrictionMode = "no_one"
 	}
 	if acl.Kind == "named_entities" || acl.Kind == "named_entities_exclude" {
-		answer["user_ids"], answer["usergroup_ids"] = acl.Users, acl.Usergroups
+		answer.UserIDs, answer.UsergroupIDs = filled(acl.Users), filled(acl.Usergroups)
 	}
-	return answer
+	return slackapi.Answer(answer)
 }
 
 func (w *web) appPermissionsSet(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -246,20 +246,17 @@ func (w *web) adminLetsIn(ctx context.Context, me caller, app, channel string) b
 var previewTypes = []string{"all_details", "limited_details", "no_preview", "default_to_global_setting"}
 
 func (w *web) registerAdminAppConfig(api *slackapi.API) {
-	api.Handle("admin.apps.config.lookup", reading(w.appConfigLookup))
-	api.Handle("admin.apps.config.set", changing(w.appConfigSet))
+	api.Handle(adminAppsConfigLookupMethod, reading(w.appConfigLookup))
+	api.Handle(adminAppsConfigSetMethod, changing(w.appConfigSet))
 }
 
-func configAnswer(app string, config store.AdminAppConfig) map[string]any {
-	answer := map[string]any{"app_id": app, "workflow_auth_strategy": config.WorkflowAuth, "rich_link_preview_type": nil,
-		"domain_restrictions": map[string]any{"urls": config.URLs, "emails": config.Emails}}
-	if config.WorkflowAuth == "" {
-		answer["workflow_auth_strategy"] = "builder_choice"
-	}
+func configObject(app string, config store.AdminAppConfig) adminAppConfigWire {
+	object := adminAppConfigWire{AppID: app, WorkflowAuthStrategy: cmpOr(config.WorkflowAuth, "builder_choice"),
+		DomainRestrictions: adminAppDomainsWire{URLs: filled(config.URLs), Emails: filled(config.Emails)}}
 	if config.Preview != "" {
-		answer["rich_link_preview_type"] = config.Preview
+		object.RichLinkPreviewType = &config.Preview
 	}
-	return answer
+	return object
 }
 
 func (w *web) appConfigLookup(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -283,7 +280,7 @@ func (w *web) appConfigLookup(ctx context.Context, call *slackapi.Call) (slackap
 			ids = append(ids, app.ID)
 		}
 	}
-	configs := []map[string]any{}
+	configs := []adminAppConfigWire{}
 	for _, id := range ids {
 		if err := seesSaid(ctx, me, store.App{ID: id, Org: me.workspace.Org}); err != nil {
 			if refusal := (*slackapi.Error)(nil); errors.As(err, &refusal) {
@@ -298,9 +295,9 @@ func (w *web) appConfigLookup(ctx context.Context, call *slackapi.Call) (slackap
 		if len(kinds) > 0 && !slices.Contains(kinds, config.Preview) {
 			continue
 		}
-		configs = append(configs, configAnswer(id, config))
+		configs = append(configs, configObject(id, config))
 	}
-	return slackapi.Result{"configs": configs}, nil
+	return slackapi.Answer(adminAppConfigsAnswer{Configs: configs}), nil
 }
 
 func (w *web) appConfigSet(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -328,7 +325,8 @@ func (w *web) appConfigSet(ctx context.Context, call *slackapi.Call) (slackapi.R
 	case len(domains.URLs) > 50 || len(domains.Emails) > 50:
 		return nil, slackapi.Refuse("too_many_domains_provided")
 	}
-	return slackapi.Result{}, me.data.Write(ctx, func(writer *store.Writer) error {
+	changed := false
+	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		was, err := me.data.AdminAppConfigOf(ctx, app.ID, app.Org)
 		if err != nil {
 			return err
@@ -341,12 +339,19 @@ func (w *web) appConfigSet(ctx context.Context, call *slackapi.Call) (slackapi.R
 		if err := writer.SetAdminAppConfig(app.ID, app.Org, config); err != nil {
 			return err
 		}
-		before, after := configAnswer(app.ID, was), configAnswer(app.ID, config)
+		changed = config.Preview != was.Preview
+		before, after := slackapi.Fields(configObject(app.ID, was)), slackapi.Fields(configObject(app.ID, config))
 		for _, setting := range []string{"workflow_auth_strategy", "rich_link_preview_type", "domain_restrictions"} {
 			if err := w.auditConfig(writer, me, app, setting, before[setting], after[setting]); err != nil {
 				return err
 			}
 		}
 		return nil
-	})
+	}); err != nil {
+		return nil, err
+	}
+	if changed {
+		w.sendToOrg(ctx, me, appsChangedTold())
+	}
+	return slackapi.Result{}, nil
 }

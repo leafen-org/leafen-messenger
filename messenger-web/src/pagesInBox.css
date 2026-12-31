@@ -16,10 +16,14 @@
   padding-inline-start: 6px;
   border-inline-start: 1px solid var(--m-line);
 }
-/* With no pointer to rest on a card, its ✕ is there at all times. */
+/* With no pointer to rest on a card, its ✕ is there at all times, and what is
+   said of a file on its way at its other corner. */
 @media (hover: none) {
-  .m-forward-wait > .m-attached-remove {
+  :is(.m-forward-wait, .m-attached-card, .m-given-wait) > .m-attached-remove {
     z-index: 1;
     display: grid;
+  }
+  .m-attached-card > :is(.m-attached-warn, .m-attached-busy) {
+    inset-inline: -6px auto;
   }
 }

@@ -5,6 +5,7 @@
 // search is the results' own page (useSearch.tsx), which it leads to.
 import { useEffect, useState, type ReactNode } from "react";
 
+import { askedAgain } from "../besidePane";
 import { AT, channelText, ChannelWords, useChannelLocked } from "../channelMark";
 import { linesSaid } from "../conversationLine";
 import { callMethod } from "../api";
@@ -16,12 +17,12 @@ import type { Thread } from "../raw";
 import { ReadEnd } from "../ReadEnd";
 import type { SearchGroup } from "../searchWire.generated";
 import { IconButton } from "../ui";
-import { useRead } from "../useRead";
 import "./here.css";
 import { ORDERS, useSearchOrder } from "./order";
 import { searchedWords } from "./RecentMatches";
 import { SearchCard, WaitingCards, type Match, type Shown } from "./SearchCard";
 import { Counted, NoResults, Sorting } from "./Sorting";
+import { useFoundMessages } from "./useFoundIn";
 
 const PAGE = 20;
 
@@ -44,12 +45,13 @@ function Found(o: Here & { conversation: Conversation; words: string; chosen: st
   const head = usePaneHead(o.onClose);
   const line = lineIn(conversation.id, words);
   const { sort, setSort, kept, ordered } = useSearchOrder(line);
-  const read = useRead<Match>(`${line}|${sort}|${JSON.stringify(kept)}`, async (cursor) => {
-    const page = Number(cursor || 1);
+  const read = useFoundMessages(`${line}|${sort}|${JSON.stringify(kept)}`, async (cursor, had) => {
+    // By how many are shown: with one of them deleted, the next page begins one sooner.
+    const page = cursor ? Math.floor(had / PAGE) + 1 : 1;
     const answer = await callMethod("search.messages", { query: line, count: String(PAGE), page: String(page), lines: linesSaid(t), ...kept, ...ordered });
     if (!answer.ok) return { why: answer.error };
     const found = answer.messages as SearchGroup<Match>;
-    return { items: found.matches, next: page * PAGE < found.total ? String(page + 1) : "", total: found.total, more: found.total_more };
+    return { items: found.matches, next: page * PAGE < found.total ? "next" : "", total: found.total, more: found.total_more };
   });
   const locked = useChannelLocked(conversation.kind === "channel" ? conversation.id : ""), name = conversationName(conversation);
   const said = t("searchHereTitle", { query: words, place: conversation.kind === "channel" ? `# ${AT}` : name });
@@ -71,7 +73,7 @@ function Found(o: Here & { conversation: Conversation; words: string; chosen: st
       <div className="m-search-here-list">
         <div role="list">
           {read.items.map((match) => (
-            <SearchCard key={match.ts} {...o} within match={match} words={searchedWords(words)} open={o.chosen === match.ts}
+            <SearchCard key={match.ts} {...o} within match={match} words={searchedWords(words)} open={o.chosen === match.ts} onTaken={read.onTaken}
               onOpen={(one) => {
                 o.onChoose(one.ts);
                 // In the conversation's place, it gives way to it.
@@ -113,6 +115,7 @@ export function useSearchHere(o: Here): {
       o.setThread(null);
       setChosen("");
       setAt({ channel: current.id, words });
+      askedAgain("found");
       // The top bar says it, and goes on from it.
       keepTyped(lineIn(current.id, words));
     },

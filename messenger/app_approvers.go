@@ -5,15 +5,15 @@ import (
 	"errors"
 	"slices"
 
+	"leafen.org/leafen/internal/meant"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
 // Who looks after a workspace's apps: hears of the members' requests for one,
 // approves and restricts them, and installs one without asking. Its owners do,
-// and its administrators; or, where the owners chose them
-// (settings.AppManagers), the people and user groups chosen in the
-// administrators' place.
+// alone as a workspace begins; and with them those the owners chose
+// (settings.AppManagers): its administrators, or people and user groups.
 
 // approvesApps says whether someone of a workspace looks after its apps, by its
 // settings.
@@ -21,6 +21,8 @@ func approvesApps(ctx context.Context, me caller, set settings, person store.Per
 	switch {
 	case isOwner(person.Role):
 		return true, nil
+	case set.AppManagers == "owners":
+		return false, nil
 	case set.AppManagers != "chosen":
 		return isAdmin(person.Role), nil
 	case person.Role == "" || isGuest(person.Role):
@@ -91,6 +93,20 @@ func (w *web) mayChangeApps(ctx context.Context, me caller, was, set settings) e
 		err = slackapi.Refuse("restricted_action")
 	}
 	return err
+}
+
+// appManagers says who looks after the apps as some settings have it, by name:
+// a value of theirs alone tells nobody that every administrator approves apps
+// from then on.
+func (asked *question) appManagers(set settings) (settingRead, error) {
+	switch {
+	case set.AppManagers == "":
+		return settingRead{list: &meant.Listed{As: asked.say("소유자와 관리자", "Owners and admins")}}, nil
+	case set.AppManagers != "chosen" || len(set.AppManagersChosen) == 0:
+		return settingRead{list: &meant.Listed{As: asked.say("워크스페이스 소유자만", "Workspace owners only")}}, nil
+	}
+	named, err := asked.settingNames(set.AppManagersChosen, false)
+	return settingRead{list: &meant.Listed{As: asked.say("소유자와 선택한 멤버 또는 그룹", "Owners and the members or groups you choose"), Ones: named}}, err
 }
 
 // appSettingsDiffer says whether any of those changed.

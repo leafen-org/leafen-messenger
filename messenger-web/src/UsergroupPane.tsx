@@ -25,6 +25,8 @@ import { keepUsergroup, useUsergroups, type Usergroup } from "./usergroups";
 import { PeopleContext } from "./usePeople";
 import type { Word, Words } from "./words";
 import { noted } from "./namesSaid";
+import { HOME } from "./workspaceRules";
+import { Menu } from "./Under";
 
 type Names = { names: Record<string, string>; channels: Channel[] };
 
@@ -197,7 +199,7 @@ export function UsergroupPane(props: Names & {
   const [more, setMore] = useState<string | null>(null);
   const [editing, setEditing] = useState<"details" | "users" | "channels" | null>(null);
   const [asking, setAsking] = useState<"off" | string | null>(null);
-  const may = useMemberMay();
+  const may = useMemberMay(HOME);
   const head = usePaneHead(props.onClose);
   if (!group) return null;
   // A company group's handle and channels are the administrators' to change
@@ -218,14 +220,11 @@ export function UsergroupPane(props: Names & {
     <span className="m-activity-filterholder">
       <button type="button" className="m-outline m-profile-dots" aria-label={t("moreActions")} onClick={() => setMore(more === id ? null : id)}><I.Kebab size={20} /></button>
       {more === id && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setMore(null)} />
-          <div className="m-menu m-profile-more" role="menu">
-            {items.map(([label, act, danger]) => (
-              <button key={label} type="button" role="menuitem" className={danger ? "m-danger" : undefined} onClick={() => (setMore(null), act())}>{label}</button>
-            ))}
-          </div>
-        </>
+        <Menu className="m-profile-more" onClose={() => setMore(null)}>{() => <>
+          {items.map(([label, act, danger]) => (
+            <button key={label} type="button" role="menuitem" className={danger ? "m-danger" : undefined} onClick={() => (setMore(null), act())}>{label}</button>
+          ))}
+        </>}</Menu>
       )}
     </span>
   );

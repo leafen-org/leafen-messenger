@@ -88,6 +88,8 @@ export function useRail(o: {
   current: () => Conversation | null;
   open: (conversation: Conversation) => void;
   placeOf: (id: string) => Conversation | null;
+  // Whether the conversations are read.
+  read: boolean;
   // The page in the conversation's place, and putting one there.
   page: PageState | null;
   setPage: (page: PageState | null) => void;
@@ -154,15 +156,18 @@ export function useRail(o: {
     staying(() => {
       if (at && at.id !== o.current()?.id) o.open(at);
       if (page || at) o.setPage(page ?? null);
+      // Which there are isn't known yet: once it is, they are shown again (useGoing.ts).
+      else if (!o.read) return;
       else if (!o.current() || o.current()?.kind === "channel") o.setPage({ kind: "compose" });
     });
   };
+  const showDmsLeft = () => {
+    const left = kept(DMS_AT);
+    showDms((left ? o.placeOf(left) : null) ?? o.newest());
+  };
   // The activity over the whole width, alone until something in it is opened beside.
   const showList = (tab: "dms" | "activity") => {
-    if (tab === "dms") {
-      const left = kept(DMS_AT);
-      return dms.on ? (goToList(), leave()) : showDms((left ? o.placeOf(left) : null) ?? o.newest());
-    }
+    if (tab === "dms") return dms.on ? (goToList(), leave()) : showDmsLeft();
     goToList();
     leaveHome();
     leave();
@@ -240,5 +245,5 @@ export function useRail(o: {
     onCloseView: todos.on ? todos.close : undefined,
     listAlone: todos.alone,
   };
-  return { showTodos, showDms, showList, showView, showHome, homeFor, showPage, atHome, hideViews, toGiven, frame };
+  return { showTodos, showDms, showDmsLeft, showList, showView, showHome, homeFor, showPage, atHome, hideViews, toGiven, frame };
 }

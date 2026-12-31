@@ -4,6 +4,7 @@
 // how it is kept, its days, its files and reactions. Each is written into the
 // line searched (query.ts), so what is on is there to read, and to take away by
 // hand.
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { createContext, useContext, useId, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 import { frequentlyUsed } from "../emoji";
@@ -46,7 +47,7 @@ export function Found({ t, title, hint, choices: offered, line, modifier, onLine
   // Those on stand first, so they can be taken off without finding them again.
   const [on] = useState(() => new Set(valuesOf(line, modifier)));
   const choices = named ? [...offered, ...[...on].filter((one) => !offered.some((each) => each.value === one)).map(named)] : offered;
-  const shown = choices.filter((one) => (wanted ? `${one.label}\n${one.also ?? ""}`.toLowerCase().includes(wanted) : !one.sought || on.has(one.value)));
+  const shown = wanted ? foundByName(choices, typed, (one) => [one.label, one.also]) : choices.filter((one) => !one.sought || on.has(one.value));
   shown.sort((a, b) => Number(on.has(b.value)) - Number(on.has(a.value)));
   return (
     <div className="m-search-found">

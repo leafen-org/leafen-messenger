@@ -15,6 +15,8 @@ import type { Words } from "./words";
 export function FramedStage({ t, language, file, width }: { t: Words; language: string; file: ShownFile; width: number }) {
   const [state, setState] = useState<"reading" | "drawn" | "failed">("reading");
   const [why, setWhy] = useState("");
+  // Its page doesn't come, the server out of reach: asked for at once.
+  const [again, setAgain] = useState<(() => void) | null>(null);
   const place = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
@@ -41,12 +43,14 @@ export function FramedStage({ t, language, file, width }: { t: Words; language: 
           setState("failed");
         },
         onEscape: escapeHere,
+        onAway: (now) => live && setAgain(() => now),
       });
       setState("drawn");
     })().catch(() => live && setState("failed"));
     return () => {
       live = false;
       letGo();
+      setAgain(null);
     };
     // One drawing for the file; its address changing anew draws nothing again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,7 +59,12 @@ export function FramedStage({ t, language, file, width }: { t: Words; language: 
     <div className="m-viewer-stage m-document-stage m-framed-stage" data-sheet="">
       {state === "failed" && why ? <ShareWhy t={t} why={why} className="m-document-note" />
         : state !== "drawn" && <p className="m-document-note" role="status">{t(state === "failed" ? "filePreviewFailed" : "loadingWord")}</p>}
-      <div className="m-framed-place" ref={place} hidden={state !== "drawn"} />
+      {state === "drawn" && again && (
+        <p className="m-document-note" role="status">
+          {t("apiDown")} <button type="button" className="m-outline m-small" onClick={again}>{t("tryAgain")}</button>
+        </p>
+      )}
+      <div className="m-framed-place" ref={place} hidden={state !== "drawn" || again !== null} />
     </div>
   );
 }

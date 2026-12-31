@@ -1,10 +1,13 @@
 // The order a forward's places are offered in: those the reader opened last,
 // the conversation it is forwarded from not counted among them, then the rest
-// by their newest message; and of those a few letters find, the ones whose
-// name begins with them first, a person or a channel before a group of people.
+// by their newest message; and of those a few letters find, the one named just
+// them first, then the ones whose name begins with them, a person or a channel
+// before a group of people.
+import { nameForm, nameHolds, soNamedFirst } from "@leafen/shared-web/soNamed";
+
 import type { ForwardTarget } from "./Forward";
 import { sought } from "./nameMatch";
-import { calledBy } from "./peopleNames";
+import { allNames, calledBy } from "./peopleNames";
 import { readRecent } from "./QuickSearch";
 
 export type Offer = ForwardTarget & { conversation?: string; latest?: number };
@@ -24,9 +27,10 @@ export function openedLast<T extends { latest?: number }>(all: T[], idOf: (one: 
 
 /** Those what is typed finds (sought), the likeliest first: a person by any name of theirs. */
 export function forwardFound(all: Offer[], nameOf: (one: Offer) => string, typed: string): Offer[] {
-  const { wanted, sign } = sought(typed);
+  const { wanted, sign, written } = sought(typed);
   const asked = sign ? all.filter((one) => (one.kind === "dm") === (sign === "@")) : all;
   if (!wanted) return asked;
-  const rank = (one: Offer) => (nameOf(one).toLowerCase().startsWith(wanted) ? 0 : 2) + (one.kind === "group" ? 1 : 0);
-  return asked.filter((one) => nameOf(one).toLowerCase().includes(wanted) || (one.kind === "dm" && calledBy(one.person, wanted))).sort((a, b) => rank(a) - rank(b));
+  const rank = (one: Offer) => (nameForm(nameOf(one)).startsWith(wanted) ? 0 : 2) + (one.kind === "group" ? 1 : 0);
+  const found = asked.filter((one) => nameHolds(nameOf(one), wanted) || (one.kind === "dm" && calledBy(one.person, wanted))).sort((a, b) => rank(a) - rank(b));
+  return soNamedFirst(found, written, (one) => (one.kind === "dm" ? [nameOf(one), ...allNames(one.person)] : nameOf(one)));
 }

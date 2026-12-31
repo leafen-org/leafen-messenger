@@ -52,19 +52,19 @@ func readWho(raw json.RawMessage) (*store.Who, error) {
 	return &who, nil
 }
 
-// among says whether a rule lets someone.
-func (w *web) among(ctx context.Context, me caller, who *store.Who) (bool, error) {
+// among says whether a channel's rule lets someone, by their role where it is.
+func (w *web) among(ctx context.Context, me caller, channel store.Channel, who *store.Who) (bool, error) {
 	if who == nil || slices.Contains(who.User, me.user.ID) {
 		return true, nil
 	}
-	person, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
+	_, role, err := asIn(ctx, me, channel)
 	if err != nil {
 		return false, err
 	}
 	switch {
-	case isAdmin(person.Role) && (slices.Contains(who.Type, "admin") || slices.Contains(who.Type, "org_admin")):
+	case isAdmin(role) && (slices.Contains(who.Type, "admin") || slices.Contains(who.Type, "org_admin")):
 		return true, nil
-	case slices.Contains(who.Type, "ra") && (isAdmin(person.Role) || person.Role == "member"), slices.Contains(who.Type, "everyone"):
+	case slices.Contains(who.Type, "ra") && (isAdmin(role) || role == "member"), slices.Contains(who.Type, "everyone"):
 		return true, nil
 	}
 	if len(who.Subteam) == 0 {
@@ -95,10 +95,10 @@ func (w *web) mayPost(ctx context.Context, me caller, channel store.Channel, thr
 		return err
 	}
 	if !thread || broadcast {
-		if may, err := w.among(ctx, me, rules.Post); err != nil {
+		if may, err := w.among(ctx, me, channel, rules.Post); err != nil {
 			return err
 		} else if !may {
-			if threads, err := w.among(ctx, me, rules.Thread); err == nil && threads {
+			if threads, err := w.among(ctx, me, channel, rules.Thread); err == nil && threads {
 				return slackapi.Refuse("restricted_action_thread_only_channel")
 			}
 			return slackapi.Refuse("restricted_action_read_only_channel")
@@ -108,7 +108,7 @@ func (w *web) mayPost(ctx context.Context, me caller, channel store.Channel, thr
 		// One who may post may answer too, unless threads have a rule of
 		// their own.
 		rule := rules.Thread
-		if may, err := w.among(ctx, me, rule); err != nil {
+		if may, err := w.among(ctx, me, channel, rule); err != nil {
 			return err
 		} else if !may {
 			return slackapi.Refuse("restricted_action_non_threadable_channel")
@@ -172,17 +172,44 @@ var memberActs = []string{"can_archive", "can_invite_external", "can_manage_work
 // accountActs are those of them that are a row of the account types' table too.
 var accountActs = map[string]string{"can_archive": "archive_channel", "can_manage_workflows": "manage_channel_workflows"}
 
+// changesTabs is the rule of who adds, moves, names and takes off a channel's tabs.
+const changesTabs = "can_change_tabs"
+
+// topsHere says whether someone may have something stand at a channel's top —
+// a tab, or a link or a file in one's folder —: who may post there, as all of
+// it sees what stands there. A workflow's step may where whoever published it
+// may, or the workflow itself.
+func (w *web) topsHere(ctx context.Context, me caller, channel store.Channel) (bool, error) {
+	if channel.Kind != "public" && channel.Kind != "private" {
+		return true, nil
+	}
+	if me.step.PK != 0 {
+		publisher := me
+		publisher.itself, publisher.step = false, store.User{}
+		if may, err := w.topsHere(ctx, publisher, channel); err != nil || may {
+			return may, err
+		}
+	}
+	kept, err := refusedOnly(w.mayPost(ctx, me, channel, false, false))
+	return err == nil && !kept, err
+}
+
 // mayAct says whether someone does one of the things a channel's rules may
-// leave to those who manage it — changing its tabs (can_change_tabs) and
-// memberActs — : anyone in it, or who manages it alone where its rule says so.
-// Every method doing one asks here, and the screens, to offer it.
+// leave to those who manage it — changing its tabs, theirs alone who post there
+// too, and memberActs — : anyone in it, or who manages it alone where its rule
+// says so. Every method doing one asks here, and the screens, to offer it.
 func (w *web) mayAct(ctx context.Context, me caller, channel store.Channel, act string) (bool, error) {
 	if me.unjudged() || channel.Kind != "public" && channel.Kind != "private" {
 		return true, nil
 	}
 	// A row of the account types' table of its own, too.
 	if key := accountActs[act]; key != "" {
-		if kept, err := keptFrom(ctx, me, key); err != nil || kept {
+		if kept, err := keptIn(ctx, me, channel, key); err != nil || kept {
+			return false, err
+		}
+	}
+	if act == changesTabs {
+		if may, err := w.topsHere(ctx, me, channel); err != nil || !may {
 			return false, err
 		}
 	}
@@ -199,9 +226,9 @@ func (w *web) mayAct(ctx context.Context, me caller, channel store.Channel, act 
 			return true, nil
 		}
 		// A guest goes by the guests' own, and manages no channel.
-		if self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID); err != nil {
+		if _, role, err := asIn(ctx, me, channel); err != nil {
 			return false, err
-		} else if isGuest(self.Role) {
+		} else if isGuest(role) {
 			return rules.GuestAdds == nil || rules.GuestAdds.Enabled, nil
 		}
 	}
@@ -355,15 +382,15 @@ func (w *web) rulesObject(ctx context.Context, me caller, channel store.Channel)
 	if err != nil {
 		return answer, err
 	}
-	post, err := w.among(ctx, me, rules.Post)
+	post, err := w.among(ctx, me, channel, rules.Post)
 	if err != nil {
 		return answer, err
 	}
-	thread, err := w.among(ctx, me, rules.Thread)
+	thread, err := w.among(ctx, me, channel, rules.Thread)
 	if err != nil {
 		return answer, err
 	}
-	tabs, err := w.mayAct(ctx, me, channel, "can_change_tabs")
+	tabs, err := w.mayAct(ctx, me, channel, changesTabs)
 	if err != nil {
 		return answer, err
 	}

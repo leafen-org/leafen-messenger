@@ -38,16 +38,12 @@ func (w *web) deleteApp(_ context.Context, writer *store.Writer, me caller, app 
 }
 
 // deploymentActivity is what one deploy says in the app's activity.
-func deploymentActivity(app string, one store.Deployment, admin bool) map[string]any {
+func deploymentActivity(app string, one store.Deployment) appActivityWire {
 	payload := map[string]any{"action": one.Action, "team_id": one.Team, "user_id": one.User}
 	if one.Action != "Delete" {
 		payload["bundle_size_kb"] = one.SizeKB
 	}
 	// Of the app's code as a whole: no one function's, in no run.
-	activity := map[string]any{"level": "info", "event_type": "function_deployment", "source": "slack", "component_type": "functions", "component_id": "Fn00",
-		"payload": payload, "created": one.At, "trace_id": "Tr00"}
-	if admin {
-		activity["app_id"] = app
-	}
-	return activity
+	return appActivityWire{AppID: app, Level: "info", EventType: "function_deployment", Source: "slack", ComponentType: "functions", ComponentID: "Fn00",
+		Payload: payload, Created: one.At, TraceID: "Tr00"}
 }

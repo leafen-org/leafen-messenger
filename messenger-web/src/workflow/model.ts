@@ -18,6 +18,7 @@ export type Trigger = {
   /** Every how many days, weeks, months or years; which of its month's days of the week (-1 the last); its last day, or how many times in all. */
   interval?: number;
   week?: number;
+  week_start?: string;
   until?: string;
   times?: number;
   variables?: Variable[];
@@ -37,7 +38,7 @@ export type Branch = { id: string; name?: string; color?: string; any?: boolean;
 export type Question = FormQuestion;
 /** once is false for a button that stays after a press; a workflow from before they did says nothing of it. only is who
  * alone may press it, until the day it is off from (in tz). branch is where it leads as its window is open (buttonWays.ts). */
-export type Button = { id: string; label: string; style?: string; url?: string; once?: boolean; only?: string[]; until?: string; tz?: string; branch?: string };
+export type Button = { id: string; label: string; style?: string; url?: string; once?: boolean; only?: string[]; until?: string; days?: number; tz?: string; branch?: string };
 export type Step = { id: string; type: string; inputs?: Record<string, unknown>; branches?: Branch[]; steps?: Step[] };
 export type Definition = { trigger: Trigger; steps: Step[] };
 
@@ -204,7 +205,7 @@ const cellsOf = (from: string, listID: unknown, columns: Columns): Value[] =>
 /** What the start gives. */
 export function started(t: Words, trigger: Trigger, columns: Columns): Value[] {
   const give = (name: string, word: Word, type: string): Value => ({ name: `trigger.${name}`, label: t(word), type, from: "trigger" });
-  const time = give("time", "wfStartedAt", "time");
+  const time = give("time", "wfStartedAt", "time"), channelType = { ...give("channel_type", "filterChannelType", "text"), options: ["public", "private"] };
   switch (trigger.type) {
     case "link":
       // In order: where and when it was started, the workspace and the canvas it was started in, and by whom.
@@ -215,9 +216,9 @@ export function started(t: Words, trigger: Trigger, columns: Columns): Value[] {
     case "reaction":
       return [give("user", "wfWhoReacted", "user"), give("message", "wfMessageReacted", "message"), give("timestamp", "wfMessageStamp", "text"), give("parent", "wfMessageParent", "message"), give("text", "wfMessageText", "text"), give("author", "wfMessageAuthor", "user"), give("channel", "wfChannel", "channel"), give("emoji", "emoji", "text"), time];
     case "keyword":
-      return [give("user", "wfMessageAuthor", "user"), give("message", "wfMessageWord", "message"), give("text", "wfMessageText", "text"), give("channel", "wfChannel", "channel"), time];
+      return [give("user", "wfMessageAuthor", "user"), give("message", "wfMessageWord", "message"), give("timestamp", "wfPostedStamp", "text"), give("parent", "wfPostedParent", "message"), give("thread", "wfThreadStamp", "text"), give("text", "wfMessageText", "text"), give("channel", "wfChannel", "channel"), channelType, time];
     case "joined":
-      return [give("user", "wfWhoJoined", "user"), give("channel", "wfChannel", "channel"), { ...give("channel_type", "filterChannelType", "text"), options: ["public", "private"] }, time];
+      return [give("user", "wfWhoJoined", "user"), give("channel", "wfChannel", "channel"), channelType, time];
     case "list_item":
       return [give("user", "wfWhoChanged", "user"), give("item", "wfItem", "item"), give("list", "listWord", "list"), ...cellsOf("trigger", trigger.list, columns), time];
     case "schedule":
@@ -373,12 +374,17 @@ export function whole(step: Step): boolean {
   return Boolean(kindOf(step.type)) && missingIn(step).length === 0;
 }
 
-/** What a message's button can't do without: who may press it or its day where it says there are some, or, leading to a
- * branch, words no other button has — a branch is gone down by the words of the one pressed. */
-export function unfinished(button: Button, all: Button[]): "label" | "only" | "until" | undefined {
-  if (button.url !== undefined) return undefined;
-  if (button.branch && all.some((one) => one !== button && one.url === undefined && one.label === button.label)) return "label";
-  return button.only?.length === 0 ? "only" : button.until === "" ? "until" : undefined;
+/** Whether a press of a button goes on with the workflow; another opens an address. */
+export const goesOn = (button: Button) => button.url === undefined;
+
+/** What a message's button can't do without: its words — leading to a branch, ones no other button has ("same"), as a
+ * branch is gone down by the words of the one pressed —, its address, or who may press it and when it is off from where
+ * it says there are some. */
+export function unfinished(button: Button, all: Button[]): "label" | "same" | "url" | "only" | "until" | undefined {
+  if (!button.label.trim()) return "label";
+  if (!goesOn(button)) return button.url!.trim() ? undefined : "url";
+  if (button.branch && all.some((one) => one !== button && goesOn(one) && one.label === button.label)) return "same";
+  return button.only?.length === 0 ? "only" : button.until === "" || button.days === 0 ? "until" : undefined;
 }
 
 /** The most letters a workflow's name has, as the server keeps it. */

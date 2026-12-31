@@ -90,6 +90,21 @@ func (w *web) administeredGroup(ctx context.Context, me caller, id string) (stor
 	return group, nil
 }
 
+// calledAmong are company groups by the names the people of an organization
+// know them by: those of them its own people are in, among, as they are
+// called there. Another company's group of the same name, which only the
+// server's administrator sees beside theirs, changes nothing of what they
+// call it (account.CompanyGroup.Name).
+func calledAmong(groups, among []companyGroup) []companyGroup {
+	called := slices.Clone(groups)
+	for at, group := range called {
+		if own := slices.IndexFunc(among, func(one companyGroup) bool { return one.ID == group.ID }); own >= 0 {
+			called[at].Name = among[own].Name
+		}
+	}
+	return called
+}
+
 // keepCompanyGroups gives each company group an ID of the messenger's in an
 // organization, by its name now; shown are those some of the organization's
 // people are in. It says whether anything was new or changed.
@@ -179,8 +194,10 @@ func (w *web) changeCompanyGroup(ctx context.Context, me caller, group store.Use
 	if err != nil {
 		return group, err
 	}
-	if on || was {
-		w.tellGroup(ctx, me, kept, on && !was)
+	if on && !was {
+		return w.tellGroup(ctx, me, group.ID, subteamCreatedEvent)
+	} else if was {
+		return w.tellGroup(ctx, me, group.ID, subteamUpdatedEvent)
 	}
 	return kept, nil
 }

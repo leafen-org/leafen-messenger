@@ -1,6 +1,7 @@
 // The keys that move a list's line in and out: Tab a level in — the first line of a list too, which has none above it
 // to stand under —, ⇧Tab, and ⌫ at its beginning or Enter in it while it is empty a level out, out of the list only
-// from the margin. Tab in a list is always the list's: it never takes the focus out of the canvas.
+// from the margin. Tab in a list is always the list's, and never takes the focus out of the canvas; in a table's cell it
+// is the table's (tableEdits.ts).
 import { Extension, type Editor } from "@tiptap/core";
 import { CellSelection } from "@tiptap/pm/tables";
 
@@ -63,11 +64,7 @@ export const LineKeys = Extension.create({
     // A line just made by its first signs ("- ") is those signs again first.
     const out = () => (begun(editor)?.level ?? 0) > 0 && (editor.commands.undoInputRule() || shift(editor, -1) === true);
     return {
-      Tab: () => {
-        const moved = shift(editor, 1);
-        // In a table's cell, a Tab the line can't go in by is the table's.
-        return moved === true || (moved === false && !editor.isActive("tableCell") && !editor.isActive("tableHeader"));
-      },
+      Tab: () => shift(editor, 1) !== null,
       "Shift-Tab": () => shift(editor, -1) === true,
       Backspace: out,
       "Mod-Backspace": out,

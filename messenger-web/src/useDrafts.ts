@@ -10,18 +10,24 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { sayWhy } from "./act";
 import { callMethod } from "./api";
 import {
-  asWaiting, heldHere, hold, holdGone, isGone, joined, knowDrafts, letGo, maySent, movePlace, onFrom, placeOf, sendGone, sendHeld, wentOnFrom, withThere, type From, type Held,
+  asWaiting, heldHere, hold, holdGone, isGone, joined, joinLeft, knowDrafts, leftUnseen, letGo, maySent, onFrom, placeOf, saysNow, sendGone, sendHeld, settleKept,
+  wentOnFrom, withThere, type From, type Held,
 } from "./deviceDrafts";
+import { heardThere } from "./draftFiles";
 import type { DraftObject } from "./draftsWire.generated";
 import type { Left, useLeftSends } from "./leftSends";
 import { meanwhile } from "./meanwhile";
 import { comesLater, inTurn } from "./outgoing";
 import { lineNow } from "./reach";
+import { ByPlace, goesBy, isSame, placeNow, saidToBe } from "./renumbered";
+import { richBlocks } from "./richtext";
 import { saidOf, type Said, type Scheduled } from "./scheduled";
-import type { Unanswered } from "./unansweredSends";
-import { clearBox, joinBox, waitsAgain } from "./useAttachments";
-import { wordsAgain } from "./useBoxDraft";
+import { settleSends, type Unanswered } from "./unansweredSends";
+import { settleBegun } from "./uploadsBegun";
+import { clearBox, draftSince, joinBox, waitsAgain } from "./useAttachments";
+import { wordsAgain, wordsGo } from "./useBoxDraft";
 import { keptArgs, waitingIn, type WaitingFile } from "./waitingFiles";
+import { settleLeft } from "./wordsLeft";
 
 export type Draft = { id: string; channel: string; thread: string; text: string; blocks: unknown; files: WaitingFile[]; updated: number; left?: "waits" | "not";
   // When it last changed, as the server writes it.
@@ -35,7 +41,7 @@ function fromRaw(raw: Raw): Draft {
   const place = raw.destinations?.[0];
   return {
     id: raw.id,
-    channel: place?.channel_id ?? "",
+    channel: goesBy(place?.channel_id ?? ""),
     thread: place?.thread_ts ?? "",
     text: raw.text ?? "",
     blocks: raw.blocks,
@@ -56,12 +62,23 @@ export const keptAt = (draft: Pick<Draft, "id" | "channel" | "thread">): string 
 // A draft the server doesn't have yet, by its place.
 const hereID = (place: string) => `here:${place}`;
 export const isHere = (id: string) => id.startsWith("here:");
-const fromHeld = (place: string, held: Held, id = hereID(place)): Draft => {
-  const [channel = "", thread = ""] = place.split("|");
+const fromHeld = (place: string, held: Held, id = hereID(placeNow(place))): Draft => {
+  const [channel = "", thread = ""] = placeNow(place).split("|");
   return {
     id, channel, thread, text: held.text, blocks: held.blocks ? JSON.parse(held.blocks) : [], files: held.files ?? [], updated: held.at / 1000, version: held.version,
     from: { seen: held.seen, version: held.version, base: held.base, sent: held.sent },
   };
+};
+// Each by the ID its conversation goes by now: of two there by then, heard of by the one and the other, the server's, and the
+// later of those.
+const byNow = (drafts: Record<string, Draft>): Record<string, Draft> => {
+  const all: Record<string, Draft> = {};
+  for (const [place, draft] of Object.entries(drafts)) {
+    const at = placeNow(place), was = all[at];
+    const one = at === place ? draft : { ...draft, channel: goesBy(draft.channel), ...(isHere(draft.id) && { id: hereID(at) }) };
+    if (!was || (isHere(was.id) === isHere(one.id) ? one.updated > was.updated : isHere(was.id))) all[at] = one;
+  }
+  return all;
 };
 // How long the server is waited for before what is written is listed all the same; and how long after it didn't have
 // it that it is asked again, longer each time.
@@ -73,7 +90,7 @@ const LONGEST_WAIT_MS = 30_000;
 // (leftSends.ts): it was kept as they were written, and would show them twice.
 const wentWith = (sent: Unanswered, file: WaitingFile) => (file.given ? sent.text.includes(file.id) : sent.files?.some((one) => one.id === file.id));
 const covers = (sent: Unanswered, draft: Draft) =>
-  draft.files.every((file) => wentWith(sent, file)) && draft.channel === sent.channel && draft.thread === sent.thread && sent.text.startsWith(draft.text.trim());
+  draft.files.every((file) => wentWith(sent, file)) && isSame(draft.channel, sent.channel) && draft.thread === sent.thread && sent.text.startsWith(draft.text.trim());
 const blocksOf = (draft: Draft) => (Array.isArray(draft.blocks) && draft.blocks.length > 0 ? JSON.stringify(draft.blocks) : "");
 const asDraft = ({ client, sent, waits }: Left): Draft => ({
   id: client, channel: sent.channel, thread: sent.thread, text: sent.text, blocks: sent.blocks ? JSON.parse(sent.blocks) : [],
@@ -90,25 +107,46 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
   const current = useRef(drafts);
   current.current = drafts;
   const without = useCallback((place: string, only: (draft: Draft) => boolean) => {
-    setDrafts((now) => (now[place] && only(now[place]) ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== place)) : now));
+    const at = placeNow(place);
+    setDrafts((now) => (now[at] && only(now[at]) ? Object.fromEntries(Object.entries(now).filter(([key]) => key !== at)) : now));
   }, []);
   // When the words last saved at each place were written: gone as they are sent, or deleted.
-  const saved = useRef(new Map<string, number>());
+  const saved = useRef(new ByPlace<number>());
   // Words kept as they are typed are kept over the drafts as the screens know them; sent, one that was here alone is none.
-  knowDrafts((place) => current.current[place], (place) => (saved.current.delete(place), without(place, (draft) => isHere(draft.id))));
+  knowDrafts((place) => current.current[placeNow(place)], (place) => (saved.current.delete(place), without(place, (draft) => isHere(draft.id))));
 
   // What is kept and let go of while they are read whole: one told of is as it was last written.
   const [since] = useState(() => meanwhile<Draft>((told, read) => told.id !== read.id || Number(told.version ?? 0) >= Number(read.version ?? 0)));
+  // Each place's as it changed last: heard of late, what it was before is not what it is.
+  const newest = useRef(new ByPlace<Draft>());
   // Those let go of, by their IDs: a list written before one went still has it.
   const gone = useRef(new Set<string>());
   // The draft being saved at a place now, the last of it: nothing where it wasn't, or what another device wrote there was joined to it.
-  const saving = useRef(new Map<string, Promise<Draft | undefined>>());
+  const saving = useRef(new ByPlace<Promise<Draft | undefined>>());
   // What the server didn't get goes as they are read again: as the line is back, or a while on where the server is reached.
   const waiting = useRef({ timer: 0, wait: FIRST_WAIT_MS });
   const later = useCallback(() => {
     const { timer, wait } = waiting.current;
     window.clearTimeout(timer);
     waiting.current = { timer: window.setTimeout(() => (["up", "stopped"].includes(lineNow()) ? void load() : later()), wait), wait: Math.min(wait * 2, LONGEST_WAIT_MS) };
+  }, []);
+  // What was left here comes once this device says it: where words were written since, beside them, and else as it is read again.
+  const unread = useRef({ timer: 0, wait: FIRST_WAIT_MS });
+  const takeLeft = useCallback(async () => {
+    const left = await leftUnseen();
+    if (!left) return false;
+    for (const [place, held] of left) {
+      const draft = await joinLeft(place, held);
+      if (draft === undefined) return false;
+      if (draft) (keep(draft), wordsAgain(place), joinBox(place, held.files ?? []));
+    }
+    saysNow();
+    return true;
+  }, []);
+  const whenHeld = useCallback(() => {
+    const { timer, wait } = unread.current;
+    window.clearTimeout(timer);
+    unread.current = { timer: window.setTimeout(() => void takeLeft().then((took) => (took ? load() : whenHeld())), wait), wait: Math.min(wait * 2, LONGEST_WAIT_MS) };
   }, []);
   const load = useCallback(async (back = false) => {
     window.clearTimeout(waiting.current.timer);
@@ -124,9 +162,13 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
       waitsAgain(files);
       joinBox(place, files.filter((file) => !had.some((one) => one.id === file.id)));
     }
+    for (const draft of answer.drafts.map(fromRaw)) heardThere(keptAt(draft), draft.files);
     const read: Record<string, Draft> = Object.fromEntries(answer.drafts.filter((raw) => !gone.current.has(raw.id)).map(fromRaw).map((draft) => [keptAt(draft), draft]));
     const sending: Promise<{ ok: true } | { ok: false; error: string }>[] = [];
-    for (const [place, held] of Object.entries(await heldHere())) {
+    const here = await heldHere(() => void load());
+    // The boxes are written in without it.
+    if (!here) whenHeld();
+    for (const [place, held] of Object.entries(here ?? {})) {
       const there = answer.drafts.find((draft) => placeOf(draft) === place);
       // Deleted here: gone there too, unless it was written on since.
       if (held.gone) {
@@ -152,14 +194,18 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
       // Written anew where it was deleted, the draft there is this one.
       if (there) gone.current.delete(there.id);
       read[place] = fromHeld(place, { ...words, ...(there && onFrom(there)) }, there?.id);
-      sending.push(sendHeld(place, words).then((sent) => {
-        if (sent.ok) keep(sent.draft);
+      // As they were typed, too, where they are put with what was written elsewhere: a word half made, or a line written on
+      // since, comes back in those, and is no other's.
+      for (const { blocks } of words.blocks === held.blocks ? [words] : [held, words]) wordsGo(richBlocks(blocks ? JSON.parse(blocks) : []).flatMap((block) => block.elements));
+      // Before what is written there since, which goes after it: late, it would take the newer words' place.
+      sending.push(inTurn(place.split("|")[0]!, () => sendHeld(place, words)).then((sent) => {
+        if (sent.ok) wentTo(place, sent.draft);
         // Its conversation is none of the reader's any more: it is no draft anywhere.
         else if (!comesLater(sent.error)) without(place, (draft) => isHere(draft.id));
         return sent;
       }));
     }
-    setDrafts(whole(read));
+    setDrafts(byNow(whole(read)));
     setKnown(true);
     const sent = await Promise.all(sending);
     if (sent.some((one) => !one.ok && comesLater(one.error))) later();
@@ -169,14 +215,26 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
   const keep = useCallback((raw: Raw) => {
     const draft = fromRaw(raw);
     const place = keptAt(draft);
-    if (gone.current.has(raw.id)) return without(place, (one) => isHere(one.id));
+    const [last] = [newest.current.get(place), current.current[place]].filter((one) => one && !gone.current.has(one.id)).sort((a, b) => b!.updated - a!.updated);
+    const went = gone.current.has(raw.id), isLate = last?.id === draft.id && last.updated > draft.updated;
+    if (went || isLate) draftSince(place, last?.files ?? [], draft.files);
+    if (went) return without(place, (one) => isHere(one.id));
     since.told(place, draft);
-    // Heard of late, what it was before is not what it is.
-    setDrafts((now) => (now[place]?.id === draft.id && Number(now[place].version ?? 0) > draft.updated ? now : { ...now, [place]: draft }));
+    if (isLate) return;
+    newest.current.set(place, draft);
+    heardThere(place, draft.files);
+    setDrafts((now) => ({ ...now, [place]: draft }));
   }, []);
+
+  // The words of a place are the draft there; the server may say its conversation goes by another ID, not heard of here yet.
+  const wentTo = useCallback((place: string, raw: Raw) => {
+    saidToBe(place.split("|")[0]!, raw.destinations?.[0]?.channel_id ?? "");
+    keep(raw);
+  }, [keep]);
 
   const drop = useCallback((id: string) => {
     if (!isHere(id)) gone.current.add(id);
+    for (const [place, draft] of Object.entries(current.current)) if (draft.id === id) heardThere(place, []);
     setDrafts((now) => Object.fromEntries(Object.entries(now).filter(([, draft]) => draft.id !== id)));
   }, []);
 
@@ -200,7 +258,7 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
     // Still there: written on meanwhile on another device it is read again, refused it is back.
     gone.current.delete((await last)?.id ?? id);
     if (answer.ok) return void load();
-    if (there && all) setDrafts((now) => (now[place] ? now : { ...now, [place]: there }));
+    if (there && all) setDrafts((now) => (now[placeNow(place)] ? now : byNow({ ...now, [place]: there })));
     sayWhy(answer.error);
   }, [drop, later, load]);
 
@@ -209,7 +267,8 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
    * moved here from elsewhere, beside what was left here. */
   const save = useCallback(
     async (channel: string, thread: string, text: string, blocks: string, join = false, files?: WaitingFile[]): Promise<boolean> => {
-      const place = placeKey(channel, thread);
+      // Said by a box drawn before its conversation went by another ID, it is by the one it goes by now.
+      const place = placeNow(placeKey(channel, thread));
       const there = current.current[place];
       if (!text.trim() && (files ?? there?.files ?? []).length === 0) {
         if (join) return true;
@@ -230,11 +289,12 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
         if (answer.ok) (keep(answer.draft), wordsAgain(place), joinBox(place, files ?? []), void letGo(place, at));
         return answer.ok;
       }
-      // Listed as it is here where the server doesn't say in a moment that it has it — not once it was sent, or written over.
+      // Listed as it is here where the server doesn't say in a moment that it has it — not once it was sent, or written
+      // over, nor in place of what another device wrote there since.
       saved.current.set(place, at);
       const list = () => {
         const stands = saved.current.get(place) === at;
-        if (stands) setDrafts((now) => ({ ...now, [place]: fromHeld(place, held, now[place]?.id) }));
+        if (stands && !(Number(newest.current.get(place)?.version ?? 0) > held.seen)) setDrafts((now) => ({ ...now, [placeNow(place)]: fromHeld(place, held, now[placeNow(place)]?.id) }));
         return stands;
       };
       if (lineNow() === "away") return (list(), later(), false);
@@ -246,7 +306,7 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
       const answer = await going;
       window.clearTimeout(slow);
       if (saving.current.get(place) === made) saving.current.delete(place);
-      if (answer.ok) keep(answer.draft);
+      if (answer.ok) wentTo(place, answer.draft);
       else if (!comesLater(answer.error)) without(place, (draft) => isHere(draft.id));
       else if (list()) later();
       return answer.ok;
@@ -284,7 +344,7 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
   /** Puts the words of a message left here back as the draft at its place, after what is written there; whether the server has them. */
   const takeIn = useCallback(
     async (sent: Unanswered): Promise<boolean> => {
-      const there = current.current[placeKey(sent.channel, sent.thread)];
+      const there = current.current[placeNow(placeKey(sent.channel, sent.thread))];
       const destinations = JSON.stringify([sent.thread ? { channel_id: sent.channel, thread_ts: sent.thread } : { channel_id: sent.channel }]);
       const beside = there && !covers(sent, there) ? there : undefined;
       // With files, what is left there and they are kept whole: the server joins words alone.
@@ -301,7 +361,8 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
 
   /** A message's words are its place's draft no more: it is sent, or deleted. */
   const letGoOf = useCallback((sent: Unanswered) => {
-    letGo(placeKey(sent.channel, sent.thread), sent.at);
+    const place = placeKey(sent.channel, sent.thread);
+    void letGo(place, sent.at, (held) => covers(sent, fromHeld(place, held)));
     setDrafts((now) => Object.fromEntries(Object.entries(now).filter(([, draft]) => !covers(sent, draft))));
   }, []);
 
@@ -309,10 +370,10 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
   const beside = useCallback(
     (sent: Unanswered) => {
       const place = placeKey(sent.channel, sent.thread);
-      const there = current.current[place];
+      const there = current.current[placeNow(place)];
       return () => {
         letGoOf(sent);
-        const now = current.current[place] ?? there;
+        const now = current.current[placeNow(place)] ?? there;
         if (there && now && now.id === there.id && !covers(sent, now)) void save(sent.channel, sent.thread, now.text, blocksOf(now), false, now.files);
       };
     },
@@ -336,11 +397,13 @@ export function useDrafts(sends: ReturnType<typeof useLeftSends>) {
     [letGoThere, sends],
   );
 
-  /** Its drafts are at a conversation's new ID (renumbered.ts), here as on the server. */
-  const move = useCallback((from: string, to: string) => {
-    void movePlace(from, to);
-    const moved = (draft: Draft): Draft => (draft.channel !== from ? draft : { ...draft, channel: to, ...(isHere(draft.id) && { id: hereID(placeKey(to, draft.thread)) }) });
-    setDrafts((now) => Object.fromEntries(Object.values(now).map(moved).map((draft) => [keptAt(draft), draft])));
+  /** The drafts of a conversation that goes by another ID (renumbered.ts) are by that one, here as on the server, and with
+   * them what else this device keeps of it: the files begun in its box, and what was sent there. What is written before the
+   * screens are drawn anew goes on from them too. */
+  const move = useCallback(() => {
+    (void settleKept(), void settleBegun(), void settleSends(), settleLeft());
+    current.current = byNow(current.current);
+    setDrafts(byNow);
   }, []);
 
   /** What the live line says of drafts, from this person's other devices. */

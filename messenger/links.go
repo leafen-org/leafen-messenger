@@ -11,6 +11,7 @@ import (
 	"leafen.org/leafen/internal/servicelinks"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
+	"leafen.org/leafen/leafen-messenger/messenger/trial"
 )
 
 // Links to the server's other services' things — a page, a database, a
@@ -105,13 +106,13 @@ func (w *web) linksPreview(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if !strings.HasPrefix(link, "https://") && !strings.HasPrefix(link, "http://") {
 		return nil, slackapi.Refuse("invalid_link")
 	}
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
+	blocked, err := w.previewsBlocked(ctx, me, nil)
 	if err != nil {
 		return nil, err
 	}
 	answer := linksPreviewAnswer{}
 	read := w.service.linkPreviews()
-	if read == nil || w.unread(ctx, set, link) {
+	if read == nil || w.unread(ctx, blocked, link) {
 		return slackapi.Answer(answer), nil
 	}
 	reader := me.linksReader()
@@ -186,7 +187,8 @@ func (w *web) reachOf(ctx context.Context, me caller, conversation int64, link s
 }
 
 // linksReach is who of a conversation's people can't open what a link put
-// in it names, and whether the caller may give them access, and as what.
+// in it names, which of them would come in as guests, and whether the caller
+// may give them access, and as what.
 func (w *web) linksReach(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 	me, err := w.people.member(ctx, call)
 	if err != nil {
@@ -200,11 +202,39 @@ func (w *web) linksReach(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	if err != nil {
 		return nil, err
 	}
+	guests, err := w.comeAsGuests(ctx, me, arg(call, "link"), found)
+	if err != nil {
+		return nil, err
+	}
 	cant := []string{}
 	for _, at := range found.cant {
 		cant = append(cant, found.users[at])
 	}
-	return slackapi.Answer(linksReachAnswer{Cant: cant, Card: cardObject(found.card)}), nil
+	return slackapi.Answer(linksReachAnswer{Cant: cant, Guests: guests, Card: cardObject(found.card)}), nil
+}
+
+// comeAsGuests is those who can't open what a link names, by their user IDs,
+// whom access to it brings in as guests of its organization: said to whoever
+// gives it before they do.
+func (w *web) comeAsGuests(ctx context.Context, me caller, link string, found reach) ([]string, error) {
+	accounts := []string{}
+	for _, at := range found.cant {
+		accounts = append(accounts, found.accounts[at])
+	}
+	come, err := w.service.serviceLinks().Guests(ctx, me.account, link, accounts)
+	if refusal := (servicelinks.Refusal{}); errors.As(err, &refusal) {
+		return nil, slackapi.Refuse(string(refusal.Reason))
+	}
+	if err != nil {
+		return nil, err
+	}
+	guests := []string{}
+	for _, at := range found.cant {
+		if slices.Contains(come, found.accounts[at]) {
+			guests = append(guests, found.users[at])
+		}
+	}
+	return guests, nil
 }
 
 // linksShare gives those of a conversation's people who can't open what a
@@ -240,6 +270,14 @@ func (w *web) linksShare(ctx context.Context, call *slackapi.Call) (slackapi.Res
 	given, refused := []string{}, map[string]linkRefusalWire{}
 	if len(people) == 0 {
 		return slackapi.Answer(linksShareAnswer{Given: given, Refused: refused}), nil
+	}
+	// An app's or an agent's is asked of its person once it was tried: a share
+	// that isn't theirs to give is refused unasked, as the holding service would.
+	if trial.Only(ctx) && !found.card.CanShare {
+		return nil, slackapi.Refuse(string(servicelinks.NotPermitted))
+	}
+	if err := trial.Acts(ctx); err != nil {
+		return nil, err
 	}
 	shared, _, err := w.service.serviceLinks().Share(ctx, servicelinks.Share{
 		Actor: me.account, Address: link, People: people, Role: role, Notify: flag(call, "notify"), Said: servicelinks.SaidOf(me.account),

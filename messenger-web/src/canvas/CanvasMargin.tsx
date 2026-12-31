@@ -13,7 +13,7 @@ import { EmojiFace } from "../EmojiFace";
 import * as I from "../icons";
 import { narrow } from "../phone";
 import { ReactionPill } from "../Reactions";
-import { Catch } from "../Under";
+import { InPlace } from "../Under";
 import type { Words } from "../words";
 import { caretNow } from "./caretNow";
 import type { Talking } from "./CanvasTalks";
@@ -148,15 +148,14 @@ export function CanvasMargin(props: {
               <button type="button" className="m-canvas-talk" aria-label={t("addComment")} title={t("addComment")} onClick={() => props.onOpen({ anchor, quote: wordsAt(anchor) })}><I.Thread size={16} /></button>
             )}
             {seeing === anchor && total > 0 && (
-              <>
-                <Catch onClose={() => setSeeing("")} />
+              <InPlace onClose={() => setSeeing("")}>{() => (
                 <div className="m-canvas-pills" role="dialog" aria-label={t("seeReactions")}>
                   {put.map((one) => (
                     <ReactionPill key={one.name} t={t} reaction={one} count={one.users.length} me={props.me} disabled={!props.says && !one.users.includes(props.me)} onPress={() => props.onReact(one)} />
                   ))}
                   {props.says && <button type="button" className="m-reaction" aria-label={t("addReaction")} title={t("addReaction")} onClick={(event) => pick(event.currentTarget, anchor, put[0]!.quote)}><I.Smile size={14} /></button>}
                 </div>
-              </>
+              )}</InPlace>
             )}
           </div>
         );

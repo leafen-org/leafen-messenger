@@ -8,12 +8,13 @@ import { useState } from "react";
 
 import "./bulk.css";
 
-import { useFileSections } from "./FileSections";
+import { holds, linksIn, useFileSections } from "./FileSections";
 import { MoveLines } from "./HeaderMenus";
 import * as I from "./icons";
 import { broadcast } from "./liveBus";
-import { setListed, useMyPref } from "./myPrefs";
-import { Catch } from "./Under";
+import { setStarred, useStarredLinks } from "./keptLinks";
+import { useMyPref } from "./myPrefs";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 /** A file's box, before its line while files are managed together. */
@@ -29,26 +30,26 @@ export function FilesBulkBar(props: { t: Words; chosen: string[]; onClear: () =>
   const { t, chosen } = props;
   const [moving, setMoving] = useState(false);
   const own = useFileSections();
-  const starred = useMyPref("starred_files").split(",").filter(Boolean);
+  const starredLinks = useStarredLinks(), starred = [...useMyPref("starred_files").split(","), ...starredLinks.map(({ link }) => link)];
+  // Those ticked: a link's with its name, as it is kept where it was ticked.
+  const links = [...starredLinks, ...own.sections.flatMap(linksIn)];
+  const things = chosen.map((id) => links.find(({ link }) => link === id) ?? id);
   // Starred and a section of the reader's, as a file's own menu moves it.
   const star = async (on: boolean) => {
-    const all = [...chosen];
     props.onClear();
-    for (const id of all) await setListed("starred_files", id, on);
+    for (const thing of things) await setStarred(thing, on);
   };
   const move = (section: string | null) => {
-    const all = [...chosen];
     props.onClear();
-    own.place(all, section);
+    own.place(things, section);
   };
   // It ends the bulk management.
   const removeAll = async () => {
-    const all = [...chosen];
     props.onDone();
-    own.place(all, null);
-    for (const id of all.filter((one) => starred.includes(one))) await setListed("starred_files", id, false);
+    own.place(things, null);
+    for (const thing of things.filter((_, at) => starred.includes(chosen[at]!))) await setStarred(thing, false);
   };
-  const here = (section: string) => chosen.length > 0 && chosen.every((id) => own.sections.find((one) => one.id === section)?.files.includes(id));
+  const here = (id: string) => things.length > 0 && own.sections.some((section) => section.id === id && things.every((thing) => holds(section, thing)));
   return (
     <div className="m-bulk-bar m-files-bulk" role="region" aria-label={t("filesBulkManage")}>
       <p>
@@ -69,9 +70,8 @@ export function FilesBulkBar(props: { t: Words; chosen: string[]; onClear: () =>
         <>
           <span className="m-menu-holder">
             <button type="button" className="m-outline" aria-expanded={moving} onClick={() => setMoving(!moving)}><I.ArrowRight size={16} /> {t("moveTo")}</button>
-            {moving && <Catch onClose={() => setMoving(false)} />}
             {moving && (
-              <div className="m-menu m-move-menu m-bulk-move" role="menu">
+              <Menu className="m-move-menu m-bulk-move" onClose={() => setMoving(false)}>{() => <>
                 <MoveLines
                   t={t}
                   starred={chosen.every((id) => starred.includes(id))}
@@ -82,10 +82,10 @@ export function FilesBulkBar(props: { t: Words; chosen: string[]; onClear: () =>
                   move={{
                     places: own.sections.map((one) => ({ id: one.id, name: one.name, emoji: one.emoji, here: here(one.id) })),
                     onMove: move,
-                    onNewSection: () => (broadcast({ type: "new_file_section", files: [...chosen] }), props.onClear()),
+                    onNewSection: () => (broadcast({ type: "new_file_section", things }), props.onClear()),
                   }}
                 />
-              </div>
+              </>}</Menu>
             )}
           </span>
           <button type="button" className="m-outline" onClick={() => void removeAll()}><I.Trash size={16} /> {t("filesBulkRemoveAll")}</button>

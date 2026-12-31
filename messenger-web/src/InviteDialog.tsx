@@ -12,6 +12,7 @@ import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 import { joinChoice, MarkOf } from "./channelMark";
 import { channelFixedNow } from "./channelNames";
 import { acted } from "./act";
+import { callMethod } from "./api";
 import { Confirm, Over } from "./Confirm";
 import { EmailChips, splitAddresses } from "./EmailChips";
 import * as I from "./icons";
@@ -47,6 +48,8 @@ const SUGGESTED = 3;
 // An invitation made; its link, to hand over oneself, where the server mails
 // nothing, or mails it without its link (mailed), having no public address.
 export type Sent = InviteSent;
+// Why an invitation's link lets nobody in any more.
+const ENDED: Record<"accepted" | "revoked" | "expired", Word> = { accepted: "adminAccepted", revoked: "inviteTakenBack", expired: "adminExpired" };
 type Pick = { id: string; name: string; isPrivate?: boolean; latest?: number };
 
 type Shared = {
@@ -188,7 +191,7 @@ function InviteDialog(props: Shared & { start: string; given: Sent[]; emails?: s
         {links.length > 0 ? (
           <>
             <RefusedInvites t={t} refused={refused} accounts={accounts} />
-            <HandOver {...props} links={links} />
+            <HandOver {...props} links={links} at={at} />
           </>
         ) : (
         <>
@@ -271,12 +274,21 @@ function InviteDialog(props: Shared & { start: string; given: Sent[]; emails?: s
  * their links as it has no public address — said as the documents' share
  * window says it —, each to copy and hand over, whose it is said over its
  * button as it is copied: here and after a new workspace is named. */
-export function HandOver(props: { t: Words; links: Sent[]; onClose: () => void; doneWord?: string }) {
+export function HandOver(props: { t: Words; links: Sent[]; at?: Record<string, string>; onClose: () => void; doneWord?: string }) {
   const { t } = props;
   const whole = (one: Sent) => `${linkOrigin()}${one.link}`;
   const [copied, setCopied] = useState("");
   const tip = useRef(0);
   useEffect(() => () => window.clearTimeout(tip.current), []);
+  // Those taken back, or come in by, while the window is open: their links aren't left here to copy.
+  const [ended, setEnded] = useState<Record<string, Word>>({});
+  useLive((event) => {
+    if (event.type !== "invites_changed") return;
+    void callMethod("users.invites.list", props.at).then((answer) => {
+      // quiet: the links stay as they were given, and the next change looks again.
+      if (answer.ok) setEnded(Object.fromEntries(answer.invites.flatMap((one) => (one.status === "pending" ? [] : [[one.id, ENDED[one.status]]]))));
+    });
+  });
   const copy = async (one: Sent) => {
     if (!(await copyText(whole(one)))) return;
     window.clearTimeout(tip.current);
@@ -290,9 +302,11 @@ export function HandOver(props: { t: Words; links: Sent[]; onClose: () => void; 
         <label key={one.email} className="m-wf-field">
           <span>{one.email}</span>
           <span className="m-wf-row m-hand-over-row">
+            {ended[one.id ?? ""] ? <span className="m-dim" role="status">{t(ended[one.id ?? ""]!)}</span> : <>
             <input readOnly aria-label={one.email} value={whole(one)} onFocus={(event) => event.target.select()} />
             {copied === one.email && <span className="m-copied-tip" role="status">{t("inviteLinkCopiedOf", { name: one.email })}</span>}
             <button type="button" className="m-green" onClick={() => void copy(one)}><I.Copy size={16} /> {t("copy")}</button>
+            </>}
           </span>
         </label>
       ))}

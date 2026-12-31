@@ -4,9 +4,11 @@
 // then those added ("VIP 리스트에 추가됨") and those one talks with most
 // ("권장"), each with a word to add or take them off that says whom (aria
 // "Tester B 제거").
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { useContext, useState, type ReactNode } from "react";
 
 import * as I from "./icons";
+import { Namesake } from "./Namesake";
 import type { ConversationObject } from "./conversationsWire.generated";
 import { PeopleContext } from "./usePeople";
 import { Avatar } from "./ui";
@@ -36,8 +38,8 @@ export function VipPreferences(o: { t: Words; me: string; prefs: Record<string, 
   const wanted = query.trim().toLowerCase();
   const found = wanted
     // A workflow by itself, not its bot.
-    ? [...Object.values(users).filter((one) => !one.deleted && one.id !== o.me && !one.is_workflow_bot), ...flows.items].map((one) => one.id)
-        .filter((id) => !vips.includes(id) && nameOf(id).toLowerCase().includes(wanted)).slice(0, 8)
+    ? foundByName([...Object.values(users).filter((one) => !one.deleted && one.id !== o.me && !one.is_workflow_bot), ...flows.items].map((one) => one.id)
+        .filter((id) => !vips.includes(id)), query, nameOf).slice(0, 8)
     : [];
   const suggested = recent.filter((id) => id !== o.me && !vips.includes(id) && users[id] && !users[id]?.deleted && !users[id]?.is_bot).slice(0, 3);
   // "추가" or "제거" in plain words, read out with whom.
@@ -48,7 +50,7 @@ export function VipPreferences(o: { t: Words; me: string; prefs: Record<string, 
   const row = (id: string, end: ReactNode, note?: string) => (
     <div key={id} className="m-vip-row">
       {flowOf(id) ? <WorkflowMark workflow={flowOf(id)!} size={36} /> : <Avatar name={nameOf(id)} size={36} id={id} />}
-      <strong>{nameOf(id)}</strong>
+      <strong>{nameOf(id)}{!flowOf(id) && <> <Namesake id={id} /></>}</strong>
       {(users[id]?.is_bot || flowOf(id)) && <span className="m-bot-word">{t(flowOf(id) ? "workflowWord" : "appWord")}</span>}
       {note && <span className="m-dim">{note}</span>}
       <span className="m-vip-end">{end}</span>

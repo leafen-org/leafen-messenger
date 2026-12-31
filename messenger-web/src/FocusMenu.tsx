@@ -12,6 +12,7 @@ import { useMyPref } from "./myPrefs";
 import { drawFocus } from "./palette";
 import { untilWords } from "./Presence";
 import { SelectField } from "./SelectField";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 // The end of a focus that lasts until it is turned off.
@@ -59,52 +60,49 @@ export function FocusMenu({ t, language }: { t: Words; language: string }) {
         <I.Moon size={18} filled={focus.on} />
       </button>
       {open && focus.on && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setOpen(false)} />
-          <div className="m-menu m-focus-card" role="dialog" aria-label={t("focusIsOn")}>
-            <div className="m-focus-head">
-              <strong>{t("focusIsOn")}</strong>
-              <button
-                type="button"
-                className="m-icon-button"
-                aria-label={t("focusSettings")}
-                onClick={() => {
-                  setOpen(false);
-                  broadcast({ type: "open_preferences", section: "availability" });
-                }}
-              >
-                <I.Gear size={18} />
-              </button>
-            </div>
-            <div className="m-focus-calm">
-              <span aria-hidden="true">🔭</span>
-              <span>
-                <strong>{t("focusCalm")}</strong>
-                <small>{t("notificationsPaused")}</small>
-              </span>
-            </div>
-            <label className="m-field-label" htmlFor="m-focus-lasts">{t("focusLasts")}</label>
-            <SelectField
-              id="m-focus-lasts"
-              small
-              label={t("focusLasts")}
-              value={limited ? "kept" : "0"}
-              onChange={(value) => {
-                // The window for it stands alone: left open, the card would take the first press in it.
-                if (value === "custom") (setOpen(false), setCustom(true));
-                else if (value !== "kept") start(Number(value));
+        <Menu label={t("focusIsOn")} role="dialog" className="m-focus-card" onClose={() => setOpen(false)}>{() => <>
+          <div className="m-focus-head">
+            <strong>{t("focusIsOn")}</strong>
+            <button
+              type="button"
+              className="m-icon-button"
+              aria-label={t("focusSettings")}
+              onClick={() => {
+                setOpen(false);
+                broadcast({ type: "open_preferences", section: "availability" });
               }}
-              options={[
-                ...(limited ? [{ value: "kept", label: untilWords(t, language, focus.until) }] : []),
-                { value: "30", label: t("minutes30") },
-                { value: "60", label: t("forOneHour") },
-                { value: "120", label: t("hours2") },
-                { value: "0", label: t("focusStays") },
-                { value: "custom", label: t("customPause") },
-              ]}
-            />
+            >
+              <I.Gear size={18} />
+            </button>
           </div>
-        </>
+          <div className="m-focus-calm">
+            <span aria-hidden="true">🔭</span>
+            <span>
+              <strong>{t("focusCalm")}</strong>
+              <small>{t("notificationsPaused")}</small>
+            </span>
+          </div>
+          <label className="m-field-label" htmlFor="m-focus-lasts">{t("focusLasts")}</label>
+          <SelectField
+            id="m-focus-lasts"
+            small
+            label={t("focusLasts")}
+            value={limited ? "kept" : "0"}
+            onChange={(value) => {
+              // The window for it stands alone: left open, the card would take the first press in it.
+              if (value === "custom") (setOpen(false), setCustom(true));
+              else if (value !== "kept") start(Number(value));
+            }}
+            options={[
+              ...(limited ? [{ value: "kept", label: untilWords(t, language, focus.until) }] : []),
+              { value: "30", label: t("minutes30") },
+              { value: "60", label: t("forOneHour") },
+              { value: "120", label: t("hours2") },
+              { value: "0", label: t("focusStays") },
+              { value: "custom", label: t("customPause") },
+            ]}
+          />
+        </>}</Menu>
       )}
       {custom && (
         <CustomPause

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { sayCant, sayWhy } from "../act";
 import { callMethod, list } from "../api";
-import type { AppCommand, AppObject, AppShortcut } from "../appsWire.generated";
+import type { AppCommand, AppObject, AppShortcut, LinkPreviews, TopAgents } from "../appsWire.generated";
 import { whyWords } from "../FailedLine";
 import { useLive } from "../liveBus";
 import { unheard } from "../unheard";
@@ -19,6 +19,10 @@ export type Offers = {
   // An app's, or one of a code channel's agents' (CodeChannel.tsx).
   commands: (Pick<AppCommand, "app_id" | "command"> & Partial<AppCommand>)[];
   shortcuts: AppShortcut[];
+  // Which agents the top bar has here (TopAgents.tsx).
+  top?: TopAgents;
+  // How much apps' links show of what they lead to here (WorkObject.tsx).
+  previews?: LinkPreviews;
   known: boolean;
   why?: string;
 };
@@ -32,7 +36,7 @@ export function useOffers(ready: boolean): Offers {
     // What couldn't be read leaves what there was.
     if (!answer.ok) return setOffers((now) => ({ ...now, why: answer.error }));
     offerAppSteps(list(answer, "steps") ?? []);
-    setOffers({ apps: list(answer, "apps") ?? [], commands: list(answer, "commands") ?? [], shortcuts: list(answer, "shortcuts") ?? [], known: true });
+    setOffers({ apps: list(answer, "apps") ?? [], commands: list(answer, "commands") ?? [], shortcuts: list(answer, "shortcuts") ?? [], top: answer.top_agents, previews: answer.rich_link_previews, known: true });
   }, []);
   useEffect(() => {
     if (ready) void load();

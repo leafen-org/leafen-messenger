@@ -12,7 +12,11 @@ import { fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
 import { keyboardAnew } from "@leafen/shared-web/keyboardAnew";
 import { useRef, type KeyboardEvent } from "react";
 
+import type { MouseEvent, RefObject } from "react";
+import { sidesOf } from "@leafen/shared-web/readingSides";
+
 import { caretInto } from "./editing";
+import { phoneKeys } from "./phone";
 
 const linesOf = (html: string): ChildNode[] => {
   const held = document.createElement("template");
@@ -31,16 +35,51 @@ export function caretToEnd(box: HTMLElement) {
   caretInto(end);
 }
 
-/** A press on a tools row's own ground, beside its buttons, goes on writing in the box: the caret stays where it
- * is, or comes to the end of the words where the box wasn't being written in. */
-export function blankPressed(event: { target: EventTarget; preventDefault: () => void }, box: HTMLElement | null) {
-  if (!box || !(event.target instanceof Element) || event.target.getAttribute("role") !== "toolbar") return;
-  event.preventDefault();
+/** Where a caret in a box is — the top of its line, and how far across from the window's start —, or the end of the
+ * box's words with no caret in it. Between two things it is at the later, after the last at that one's end. */
+export function caretPlace(box: HTMLElement, caret: Range | null): { top: number; start: number } {
+  let at: Node = caret?.endContainer ?? box, offset = caret?.endOffset ?? box.childNodes.length, past = false;
+  while (at.childNodes.length > 0) {
+    past = offset >= at.childNodes.length;
+    at = at.childNodes[offset] ?? at.lastChild!;
+    offset = past ? (at.nodeValue?.length ?? at.childNodes.length) : 0;
+  }
+  const range = document.createRange(), held = at instanceof HTMLElement && at.tagName !== "BR" ? at : (at.parentElement ?? box);
+  if (at instanceof Text) {
+    range.setStart(at, offset);
+    // On a line with nothing in it yet, the caret is where the break that ends that is.
+    if (range.getClientRects().length === 0) range.setEnd(at, Math.min(offset + 1, at.length));
+  }
+  const drawn = [...range.getClientRects()].at(-1) ?? (at instanceof Element ? at : held).getBoundingClientRect();
+  const { start, end } = sidesOf(drawn), seen = box.getBoundingClientRect(), high = parseFloat(getComputedStyle(held).lineHeight) || drawn.height;
+  const top = Math.min(drawn.top, (drawn.top + drawn.bottom - high) / 2);
+  return { top: Math.max(Math.min(top, seen.bottom - high), seen.top), start: past && !(at instanceof Text) ? end : start };
+}
+
+/** Goes on writing in a box after a press beside its words: the caret stays where it is, or comes to their end where
+ * the box wasn't being written in. */
+export function writeOn(box: HTMLElement) {
   if (document.activeElement === box) return;
   const kept = box.contains(window.getSelection()?.anchorNode ?? null);
   box.focus();
   if (!kept) caretToEnd(box);
 }
+
+/** A press on a tools row's own ground, beside its buttons, goes on writing in the box: the caret stays where it
+ * is, or comes to the end of the words where the box wasn't being written in. */
+export function blankPressed(event: { target: EventTarget; preventDefault: () => void }, box: HTMLElement | null) {
+  if (!box || !(event.target instanceof Element) || event.target.getAttribute("role") !== "toolbar") return;
+  event.preventDefault();
+  writeOn(box);
+}
+
+/** A card under a box's words taken away by its ✕ leaves the keys in the box, to send what is left with Enter: pressed,
+ * the ✕ takes none; done by the keys, it gives them back. */
+export const cardTaken = (box: RefObject<HTMLElement | null>) => ({
+  onMouseDown: (event: MouseEvent) => taking(event.target) && event.preventDefault(),
+  onClick: (event: MouseEvent) => taking(event.target) && !phoneKeys() && box.current && writeOn(box.current),
+});
+const taking = (on: EventTarget) => on instanceof Element && on.closest(".m-attached-remove") !== null;
 
 /** Puts lines (their HTML) in a box before or after the ones written there,
  * those and the caret left as they are; or in their place, the caret at the

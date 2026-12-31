@@ -10,9 +10,9 @@ import (
 // Markdown written to be heavy is read in time proportional to it, or
 // refused for why, never taking the server's memory or stack: ::: blocks
 // nested ten thousand deep, lists two thousand deep, a paragraph of a
-// hundred thousand lines, a table of fifty thousand cells; a column within
-// a column, and one standing alone, are refused as the screens can't hold
-// them.
+// hundred thousand lines, tables whose rows say none of the many cells they
+// have, one or a thousand of them; a column within a column, and one standing
+// alone, are refused as the screens can't hold them.
 func TestMarkdownBounds(t *testing.T) {
 	for name, given := range map[string]struct {
 		source  string
@@ -22,7 +22,10 @@ func TestMarkdownBounds(t *testing.T) {
 		"nested layouts":     {strings.Repeat(":::layout\n:::column\n", 5_000) + strings.Repeat(":::\n", 10_000), "within column"},
 		"deep lists":         {strings.Repeat("+ ", 2_000) + "x", "deep"},
 		"a long paragraph":   {strings.Repeat("word\n", 100_000), ""},
-		"a large table":      {"|a|b|\n|-|-|\n" + strings.Repeat("|x|y|\n", 25_000), "at most 300 cells"},
+		"a large table":      {"|a|b|\n|-|-|\n" + strings.Repeat("|x|y|\n", 5_000), ""},
+		"a table too large":  {"|a|b|\n|-|-|\n" + strings.Repeat("|x|y|\n", 130_000), "line 1: a canvas has at most 500000 blocks"},
+		"a wide table":       {"x\n\n|a|\n" + strings.Repeat("|-", 5_000) + "|\n" + strings.Repeat("x\n", 100_000), "line 3: a canvas has at most 500000 blocks"},
+		"wide tables":        {strings.Repeat("|a|\n"+strings.Repeat("|-", 100)+"|\n"+strings.Repeat("x\n", 100)+"\n", 1_000), "a canvas has at most 500000 blocks"},
 		"a column in column": {":::layout\n:::column\n:::column\nx\n:::\n:::\n:::\n", "within column"},
 		"a column alone":     {":::column\nx\n:::\n", "a column stands in a layout"},
 		"a long rule":        {strings.Repeat("- ", 40) + "\n\nwords", ""},

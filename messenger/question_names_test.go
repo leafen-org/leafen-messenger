@@ -20,7 +20,7 @@ func TestAQuestionNamesWhatIsDone(t *testing.T) {
 		"admin.conversations.convertToPrivate": {"channel_id": meant, "channel": decoy},
 		"admin.users.session.reset":            {"user_id": ids[member], "user_ids": ids[third], "session_id": ids[third] + ".1"},
 		"admin.users.session.resetBulk":        {"user_ids": ids[member], "user_id": ids[third], "session_id": ids[third] + ".1"},
-		"admin.users.session.invalidate":       {"session_id": ids[member] + ".1", "user_id": ids[third], "user_ids": ids[third]},
+		"admin.users.session.invalidate":       {"session_id": ids[member] + ".s1", "user_id": ids[third], "user_ids": ids[third]},
 	} {
 		got := asksOf(t, service, admin, method, args)
 		if named := strings.Contains(got, "#meant") || strings.Contains(got, "Mo Member"); !named || strings.Contains(got, "decoy") || strings.Contains(got, "Tess") {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -303,6 +304,17 @@ func (w *web) channelRemindersDue(ctx context.Context, data *store.Store) {
 		}
 		// In one that only stays to be read (written_in.go) it isn't said: one that comes again waits for its next time.
 		repeat, gone := keptRepeat(one.Repeat), channel.PK == 0 || channel.Archived
+		before := false
+		if repeat != nil {
+			if before, err = w.restoredPast(ctx, one.DueAt); err != nil {
+				continue
+			}
+		}
+		if repeat != nil && !gone && (before || repeat.passed(one.DueAt, w.now())) {
+			next := repeat.next(time.Unix(one.DueAt, 0), w.now()).Unix()
+			_ = data.Write(ctx, func(writer *store.Writer) error { return writer.PutOffChannelReminder(one.ID, next, one.Repeat) })
+			continue
+		}
 		unsaid := gone || w.unpartedIn(ctx, caller{data: data, workspace: store.Workspace{Org: channel.Org}, user: store.User{PK: one.User}}, channel, "") != nil
 		said := saying{text: one.Text}
 		if !unsaid {
@@ -316,6 +328,7 @@ func (w *web) channelRemindersDue(ctx context.Context, data *store.Store) {
 			}
 		}
 		text := reminderFiredLine(language, said.text)
+		searchengine.LoadKoreanFor(text)
 		blocks, _ := json.Marshal([]map[string]any{{"type": "rich_text", "elements": []map[string]any{
 			{"type": "rich_text_section", "elements": []map[string]any{{"type": "text", "text": text}}}}}})
 		event, _ := json.Marshal(map[string]any{"event_type": reminderCameEvent, "event_payload": map[string]string{"text": said.text}})
@@ -323,7 +336,7 @@ func (w *web) channelRemindersDue(ctx context.Context, data *store.Store) {
 		var ts int64
 		if err := data.Write(ctx, func(writer *store.Writer) error {
 			if repeat != nil && !gone {
-				if err := writer.PutOffChannelReminder(one.ID, repeat.next(time.Unix(one.DueAt, 0), w.now()).Unix()); err != nil {
+				if err := writer.PutOffChannelReminder(one.ID, repeat.next(time.Unix(one.DueAt, 0), w.now()).Unix(), repeat.kept()); err != nil {
 					return err
 				}
 			} else if err := writer.DropChannelReminder(one.ID, one.Conversation); err != nil {

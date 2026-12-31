@@ -4,13 +4,10 @@
 // elsewhere are among them, asked under it while it is on.
 import type { AdminShared } from "./AdminPage";
 import { SettingRow, Tick } from "./SettingRow";
+import type { WorkspaceSettings } from "../adminRulesWire.generated";
 
-export type WorkflowUsage = {
-  slack_connect_workflows_external: boolean;
-  slack_connect_workflows_external_connectors: boolean;
-  slack_connect_workflows_members: boolean;
-  slack_connect_workflows_members_connectors: boolean;
-};
+type WorkflowUsage = Pick<WorkspaceSettings, "slack_connect_workflows_external" | "slack_connect_workflows_external_connectors" | "slack_connect_workflows_members"
+  | "slack_connect_workflows_members_connectors">;
 
 export function ConnectWorkflowsRow(o: { t: AdminShared["t"]; permits: WorkflowUsage | null; save: (change: WorkflowUsage) => Promise<boolean> }) {
   const { t } = o;

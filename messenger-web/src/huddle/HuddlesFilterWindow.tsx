@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
 import { Over } from "../Confirm";
 import * as I from "../icons";
+import { toldApart } from "../peopleNames";
 import { PeoplePicker } from "../PeoplePicker";
 import { DaysWindow, type DaysKind } from "../search/DaysWindow";
 import { Under } from "../Under";
@@ -27,7 +28,7 @@ export function HuddlesFilterWindow(props: {
   const [open, setOpen] = useState("");
   const [picking, setPicking] = useState<DaysKind | null>(null);
   const set = (change: Partial<HuddleFilters>) => setDraft((now) => ({ ...now, ...change }));
-  const asPicked = (choices: Choice[]) => choices.map((one) => ({ id: one.id, name: one.label, icon: one.mark }));
+  const asPicked = (choices: Choice[]) => choices.map((one) => ({ id: one.id, name: one.label, icon: one.mark, note: (one.who && toldApart(one.who)) || undefined }));
   // A field that opens a menu under it.
   const select = (name: string, label: string, shown: ReactNode, empty: boolean, body: ReactNode) => (
     <>

@@ -15,16 +15,17 @@ import { EmojiPicker } from "./EmojiPicker";
 import { setSkinTone, skinTone } from "./emoji";
 import { setMyPref, useMyPref } from "./myPrefs";
 import { PrefTick } from "./prefParts";
-import { useNameRules, useQuick } from "./quick";
+import { useQuick } from "./quick";
 import { NamesExample, ReactionsExample, ThemeExample } from "./prefExamples";
 import { Under } from "./Under";
 import type { Words } from "./words";
+import { useRules } from "./workspaceRules";
 
 const TONES = ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"];
 
 export function MessagesPreferences({ t, language, me }: { t: Words; language: string; me: string }) {
   const [tone, setTone] = useState(skinTone().tone);
-  const rules = useNameRules();
+  const rules = useRules();
   const author = useMyPref("names_author") || (rules.realNames ? "real" : "display");
   const mention = useMyPref("names_mention") || (rules.realNamesInMentions ? "real" : "display");
   const compact = useMyPref("message_theme") === "compact";

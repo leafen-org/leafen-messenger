@@ -8,23 +8,20 @@ import { useState } from "react";
 
 import { AddPeople } from "./AddPeople";
 import { teamHere } from "./address";
-import { useChannelMaking } from "./guest";
+import { useChannelMaking, useMakesChannels } from "./guest";
 import { callMethod } from "./api";
 import { PrefixHints, prefixHints, usePrefixes } from "./channelPrefixes";
 import { AT, ChannelWords } from "./channelMark";
+import { channelName } from "./channelName";
 import { whyWords } from "./FailedLine";
 import type { Person } from "./Frame";
 import * as I from "./icons";
 import type { Place } from "./sidebar";
 import type { Words } from "./words";
+import { HOME } from "./workspaceRules";
 import { PlacePicker } from "./PlacePicker";
 
 type Made = { id: string; name: string; isPrivate: boolean };
-
-// A name as the dialog makes it while one types.
-function channelName(typed: string): string {
-  return typed.toLowerCase().replace(/\s/g, "-").slice(0, 80);
-}
 
 export function ChannelDialog(props: {
   t: Words;
@@ -45,7 +42,9 @@ export function ChannelDialog(props: {
 }) {
   const { t, people, me } = props;
   const several = (props.places?.length ?? 0) > 1;
-  const [place, setPlace] = useState(() => props.places?.find((one) => one.id === props.place)?.id ?? props.places?.[0]?.id ?? "");
+  // Those of theirs they make channels in, the one before them first.
+  const makes = useMakesChannels(), places = (props.places ?? []).filter((one) => makes(one.id));
+  const [place, setPlace] = useState(() => places.find((one) => one.id === props.place)?.id ?? places[0]?.id ?? "");
   const chosenPlace = props.places?.find((one) => one.id === place);
   const workspace = several ? (chosenPlace?.name ?? props.workspace) : props.workspace;
   // 0 is the workspace's step, asked only of a reader in several.
@@ -55,11 +54,12 @@ export function ChannelDialog(props: {
   // The workspace's channel prefixes the name so far begins (channelPrefixes.tsx),
   // listed until a press beside them; typing lists them again.
   const [hinting, setHinting] = useState(true);
-  const prefixes = usePrefixes();
+  const prefixes = usePrefixes(several ? place : "");
   const hints = hinting ? prefixHints(prefixes, name) : [];
   // A guest of many channels makes a private one alone (guest.ts).
-  const making = useChannelMaking();
-  const [isPrivate, setIsPrivate] = useState(making === "private");
+  const making = useChannelMaking(place || HOME);
+  const [hides, setIsPrivate] = useState(false);
+  const isPrivate = hides || making === "private";
   const [refusal, setRefusal] = useState("");
   const [made, setMade] = useState<Made | null>(null);
   const onClose = () => props.onClose(made !== null);
@@ -119,7 +119,7 @@ export function ChannelDialog(props: {
         {step === 0 && (
           <div>
             <p className="m-field-label">{t("workspaceLabel")}</p>
-            <PlacePicker t={t} places={props.places ?? []} place={place} onPick={setPlace} first />
+            <PlacePicker t={t} places={places} place={place} onPick={setPlace} first />
             <p className="m-field-help">{t("workspaceChoiceHelp")}</p>
             <div className="m-dialog-foot">
               <span>{stepWords(0)}</span>

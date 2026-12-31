@@ -15,6 +15,7 @@ import { PresenceMark, StatusEmoji } from "./Presence";
 import { usePeopleKinds } from "./PeopleKinds";
 import { Pick } from "./Pick";
 import { Avatar } from "./ui";
+import { Menu } from "./Under";
 import { PeopleContext, type User } from "./usePeople";
 import type { Words } from "./words";
 
@@ -63,15 +64,12 @@ export function DirectoryPeople(props: { t: Words; language: string; me: string;
             <I.Caret size={14} />
           </button>
           {open === "title" && (
-            <>
-              <div className="m-menu-catch" role="presentation" onClick={() => setOpen(null)} />
-              <div className="m-menu m-pick-menu m-pick-search">
-                <label className="m-directory-field">
-                  <I.Search size={16} />
-                  <input autoFocus value={title} aria-label={jobTitle} placeholder={t("titleExample")} onChange={(event) => setTitle(event.target.value)} />
-                </label>
-              </div>
-            </>
+            <Menu label={jobTitle} role="group" className="m-pick-menu m-pick-search" onClose={() => setOpen(null)}>{() => <>
+              <label className="m-directory-field">
+                <I.Search size={16} />
+                <input autoFocus value={title} aria-label={jobTitle} placeholder={t("titleExample")} onChange={(event) => setTitle(event.target.value)} />
+              </label>
+            </>}</Menu>
           )}
         </span>
         <span className="m-pick">
@@ -86,10 +84,7 @@ export function DirectoryPeople(props: { t: Words; language: string; me: string;
             <I.Caret size={14} />
           </button>
           {open === "more" && (
-            <>
-              <div className="m-menu-catch" role="presentation" onClick={() => setOpen(null)} />
-              <div className="m-menu m-pick-menu m-pick-kinds" role="menu">{kinds.rows}</div>
-            </>
+            <Menu className="m-pick-menu m-pick-kinds" onClose={() => setOpen(null)}>{() => kinds.rows}</Menu>
           )}
         </span>
         {narrowed && (

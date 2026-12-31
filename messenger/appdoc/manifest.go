@@ -318,6 +318,16 @@ func (manifest Manifest) Check() []Problem {
 	if (manifest.Features.Bot.Name != "" || manifest.Features.Bot.Always) && len(manifest.OAuth.Scopes.Bot) == 0 {
 		wrong("/features/bot_user", "Bot user requires bot scope")
 	}
+	if previews := manifest.Features.RichPreviews; previews != nil {
+		if len(previews.DomainAllowlist) > MostEmbedDomains {
+			wrong("/features/rich_previews/domain_allowlist", "At most %d", MostEmbedDomains)
+		}
+		for at, domain := range previews.DomainAllowlist {
+			if !embedDomain.MatchString(domain) {
+				wrong(fmt.Sprintf("/features/rich_previews/domain_allowlist/%d", at), "Must be a domain, such as app.example.com or *.example.com")
+			}
+		}
+	}
 	if len(manifest.Features.Commands) > MostCommands {
 		wrong("/features/slash_commands", "At most %d", MostCommands)
 	}

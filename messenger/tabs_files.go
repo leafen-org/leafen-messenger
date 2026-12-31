@@ -30,12 +30,8 @@ func (w *web) addFileTab(ctx context.Context, me caller, channel store.Channel, 
 	if channel.ExtShared {
 		return nil, slackapi.Refuse("restricted_action")
 	}
-	tabs, err := me.data.Tabs(ctx, channel.PK)
-	if err != nil {
+	if err := roomAtTop(ctx, me, channel); err != nil {
 		return nil, err
-	}
-	if len(tabs) >= mostTabs {
-		return nil, slackapi.Refuse("too_many_tabs")
 	}
 	id, err := tabID()
 	if err != nil {

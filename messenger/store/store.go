@@ -240,6 +240,17 @@ CREATE TABLE messenger_meta (
 	{190, "a note that workflows do from now on what who published them may, yet to be told", stepWorkflowRights},
 	{191, "the workflows that wrote in a channel kept to some as whoever published them may post there, named there too", stepWorkflowsLetInAgain},
 	{192, "the channels new members come into that stopped being so as another setting of theirs was saved, so again", stepDefaultsBack},
+	{193, "what comments on canvases and lists said before they were changed or deleted, while a hold covers them", stepCommentsKept},
+	{194, "which run a button's press split another off, and how often a run's buttons were pressed", stepRunsOfPresses},
+	{195, "which version of a list was the last kept whole, and the items written since", stepListTouched},
+	{196, "messages, files and canvases found by all their words, however a search writes them", stepSearchFolded},
+	{197, "which of the imported bots were a workflow's where they came from", stepBroughtWorkflows},
+	{198, "where the icon is of the site a link at a conversation's top leads to", stepLinkIcons},
+	{199, "which workspaces let a guest into a channel", stepLetIn},
+	{200, "how many lines each file of words has, so its card has their room before they come", stepWordLines},
+	{201, "the fields the directory fills with how people are reached and what kind of employee they are, off", stepProfileContacts},
+	{202, "what a workflow that came from another Leafen came as", stepBroughtMark},
+	{203, "what a channel shared by a link was packed with, and what changed of it since", stepSharedFiles},
 }
 
 // keptConnections is how many connections to the file stay open between

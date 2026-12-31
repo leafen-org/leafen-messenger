@@ -12,12 +12,12 @@ import { callMethod } from "./adminCalls";
 import { Over } from "../Confirm";
 import { whyWords } from "../FailedLine";
 import * as I from "../icons";
-import { Catch } from "../Under";
+import { Menu } from "../Under";
 import type { Word, Words } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
+import type { AccountPermission as Row } from "../adminRulesWire.generated";
 import "./accountTypes.css";
-
-type Row = { key: string; allowed: string[]; rule?: string; setting?: string; editable?: string[] };
+import { FindBox } from "./FindBox";
 
 const KIND_WORDS: Record<string, Word> = {
   single_channel_guest: "atSingleGuest", multi_channel_guest: "atMultiGuest", member: "atMember",
@@ -37,8 +37,8 @@ export default function AccountTypes({ t, language, say }: AdminShared) {
   const read = () =>
     void callMethod("admin.accountTypes.list").then((answer) => {
       if (!answer.ok) return setWhy(answer.error);
-      setKinds(answer.kinds as string[]);
-      setRows(answer.permissions as Row[]);
+      setKinds(answer.kinds);
+      setRows(answer.permissions);
     });
   useEffect(read, []);
   const wanted = find.trim().toLocaleLowerCase(language);
@@ -55,7 +55,7 @@ export default function AccountTypes({ t, language, say }: AdminShared) {
             <span>{t("atCount", { count: rows.length })}</span>
             <label className="m-at-find">
               <I.Search size={14} />
-              <input value={find} placeholder={t("atFind")} aria-label={t("atFind")} onChange={(event) => setFind(event.target.value)} />
+              <FindBox said={t("atFind")} value={find} onChange={setFind} />
             </label>
           </div>
           <table className="m-at-table">
@@ -75,11 +75,10 @@ export default function AccountTypes({ t, language, say }: AdminShared) {
                         <button type="button" className="m-icon-button" aria-label={t("moreActions")} aria-expanded={menu === row.key} onClick={() => setMenu(menu === row.key ? "" : row.key)}>
                           <I.Dots size={16} />
                         </button>
-                        {menu === row.key && <Catch onClose={() => setMenu("")} />}
                         {menu === row.key && (
-                          <div className="m-menu m-at-menu" role="menu">
+                          <Menu className="m-at-menu" onClose={() => setMenu("")}>{() => <>
                             <button type="button" role="menuitem" onClick={() => (setMenu(""), setEditing(row))}><span>{t("atEdit")}</span></button>
-                          </div>
+                          </>}</Menu>
                         )}
                       </span>
                     ) : null}

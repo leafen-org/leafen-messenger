@@ -61,6 +61,10 @@ type Switch struct {
 // RulesOfChannel are a channel's.
 func (store *Store) RulesOfChannel(ctx context.Context, conversation int64) (ChannelRules, error) {
 	rules, kept := ChannelRules{}, ""
+	// One that is yet to be made (0) goes by none.
+	if conversation == 0 {
+		return rules, nil
+	}
 	err := store.db.QueryRowContext(ctx, `SELECT prefs FROM conversations WHERE pk = ?`, conversation).Scan(&kept)
 	if errors.Is(err, sql.ErrNoRows) {
 		return rules, ErrNotFound
@@ -151,6 +155,11 @@ type ChannelSearch struct {
 var channelOrders = map[string]string{"name": "c.name", "created": "c.created_at", "latest": "ifnull(c.latest_ts, 0)", "members": "(SELECT count(*) FROM conversation_members WHERE conversation = c.pk)",
 	"outside": outsideCount, "managers": managersCount}
 
+// placedInSome keeps to the channels (c) some workspaces (?8) have, those of
+// all with them; none named, to any.
+const placedInSome = `(?8 = '[]' OR c.org_wide = 1 OR NOT EXISTS (SELECT 1 FROM conversation_workspaces AS cw WHERE cw.conversation = c.pk)
+	OR EXISTS (SELECT 1 FROM conversation_workspaces AS cw WHERE cw.conversation = c.pk AND cw.workspace IN (SELECT value FROM json_each(?8))))`
+
 // SearchChannels are an organization's channels, some after some, and how
 // many there are in all.
 func (store *Store) SearchChannels(ctx context.Context, viewer int64, org string, what ChannelSearch, after, limit int) ([]Channel, int, error) {
@@ -158,8 +167,7 @@ func (store *Store) SearchChannels(ctx context.Context, viewer int64, org string
 		AND (?5 = 0 OR (c.archived_at IS NOT NULL) = (?5 = 1)) AND (?6 = 0 OR ifnull(c.latest_ts, c.created_at * 1000000) < ?6)
 		AND (?7 = 0 OR (SELECT count(*) FROM conversation_members WHERE conversation = c.pk) <= ?7) AND (?9 = 0 OR c.org_wide = 1)
 		AND (?10 = 0 OR c.host_server IS NOT NULL OR EXISTS (SELECT 1 FROM connect_invites WHERE conversation = c.pk AND status = 'approved' AND direction = 'outgoing'))
-		AND (?8 = '[]' OR c.org_wide = 1 OR NOT EXISTS (SELECT 1 FROM conversation_workspaces AS cw WHERE cw.conversation = c.pk)
-			OR EXISTS (SELECT 1 FROM conversation_workspaces AS cw WHERE cw.conversation = c.pk AND cw.workspace IN (SELECT value FROM json_each(?8))))`
+		AND ` + placedInSome
 	places, err := json.Marshal(append([]string{}, what.Workspaces...))
 	if err != nil {
 		return nil, 0, err

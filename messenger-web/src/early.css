@@ -1,4 +1,5 @@
-/* Early access (shared-web/earlyAccess): its card in the page's colors. */
+/* The cards in the window's corner — whose sign-in this is, a new version (shared-web signedInByLink.ts, newBuildCard.ts) —
+   in the page's colors. */
 :root {
   --leafen-early-access-surface: var(--m-raised);
   --leafen-early-access-ink: var(--m-text);
@@ -7,13 +8,13 @@
   /* Under every menu, picker and window opened on the screen, a huddle's own among them. */
   --leafen-early-access-layer: 7;
   /* Over the box written in, at the window's bottom, at its column's end (earlyCard.ts). */
-  /* No higher than under the head of what is open: many pills, or a low window, have part of it under the
+  /* No higher than under the head of what is open: many pills, or a low window, have part of a card under the
      pills (workflow.css), its ✕ in sight over them. */
-  --card-from: min(var(--over-composer, 0px), max(var(--over-boxes, 0px), 100dvh - var(--leafen-early-access-room, 0px) - 96px));
+  --card-from: min(var(--over-composer, 0px), max(var(--over-boxes, 0px), 100dvh - var(--leafen-corner-room, 0px) - 96px));
   --leafen-early-access-offset: var(--card-from);
   --leafen-early-access-end: var(--beside-composer, 0px);
   /* From the window's foot to the card's top: under the foot while no card shows. */
-  --over-early-card: calc(var(--leafen-early-access-room, -100vh) + var(--leafen-early-access-offset, 0px));
+  --over-early-card: calc(var(--leafen-corner-room, -100vh) + var(--leafen-early-access-offset, 0px));
 }
 
 /* A window opened from a part of the screen that stands over others (a
@@ -30,7 +31,7 @@
    holds the room. */
 .m-messages-foot {
   flex: none;
-  padding-block-end: var(--leafen-early-access-room, 0px);
+  padding-block-end: var(--leafen-corner-room, 0px);
 }
 /* A list's items too, under its round "+", which the card stands over. */
 :root:not([data-card-on-pane]) .m-list-table {
@@ -44,7 +45,7 @@
   :is(.m-threads-list, .m-outbox-body, .m-directory-body, .m-huddles-list, .m-all-files, .m-todo-rows, .m-activity-list, .m-admin-part, .m-wf-page, .m-wf-builder, .m-search-flow)::after {
     display: block;
     grid-column: 1;
-    block-size: var(--leafen-early-access-room, 0px);
+    block-size: var(--leafen-corner-room, 0px);
     content: "";
   }
 }
@@ -62,6 +63,10 @@
   .m-client[data-inside],
   :root[data-keys-up] .m-client {
     --phone-tabs-tall: 0px;
+  }
+  /* The pills of workflows going on, which stand across the screen too, leave their room there with the card's. */
+  .m-messages-foot {
+    padding-block-end: max(0px, max(var(--over-early-card), var(--over-pills, 0px)) - var(--over-boxes, 0px));
   }
   .m-thread .m-messages-foot {
     padding-block-end: 0;

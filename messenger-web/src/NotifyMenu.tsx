@@ -13,6 +13,7 @@ import type { Conversation } from "./Frame";
 import { levelHere, mutedNow, useHidesMuted, type NotifyLevel, type NotifyPref } from "./useNotifyPrefs";
 import type { Words } from "./words";
 import { Submenu, SubmenuRow } from "./Submenu";
+import { Menu } from "./Under";
 
 /** When "내일까지" ends: tomorrow at nine in the morning. */
 function tomorrowMorning(now = new Date()): number {
@@ -130,14 +131,11 @@ export function NotifyMenu(props: {
         )}
       </button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={close} />
-          <div className="m-menu m-notify-menu" role="menu" style={{ position: "fixed", top: open.top, insetInlineEnd: open.end, insetInlineStart: "auto" }}>
-            <NotifyLines t={t} chosen={chosen} onSet={props.onSet} close={close} talk={props.of.kind !== "channel"} />
-            <div className="m-menu-line" role="separator" />
-            <NotifyMore t={t} of={props.of.id.startsWith("U") ? undefined : props.of} open={more} onOpen={() => setMore(true)} onClose={() => setMore(false)} onSet={props.onSet} close={close} />
-          </div>
-        </>
+        <Menu className="m-notify-menu" style={{ position: "fixed", top: open.top, insetInlineEnd: open.end, insetInlineStart: "auto" }} onClose={close}>{() => <>
+          <NotifyLines t={t} chosen={chosen} onSet={props.onSet} close={close} talk={props.of.kind !== "channel"} />
+          <div className="m-menu-line" role="separator" />
+          <NotifyMore t={t} of={props.of.id.startsWith("U") ? undefined : props.of} open={more} onOpen={() => setMore(true)} onClose={() => setMore(false)} onSet={props.onSet} close={close} />
+        </>}</Menu>
       )}
     </span>
   );

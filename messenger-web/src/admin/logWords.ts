@@ -5,17 +5,7 @@ import type { Word, Words } from "../words";
 import { administersSaid, handedOnSaid, reachSaid } from "./logReach";
 import { settingSaid } from "./logSettings";
 import { besideSaid, placeSaid, thingsSaid } from "./logThings";
-
-export type Entry = {
-  id: string;
-  date_create: number;
-  action: string;
-  actor: { user?: { id?: string; name?: string } };
-  entity: Record<string, { name?: string; id?: string }>;
-  details: Record<string, unknown>;
-  // The app it was done through: by a person's token of some scopes, or by its bot's.
-  app?: { id: string; name: string; scopes?: string[] };
-};
+import type { AuditLog as Entry } from "../adminSecurityWire.generated";
 
 const SAID: Record<string, Word> = {
   owner_transferred: "logOwnerPassed",
@@ -171,12 +161,21 @@ const appTold = (one: Entry): Word | undefined =>
 const APPLIED: Record<string, Word> = { role_change_to_admin: "logAdminApplied", role_change_to_user: "logMemberApplied", role_assigned: "logManager", channel_posting_pref_changed: "logWorkflowsLetIn" };
 const applied = (one: Entry): Word | undefined => (one.details?.given_before === true ? APPLIED[one.action] : undefined);
 
+// What someone was made in the whole organization, not in one workspace of it.
+const WHOLE: Record<string, Word> = {
+  role_change_to_owner: "logOrgOwner",
+  role_change_to_admin: "logOrgAdmin",
+  role_change_to_user: "logOrgMember",
+  owner_transferred: "logOrgPassed",
+};
+const inWhole = (one: Entry): Word | undefined => (one.details?.org_level === true ? WHOLE[one.action] : undefined);
+
 // Someone deactivated, or activated again, as their account was on the server: nobody of the workspace did it.
 const BY_SERVER: Record<string, Word> = { user_deactivated: "logDeactivatedByServer", user_reactivated: "logRestoredByServer" };
 const byServer = (one: Entry): boolean => one.details?.by_server === true && one.action in BY_SERVER;
 
 /** The words a record is said in, none for one this screen doesn't know. */
-const saidOf = (one: Entry): Word | undefined => ((one.entity.type as unknown) === "file" && OF_FILES[one.action]) || appTold(one) || applied(one)
+const saidOf = (one: Entry): Word | undefined => ((one.entity.type as unknown) === "file" && OF_FILES[one.action]) || appTold(one) || applied(one) || inWhole(one)
   // Transferred in the server's own admin pages, by its owner, whoever they are here.
   || (one.action === "owner_transferred" && one.details?.by_server_owner === true ? "logOwnerPassedByServer" : undefined)
   || (byServer(one) ? BY_SERVER[one.action] : SAID[one.action]);

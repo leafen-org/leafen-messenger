@@ -3,7 +3,6 @@ package messenger
 import (
 	"context"
 	"errors"
-	"strings"
 
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -46,9 +45,5 @@ func (w *web) permalink(ctx context.Context, api *slackapi.API, call *slackapi.C
 	if err != nil {
 		return nil, err
 	}
-	link := origin + Prefix + "archives/" + channel.ID + "/p" + strings.ReplaceAll(store.TS(message.TS), ".", "")
-	if message.ThreadTS != 0 && message.ThreadTS != message.TS && message.Subtype != "thread_broadcast" && !message.Broadcast {
-		link += "?thread_ts=" + store.TS(message.ThreadTS) + "&cid=" + channel.ID
-	}
-	return slackapi.Answer(chatGetPermalinkAnswer{Channel: channel.ID, Permalink: link}), nil
+	return slackapi.Answer(chatGetPermalinkAnswer{Channel: channel.ID, Permalink: origin + messagePermalink(channel.ID, message)}), nil
 }

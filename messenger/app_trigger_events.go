@@ -72,6 +72,29 @@ func (one heardBy) triggers(names []string) bool {
 
 // start starts the apps' workflows an event starts.
 func (apps *apps) start(ctx context.Context, event realtime.Event) {
+	apps.starting(ctx, event, true, func(one heardBy, workflow store.Workflow, name string, happened map[string]any) {
+		// Counted with the events the app is told: two apps that start each
+		// other's workflows stop at its hour's share, as its events do.
+		now := apps.web.now()
+		if may, limited := appEventCounts.counted(one.installation.ID, now); !may {
+			if limited {
+				apps.tellLimited(ctx, one, now)
+			}
+			return
+		}
+		told := map[string]any{"event_type": "slack#/events/" + name}
+		for field, value := range happened {
+			told[field] = value
+		}
+		person, _ := happened["user_id"].(string)
+		_, _ = apps.web.workflows.start(ctx, apps.web.service.Data(), workflow, happening{how: "event", person: person, data: told})
+	})
+}
+
+// starting gives begin each app's workflow an event starts, with its trigger's
+// event and what happened as it is told of it. One that is yet to happen has no
+// words a filter can be held to (whole): then every workflow it might start.
+func (apps *apps) starting(ctx context.Context, event realtime.Event, whole bool, begin func(one heardBy, workflow store.Workflow, name string, happened map[string]any)) {
 	names := triggerNames(event)
 	installed, err := apps.installed(ctx)
 	if len(names) == 0 || err != nil || !slices.ContainsFunc(installed, func(one heardBy) bool { return one.triggers(names) }) {
@@ -100,28 +123,14 @@ func (apps *apps) start(ctx context.Context, event realtime.Event) {
 			if !slices.Contains(names, name) || !slices.Contains(one.installation.BotScopes, triggerScope(name, kindOf(happened))) {
 				continue
 			}
-			if name == "app_mentioned" && !strings.Contains(appdoc.Written(happened["text"]), "<@"+bot.ID) || !of.fits(channel, happened) {
+			if name == "app_mentioned" && !strings.Contains(appdoc.Written(happened["text"]), "<@"+bot.ID) || !of.in(channel) || whole && !of.fits(happened) {
 				continue
 			}
 			workflow, err := data.WorkflowByID(ctx, of.workflow)
 			if err != nil || workflow.Published == "" {
 				continue
 			}
-			// Counted with the events the app is told: two apps that start each
-			// other's workflows stop at its hour's share, as its events do.
-			now := apps.web.now()
-			if may, limited := appEventCounts.counted(one.installation.ID, now); !may {
-				if limited {
-					apps.tellLimited(ctx, one, now)
-				}
-				continue
-			}
-			told := map[string]any{"event_type": "slack#/events/" + name}
-			for field, value := range happened {
-				told[field] = value
-			}
-			person, _ := happened["user_id"].(string)
-			_, _ = apps.web.workflows.start(ctx, data, workflow, happening{how: "event", person: person, data: told})
+			begin(one, workflow, name, happened)
 		}
 	}
 }
@@ -178,13 +187,15 @@ func (w *web) mayHear(ctx context.Context, me caller, one heardBy, event appdoc.
 	return nil
 }
 
-// fits says whether a trigger is for what happened: in one of its channels,
-// with its filter's leave.
-func (of eventTrigger) fits(channel string, happened map[string]any) bool {
+// in says whether a trigger is for what happens in a channel.
+func (of eventTrigger) in(channel string) bool {
+	channels := of.trigger.Event.Channels
+	return len(channels) == 0 || slices.Contains(channels, channel)
+}
+
+// fits says whether a trigger's filter lets what happened start its workflow.
+func (of eventTrigger) fits(happened map[string]any) bool {
 	event := of.trigger.Event
-	if len(event.Channels) > 0 && !slices.Contains(event.Channels, channel) {
-		return false
-	}
 	if said, ok := happened["metadata"].(map[string]any); event.Metadata != "" && (!ok || said["event_type"] != event.Metadata) {
 		return false
 	}

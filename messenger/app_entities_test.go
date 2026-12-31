@@ -1,6 +1,7 @@
 package messenger
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -71,6 +72,24 @@ func TestWorkObjects(t *testing.T) {
 	}
 	if got := asToken(t, routes, bot, "entity.presentComments", map[string]any{"trigger_id": asked["trigger_id"], "comments": []any{map[string]any{"id": "c1", "can_delete": true}}}); got["error"] != "missing_delete_action_id" {
 		t.Fatalf("a comment deleted by nothing: %v", got)
+	}
+	// Why its comments aren't shown, in the app's words: shaped as its details' is, or plain.
+	ok(t, call(t, routes, admin, "entities.comments", map[string]string{"channel": plans, "ts": ts, "url": "https://tracker.test/7", "request": "shapeless"}), "comments")
+	asked = tracker.next(t, "events_api")["event"].(map[string]any)
+	if got := asToken(t, routes, bot, "entity.presentComments", map[string]any{"trigger_id": asked["trigger_id"], "error": map[string]any{"custom_title": 7}}); got["error"] != "invalid_arguments" {
+		t.Fatalf("a failure of no shape: %v", got)
+	}
+	for at, failed := range []any{map[string]any{"status": "custom", "custom_title": "Closed to you", "custom_message": "Ask its owner"}, "Ask its owner"} {
+		request := "failed" + strconv.Itoa(at)
+		ok(t, call(t, routes, admin, "entities.comments", map[string]string{"channel": plans, "ts": ts, "url": "https://tracker.test/7", "request": request}), "comments")
+		again := tracker.next(t, "events_api")["event"].(map[string]any)
+		ok(t, asToken(t, routes, bot, "entity.presentComments", map[string]any{"trigger_id": again["trigger_id"], "error": failed}), "why there are none")
+		until(t, "why on the screen", func() bool {
+			mu.Lock()
+			defer mu.Unlock()
+			said, _ := heard["entity_comments"]["error"].(map[string]any)
+			return heard["entity_comments"]["request"] == request && said["custom_message"] == "Ask its owner"
+		})
 	}
 	until(t, "the details on the screen", func() bool {
 		mu.Lock()

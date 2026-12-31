@@ -116,21 +116,21 @@ func (w *web) rotationAnswer(ctx context.Context, data *store.Store, app store.A
 	if err != nil {
 		return nil, err
 	}
-	result := slackapi.Result{"access_token": access, "token_type": "user", "scope": scopes, "app_id": app.ID,
-		"team": map[string]any{"id": place.ID, "name": place.Name}, "enterprise": map[string]any{"id": place.Org}, "is_enterprise_install": false,
-		"expires_in": int(rotationLife.Seconds()), "refresh_token": refresh}
-	if installation.Workspace == "" {
-		w.saysOrg(ctx, caller{data: data, workspace: place}, result)
+	org := installation.Workspace == ""
+	answer := oauthRotatedAnswer{AccessToken: access, TokenType: "user", Scope: scopes, AppID: app.ID, Team: tokenTeam(place, org),
+		Enterprise: &oauthEnterpriseWire{ID: place.Org}, IsEnterpriseInstall: org, ExpiresIn: int(rotationLife.Seconds()), RefreshToken: refresh}
+	if org {
+		answer.Enterprise = w.tokenEnterprise(ctx, caller{data: data, workspace: place})
 	}
 	if bot {
-		result["token_type"] = "bot"
+		answer.TokenType = "bot"
 		if people, err := data.PeopleByPK(ctx, place, []int64{installation.BotUser}); err == nil {
-			result["bot_user_id"] = people[installation.BotUser].ID
+			answer.BotUserID = people[installation.BotUser].ID
 		}
 	} else if people, err := data.PeopleByPK(ctx, place, []int64{of.User}); err == nil {
-		result["user_id"] = people[of.User].ID
+		answer.UserID = people[of.User].ID
 	}
-	return result, nil
+	return slackapi.Answer(answer), nil
 }
 
 // refreshAccess is oauth.v2.access's grant_type=refresh_token, by whichever

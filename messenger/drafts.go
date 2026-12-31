@@ -321,6 +321,11 @@ func (w *web) draftsDelete(ctx context.Context, call *slackapi.Call) (slackapi.R
 
 // answerDraft answers a saved draft and tells the person's devices.
 func (w *web) answerDraft(ctx context.Context, me caller, id string, shown bool) (slackapi.Result, error) {
+	ctx, done, err := w.inTurn(ctx, "draft", id)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	draft, err := me.data.Draft(ctx, me.user.PK, id)
 	if err != nil {
 		return nil, err

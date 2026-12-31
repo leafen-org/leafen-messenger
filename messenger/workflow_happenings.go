@@ -20,20 +20,26 @@ func (w *web) messageHere(channel store.Channel, ts, thread int64, text string) 
 	return workflowdoc.Value{Type: workflowdoc.Message, Is: here.messageValue(channel, ts, thread, text)}
 }
 
+// messageVars are the values a message brings, whether it started the workflow
+// itself or a reaction to it did: for a reply, the message its thread is under too.
+func (w *web) messageVars(channel store.Channel, ts, thread int64, text string) workflowdoc.Vars {
+	vars := workflowdoc.Vars{
+		"channel":   {Type: workflowdoc.Channel, Is: channel.ID},
+		"message":   w.messageHere(channel, ts, thread, text),
+		"timestamp": {Type: workflowdoc.Text, Is: store.TS(ts)},
+		"text":      {Type: workflowdoc.Text, Is: text},
+	}
+	if thread != 0 && thread != ts {
+		vars["parent"] = w.messageHere(channel, thread, 0, "")
+	}
+	return vars
+}
+
 // reactionHappened is a reaction someone put on a message.
 func (w *web) reactionHappened(me caller, author string, channel store.Channel, message store.Stored, emoji string) happening {
 	plain, _, _ := strings.Cut(emoji, "::")
-	vars := workflowdoc.Vars{
-		"channel":   {Type: workflowdoc.Channel, Is: channel.ID},
-		"message":   w.messageHere(channel, message.TS, message.ThreadTS, message.Text),
-		"timestamp": {Type: workflowdoc.Text, Is: store.TS(message.TS)},
-		"text":      {Type: workflowdoc.Text, Is: message.Text},
-		"emoji":     {Type: workflowdoc.Text, Is: ":" + emoji + ":"},
-	}
-	// The message its thread is under, for one that is a reply.
-	if message.ThreadTS != 0 && message.ThreadTS != message.TS {
-		vars["parent"] = w.messageHere(channel, message.ThreadTS, 0, "")
-	}
+	vars := w.messageVars(channel, message.TS, message.ThreadTS, message.Text)
+	vars["emoji"] = workflowdoc.Value{Type: workflowdoc.Text, Is: ":" + emoji + ":"}
 	if author != "" {
 		vars["author"] = workflowdoc.Value{Type: workflowdoc.User, Is: author}
 	}
@@ -43,12 +49,12 @@ func (w *web) reactionHappened(me caller, author string, channel store.Channel, 
 
 // messageHappened is a message someone posted in a channel.
 func (w *web) messageHappened(person string, channel store.Channel, ts, thread int64, text string) happening {
-	lower := strings.ToLower(text)
-	return happening{how: workflowdoc.Keyword, person: person, vars: workflowdoc.Vars{
-		"channel": {Type: workflowdoc.Channel, Is: channel.ID},
-		"message": w.messageHere(channel, ts, thread, text),
-		"text":    {Type: workflowdoc.Text, Is: text},
-	}, fits: func(trigger workflowdoc.Trigger) bool {
+	lower, vars := strings.ToLower(text), w.messageVars(channel, ts, thread, text)
+	vars["channel_type"] = workflowdoc.Value{Type: workflowdoc.Text, Is: channel.Kind}
+	if vars["parent"].Is != nil {
+		vars["thread"] = workflowdoc.Value{Type: workflowdoc.Text, Is: store.TS(thread)}
+	}
+	return happening{how: workflowdoc.Keyword, person: person, vars: vars, fits: func(trigger workflowdoc.Trigger) bool {
 		return slices.ContainsFunc(trigger.Groups, func(group []string) bool {
 			return len(group) > 0 && !slices.ContainsFunc(group, func(word string) bool { return !strings.Contains(lower, strings.ToLower(strings.TrimSpace(word))) })
 		})
@@ -111,12 +117,14 @@ func (w *web) itemHappened(ctx context.Context, open openList, item listdoc.Item
 		}})
 }
 
-// seen keeps the server's address as the requests name it, for the links a
-// workflow writes while the server's settings name none.
+// seen keeps the server's address as the requests name it, for the links in what
+// the messenger writes on its own while the server's settings name none. Others
+// read them, so it is one the server knows as its own (account.Checks.KnownOrigin),
+// whatever a request says.
 func (w *web) seen(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if w.checks.PublicOrigin != nil && !fromHostedCode(request) {
-			if origin, err := w.checks.PublicOrigin(request); err == nil {
+		if w.checks.KnownOrigin != nil && !fromHostedCode(request) {
+			if origin := w.checks.KnownOrigin(request, false); origin != "" {
 				if was, _ := w.seenOrigin.Load().(string); was != origin {
 					w.seenOrigin.Store(origin)
 				}

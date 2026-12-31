@@ -6,6 +6,7 @@ import (
 
 	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
+	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
 // canvasesCopyOrFill is canvases.copy, or with "into" a canvas filled in
@@ -43,6 +44,9 @@ func (w *web) canvasesCopyOrFill(ctx context.Context, call *slackapi.Call) (slac
 	changes := []canvasdoc.Change{
 		{Operation: "rename", Blocks: canvas.Title, Cover: canvas.Cover},
 		{Operation: "replace", Blocks: canvasdoc.Fresh(canvas.Blocks)},
+	}
+	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.CarryBroughtThing(target.ID, file.ID) }); err != nil {
+		return nil, err
 	}
 	if err := w.canvases.change(ctx, me, target, changes); err != nil {
 		return nil, badContent("canvas_editing_failed", err)

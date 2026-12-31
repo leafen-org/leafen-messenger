@@ -25,7 +25,7 @@ import (
 func (w *web) registerConnectTeams(api *slackapi.API) {
 	api.Handle(teamExternalTeamsListMethod, reading(w.externalTeamsList))
 	api.Handle(teamExternalTeamsDisconnectMethod, changing(w.externalTeamsDisconnect))
-	api.Handle("admin.conversations.disconnectShared", changing(w.disconnectShared))
+	api.Handle(adminConversationsDisconnectSharedMethod, changing(w.disconnectShared))
 	api.Handle(conversationsExternalInvitePermissionsSetMethod, changing(w.externalInvitePermissions))
 	api.Handle("users.discoverableContacts.lookup", reading(w.discoverableContacts))
 }
@@ -242,7 +242,7 @@ func (w *web) externalTeamsDisconnect(ctx context.Context, call *slackapi.Call) 
 		return nil, err
 	}
 	// The other side is cut off too, after what it was told of each channel.
-	w.outbox.put(serverTarget+server, map[string]any{"op": "team.disconnected"})
+	w.outbox.put(serverTarget+server, map[string]any{"op": store.TeamCut})
 	w.federation.send(server)
 	w.canvases.recheckPasses(server)
 	w.forgetProfiles(ctx, me.data, server)

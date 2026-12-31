@@ -137,17 +137,17 @@ func (w *web) keepStreamed(ctx context.Context, me caller, one *streamed, before
 
 // streamDone tells a message written piece by piece is whole: it is news
 // now, and its thread's session waits again.
-func (w *web) streamDone(ctx context.Context, me caller, one *streamed, ts int64) (map[string]any, error) {
+func (w *web) streamDone(ctx context.Context, me caller, one *streamed, ts int64) (messageWire, error) {
 	after, err := me.data.Message(ctx, one.channel.PK, ts)
 	if err != nil {
-		return nil, err
+		return messageWire{}, err
 	}
 	people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{me.user.PK})
 	if err != nil {
-		return nil, err
+		return messageWire{}, err
 	}
-	object := messageObject(after, people, me.workspace.ID)
-	w.messagePosted(ctx, me, one.channel, object)
+	object := messageRecord(after, people, me.workspace.ID)
+	w.messagePosted(ctx, me, one.channel, slackapi.Fields(object))
 	w.streamSession(ctx, me, one.channel, one.thread, "active")
 	return object, nil
 }

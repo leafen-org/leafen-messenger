@@ -22,6 +22,7 @@ import { useRead } from "../useRead";
 import { useEscCloses, VersionDays, versionWhen, type Entry } from "../VersionDays";
 import type { Words } from "../words";
 import { canvasExtensions } from "./schema";
+import { useSideUnder } from "./sideUnder";
 import { WithTalks } from "./talkWords";
 import { noted } from "../namesSaid";
 
@@ -102,7 +103,7 @@ export function CanvasHistory(props: {
   const whose = entry && { name: names[entry.user] ?? "", when: versionWhen(t, language, entry.at) };
   // The newest is how it stands now: nothing to put back.
   const newest = read.items[0]?.version;
-  const past = at !== undefined && at !== newest;
+  const past = at !== undefined && at !== newest, under = useSideUnder();
   const version = whose && noted(whose.name, whose.when);
   const restore = async () => {
     setAsking(false);
@@ -114,7 +115,7 @@ export function CanvasHistory(props: {
   return (
     <div className="m-canvas-whole">
       {props.head?.(whose ? `${whose.name}, ${whose.when}` : "")}
-      <div className="m-canvas-with">
+      <div className="m-canvas-with" {...under}>
         <div className="m-canvas m-canvas-past">
           <div className="m-canvas-page" ref={page} aria-busy={!why && at !== undefined && shown?.version !== at}>
             {props.over}

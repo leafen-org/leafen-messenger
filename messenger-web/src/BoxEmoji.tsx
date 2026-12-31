@@ -1,10 +1,10 @@
-// A message box's emoji button and the picker it opens, at the box's start
-// the emoji picked goes where the caret was as the button was pressed
+// A message box's emoji button and the picker it opens, over the line the
+// caret is in and as far along as it: the emoji picked goes where the caret was as the button was pressed
 // (Composer.tsx is the box).
 import { useRef, useState, type CSSProperties, type RefObject } from "react";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 
-import { caretToEnd } from "./boxWords";
+import { caretPlace, caretToEnd } from "./boxWords";
 import { choose, ensureLines, insertEmoji } from "./editing";
 import { emojiChar, ownEmojiPicture } from "./emoji";
 import { EmojiPicker } from "./EmojiPicker";
@@ -12,6 +12,10 @@ import * as I from "./icons";
 import { phoneKeys } from "./phone";
 import { Catch } from "./Under";
 import type { Words } from "./words";
+
+// How far over the caret's line the picker stands, how much of a low window is left beside it, and the least it is high:
+// where the room over the line is less than it is, it comes down over that, whole in the window (useShiftedIn).
+const OVER = 6, LEFT = 200, LEAST = 320;
 
 /** The button, where the box's tools are, and the picker, where it opens over the box. */
 export function useBoxEmoji(o: { t: Words; editor: RefObject<HTMLDivElement | null>; onPicked: () => void }) {
@@ -25,12 +29,15 @@ export function useBoxEmoji(o: { t: Words; editor: RefObject<HTMLDivElement | nu
       aria-label={t("emoji")}
       title={t("emoji")}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => {
+      onClick={() => {
         const selection = window.getSelection();
         range.current = selection && selection.rangeCount > 0 && editor.current?.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
-        // At the box's start, and over what is written in it.
-        const box = (event.currentTarget.closest(".m-composer") ?? event.currentTarget).getBoundingClientRect(), words = editor.current?.getBoundingClientRect() ?? box;
-        setAt({ position: "fixed", insetInlineStart: sidesOf(box).start - 4, bottom: window.innerHeight - words.top });
+        const words = editor.current;
+        if (!words) return;
+        // At the box's start for a caret at its line's, and from there as far along as the caret.
+        const box = sidesOf((words.closest(".m-composer") ?? words).getBoundingClientRect()).start, caret = caretPlace(words, range.current);
+        const along = caret.start - sidesOf(words.getBoundingClientRect()).start - parseFloat(getComputedStyle(words).paddingInlineStart);
+        setAt({ position: "fixed", insetInlineStart: box - 4 + along, bottom: window.innerHeight - caret.top + OVER, maxHeight: Math.max(LEAST, window.innerHeight - LEFT) });
       }}
     >
       <I.Smile size={18} />

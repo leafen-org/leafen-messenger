@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"slices"
 
 	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
@@ -172,7 +171,7 @@ func (w *web) tellDocumentMentions(ctx context.Context, data *store.Store, file 
 		if one.installation.Org != file.Org || one.installation.BotUser == 0 {
 			continue
 		}
-		if asBot, _ := one.manifest.Hears("app_mention"); !asBot || !slices.Contains(one.installation.BotScopes, eventScopes["app_mention"]) {
+		if !one.hearsItsName() {
 			continue
 		}
 		hearing[one.bot.ID] = append(hearing[one.bot.ID], one)

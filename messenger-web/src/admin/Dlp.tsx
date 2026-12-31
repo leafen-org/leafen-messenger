@@ -3,10 +3,11 @@
 import { useState } from "react";
 
 import { sayCant, sayWhy } from "./adminCalls";
-import { callMethod, list } from "./adminCalls";
+import { callMethod, list, nextCursor } from "./adminCalls";
 import { AT, ChannelWordsOf } from "../channelMark";
 import { Confirm, Over } from "../Confirm";
 import { whyWords } from "../FailedLine";
+import { staysOf } from "../fileStays";
 import * as I from "../icons";
 import { useLive } from "../liveBus";
 import { PageTabs } from "../PickOne";
@@ -14,17 +15,10 @@ import { ReadEnd } from "../ReadEnd";
 import { useRead } from "../useRead";
 import type { Word } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
+import type { DlpAlert as Alert, DlpRule as Rule } from "../adminSecurityWire.generated";
 
-type Conditions = { kinds?: string[]; words?: string[]; patterns?: string[]; direct?: boolean };
-type Rule = { id: string; name: string; conditions: Conditions; action: "alert" | "warn" | "tombstone"; notice?: string; is_enabled: boolean; alerts: number };
 // What each action is called.
 const ACTIONS: Record<Rule["action"], Word> = { alert: "dlpAlertOnly", warn: "dlpWarn", tombstone: "dlpHide" };
-type Alert = {
-  id: string; rule: string; user?: string; found: string; text?: string; action: string;
-  channel?: string; channel_name?: string; channel_kind?: string; date_created: number; date_resolved: number;
-  // The file or the canvas it was found in, and where a hidden file opens for administrators.
-  file?: { id: string; title: string; name: string; kind: "file" | "canvas"; url_private_download?: string };
-};
 
 const KINDS: [string, Word][] = [["card", "dlpCard"], ["korean_id", "dlpKoreanId"], ["us_ssn", "dlpSsn"], ["iban", "dlpIban"], ["email", "dlpEmail"], ["aws_key", "dlpAws"], ["secret_key", "dlpSecret"]];
 // What an alert is of: how it is seen while hidden, and deleted.
@@ -39,11 +33,11 @@ export default function Dlp(props: AdminShared) {
   const [dropping, setDropping] = useState<Rule | null>(null);
   const alerts = useRead<Alert>("alerts", async (cursor) => {
     const answer = await callMethod("admin.dlp.alerts.list", cursor ? { cursor } : {});
-    return answer.ok ? { items: list<Alert>(answer, "alerts") ?? [], next: String((answer.response_metadata as { next_cursor?: string })?.next_cursor ?? "") } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "alerts") ?? [], next: nextCursor(answer) } : { why: answer.error };
   });
   const rules = useRead<Rule>("rules", async () => {
     const answer = await callMethod("admin.dlp.rules.list");
-    return answer.ok ? { items: list<Rule>(answer, "rules") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "rules") ?? [], next: "" } : { why: answer.error };
   });
   useLive((event) => {
     if (event.type === "dlp_alert") (alerts.reload(), rules.reload());
@@ -77,7 +71,7 @@ export default function Dlp(props: AdminShared) {
                     {one.found}
                     {one.file && <div className="m-dim">{one.file.title || one.file.name}</div>}
                     {one.text && <details><summary>{t(SEEN[one.file?.kind ?? "message"]!)}</summary>{one.text}</details>}
-                    {one.file?.url_private_download && <div><a href={one.file.url_private_download} download={one.file.name}>{t("dlpSeeFile")}</a></div>}
+                    {one.file?.url_private_download && !staysOf(one.file.url_private_download) && <div><a href={one.file.url_private_download} download={one.file.name}>{t("dlpSeeFile")}</a></div>}
                   </td>
                   <td>
                     {one.date_resolved ? t(DONE[one.action] ?? "dlpDismissed") : (

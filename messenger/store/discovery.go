@@ -93,10 +93,24 @@ func (store *Store) ConversationsOf(ctx context.Context, org string, people []in
 	return list, rows.Err()
 }
 
+// givenPeople says whether a canvas or a list, f, is one of some people's (a
+// query of their numbers): they made it, were given it themselves, or wrote in
+// it, what it says now or what a version of it said.
+func givenPeople(people string) string {
+	return `(f.user IN (` + people + `)
+		OR EXISTS (SELECT 1 FROM file_access WHERE file = f.pk AND user IN (` + people + `))
+		OR EXISTS (SELECT 1 FROM canvases WHERE file = f.pk AND edited_by IN (` + people + `))
+		OR EXISTS (SELECT 1 FROM canvas_versions WHERE canvas = f.pk AND edited_by IN (` + people + `))
+		OR EXISTS (SELECT 1 FROM lists WHERE file = f.pk AND edited_by IN (` + people + `))
+		OR EXISTS (SELECT 1 FROM list_versions WHERE list = f.pk AND edited_by IN (` + people + `))
+		OR EXISTS (SELECT 1 FROM list_items WHERE list = f.pk AND (created_by IN (` + people + `) OR updated_by IN (` + people + `))))`
+}
+
 // GivenIn are the canvases and lists of people and conversations of an
-// organization that were there between two times (Unix seconds) — theirs,
-// given to them or in their messages —, deleted ones a hold or a rule keeps
-// among them, by when they were made.
+// organization that were there between two times (Unix seconds) — theirs
+// (givenPeople), in their messages or with a comment of theirs —, deleted ones
+// a hold or a rule keeps among them, or only what was said of them, by when
+// they were made.
 func (store *Store) GivenIn(ctx context.Context, org string, people, conversations []int64, from, to int64) ([]File, error) {
 	users, err := json.Marshal(append([]int64{}, people...))
 	if err != nil {
@@ -106,8 +120,12 @@ func (store *Store) GivenIn(ctx context.Context, org string, people, conversatio
 	if err != nil {
 		return nil, err
 	}
-	rows, err := store.db.QueryContext(ctx, `SELECT `+fileColumns+` FROM files AS f WHERE f.org = ?1 AND f.filetype IN `+givenKinds+` AND `+hasContent+`
-		AND f.created_at < ?5 AND f.updated_at >= ?4 AND (f.user IN (SELECT value FROM json_each(?2)) OR f.home IN (SELECT value FROM json_each(?3))
+	rows, err := store.db.QueryContext(ctx, `SELECT `+fileColumns+` FROM files AS f WHERE f.org = ?1 AND f.filetype IN `+givenKinds+` AND (`+hasContent+` OR EXISTS (SELECT 1 FROM file_comments_kept WHERE file = f.pk))
+		AND f.created_at < ?5 AND (f.updated_at >= ?4 OR EXISTS (SELECT 1 FROM file_comments WHERE file = f.pk AND created_at >= ?4 * 1000)
+			OR EXISTS (SELECT 1 FROM file_comments_kept WHERE file = f.pk AND until >= ?4 * 1000))
+		AND (`+givenPeople(`SELECT value FROM json_each(?2)`)+` OR f.home IN (SELECT value FROM json_each(?3))
+			OR EXISTS (SELECT 1 FROM file_comments WHERE file = f.pk AND user IN (SELECT value FROM json_each(?2)))
+			OR EXISTS (SELECT 1 FROM file_comments_kept WHERE file = f.pk AND user IN (SELECT value FROM json_each(?2)))
 			OR EXISTS (SELECT 1 FROM file_access WHERE file = f.pk AND conversation IN (SELECT value FROM json_each(?3)))
 			OR EXISTS (SELECT 1 FROM file_shares WHERE file = f.pk AND conversation IN (SELECT value FROM json_each(?3)))) ORDER BY f.created_at, f.pk`,
 		org, string(users), string(places), from, to)

@@ -27,10 +27,19 @@ func (c *mcpCaller) writer(ctx context.Context, message map[string]any) (name, i
 	return cmpOr(mcpArg(message, "username"), mcpArg(message, "bot_id")), ""
 }
 
-// words are a message's: its text, or in brackets what it is for a line of
-// the conversation's own, as someone joining, and the app it was sent by.
-func (c *mcpCaller) words(message map[string]any) string {
-	text := plainMarks.Replace(mcpArg(message, "text"))
+// words are a message's: its text and its cards' words, or in brackets what it is
+// for a line of the conversation's own, as someone joining — with what its files
+// are called (files), where no line of their own says it —, and the app it was
+// sent by.
+func (c *mcpCaller) words(ctx context.Context, message map[string]any, files string) string {
+	text := mcpArg(message, "text")
+	if cards := cmpOr(mcpArg(message, "cards"), cardsSaid(ctx, c.as, message, true)); cards != "" {
+		text = strings.TrimPrefix(text+"\n"+cards, "\n")
+	}
+	text = plainMarks.Replace(text)
+	if files != "" {
+		text = strings.TrimPrefix(text+" "+files, " ")
+	}
 	if kind := mcpArg(message, "subtype"); text == "" && kind != "" {
 		text = "(" + strings.ReplaceAll(kind, "_", " ") + ")"
 	}
@@ -40,14 +49,24 @@ func (c *mcpCaller) words(message map[string]any) string {
 	return text
 }
 
+// brief is all a message says where nothing is said of it beside its words.
+func (c *mcpCaller) brief(ctx context.Context, message map[string]any) string {
+	return c.words(ctx, message, filesInLine(objects(message["files"])))
+}
+
 // around are a message's files, its thread and the reactions on it.
 func (c *mcpCaller) around(ctx context.Context, message map[string]any) string {
 	said := ""
-	files, _ := message["files"].([]any)
-	named := []string{}
-	for _, one := range files {
-		file, _ := one.(map[string]any)
-		named = append(named, mcpArg(file, "name")+" (ID: "+mcpArg(file, "id")+", "+mcpArg(file, "mimetype")+", "+mcpArg(file, "size")+" Bytes)")
+	named, unnamed := []string{}, 0
+	for _, file := range objects(message["files"]) {
+		if called := fileCalled(file); called != "" {
+			named = append(named, called+" (ID: "+mcpArg(file, "id")+", "+mcpArg(file, "mimetype")+", "+mcpArg(file, "size")+" Bytes)")
+		} else {
+			unnamed++
+		}
+	}
+	if unnamed > 0 {
+		named = append(named, unnamedFiles(unnamed))
 	}
 	if len(named) > 0 {
 		said += "\n> Files: " + strings.Join(named, ", ")
@@ -91,15 +110,15 @@ func mcpReadChannel(ctx context.Context, c *mcpCaller, args map[string]any) (str
 	messages, _ := answer["messages"].([]any)
 	for _, one := range messages {
 		message, _ := one.(map[string]any)
-		ts, words := mcpArg(message, "ts"), c.words(message)
+		ts, brief := mcpArg(message, "ts"), c.brief(ctx, message)
 		name, id := c.writer(ctx, message)
 		switch {
 		case mcpArg(args, "response_format") != "concise":
-			said = append(said, "=== Message from "+name+" ("+id+") at "+c.when(ctx, ts)+" ===\nMessage TS: "+ts+"\n"+mcpQuoted(words)+c.around(ctx, message))
-		case strings.Contains(words, "\n"):
-			said = append(said, name+": ["+c.when(ctx, ts)+"]\n"+mcpQuoted(words))
+			said = append(said, "=== Message from "+name+" ("+id+") at "+c.when(ctx, ts)+" ===\nMessage TS: "+ts+"\n"+mcpQuoted(c.words(ctx, message, ""))+c.around(ctx, message))
+		case strings.Contains(brief, "\n"):
+			said = append(said, name+": ["+c.when(ctx, ts)+"]\n"+mcpQuoted(brief))
 		default:
-			said = append(said, name+": "+words+" ["+c.when(ctx, ts)+"]")
+			said = append(said, name+": "+brief+" ["+c.when(ctx, ts)+"]")
 		}
 	}
 	if len(said) == 0 {
@@ -130,9 +149,9 @@ func mcpReadThread(ctx context.Context, c *mcpCaller, args map[string]any) (stri
 	// One of them in full, and in brief.
 	full := func(message map[string]any) string {
 		name, id := c.writer(ctx, message)
-		return "From: " + name + " (" + id + ")\nTime: " + c.when(ctx, mcpArg(message, "ts")) + "\nMessage TS: " + mcpArg(message, "ts") + "\n" + mcpQuoted(c.words(message)) + c.around(ctx, message) + "\n"
+		return "From: " + name + " (" + id + ")\nTime: " + c.when(ctx, mcpArg(message, "ts")) + "\nMessage TS: " + mcpArg(message, "ts") + "\n" + mcpQuoted(c.words(ctx, message, "")) + c.around(ctx, message) + "\n"
 	}
-	brief := func(message map[string]any) string { return mcpQuoted(mcpQuoted(c.words(message))) + "\n" }
+	brief := func(message map[string]any) string { return mcpQuoted(mcpQuoted(c.brief(ctx, message))) + "\n" }
 	lines, replies, total := c.headed(ctx, channel), []map[string]any{}, 0
 	messages, _ := answer["messages"].([]any)
 	for _, one := range messages {
@@ -270,12 +289,12 @@ func mcpListPins(ctx context.Context, c *mcpCaller, args map[string]any) (string
 			place += " thread_ts=" + thread
 		}
 		pinned, _ := strconv.ParseInt(mcpArg(item, "created"), 10, 64)
-		words := []rune(c.words(message))
+		words := []rune(c.words(ctx, message, ""))
 		if len(words) > mostPinned {
 			words = append(words[:mostPinned], '…')
 		}
 		said += fmt.Sprintf("\n%d. Message %s from %s, pinned by %s at %s\n   %s", at+1, place, wrote, c.person(ctx, mcpArg(item, "created_by")).identified(),
-			time.Unix(pinned, 0).UTC().Format("2006-01-02 15:04 UTC"), strings.ReplaceAll(mcpQuoted(string(words)), "\n", "\n   "))
+			time.Unix(pinned, 0).UTC().Format("2006-01-02 15:04 UTC"), strings.ReplaceAll(mcpQuoted(string(words))+c.around(ctx, message), "\n", "\n   "))
 	}
 	if left := len(items) - limit; left > 0 {
 		said += fmt.Sprintf("\n\n%d more are pinned: give a larger limit to see them.", left)

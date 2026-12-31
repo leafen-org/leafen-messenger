@@ -18,7 +18,7 @@ import (
 // Invitations are what the server asks and tells of the messenger's
 // invitations, for its registration (account.Invitations).
 func (service *Service) Invitations() account.Invitations {
-	return account.Invitations{Waits: service.inviteWaits, Ended: service.inviteEnded, Arrived: service.inviteArrived}
+	return account.Invitations{Waits: service.inviteWaits, Ended: service.inviteEnded, TakenOut: service.inviteTakenOut, Arrived: service.inviteArrived}
 }
 
 func (service *Service) inviteWaits(ctx context.Context, id string) (bool, error) {
@@ -89,6 +89,29 @@ func (service *Service) inviteEnded(ctx context.Context, id, userID string) (acc
 	return "", nil
 }
 
+// inviteTakenOut says whether another took the account that opens an
+// invitation out of its workspace since it was made: deactivated there, or a
+// guest whose time ran out. It gives them nothing back then — an
+// administrator does, or an invitation made after. Whoever left by themselves
+// comes back by the one they have.
+func (service *Service) inviteTakenOut(ctx context.Context, id, userID string) (bool, error) {
+	data := service.Data()
+	if data == nil {
+		return false, errNotOpen
+	}
+	invite, err := data.InviteByID(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	user, err := data.UserOfAccount(ctx, userID)
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return data.TakenOutSince(ctx, invite.Workspace, user, invite.CreatedAt)
+}
+
 // comesAs is the role an invitation lets someone in with: what they were made
 // since (stands, "" for nobody), or a guest where the invitation says one.
 func comesAs(invite store.Invite, stands string) string {
@@ -129,7 +152,7 @@ func (service *Service) inviteArrived(ctx context.Context, arrival account.Arriv
 	}
 	var user store.User
 	var claimed []store.Claimed
-	fresh, looksAfter := false, false
+	fresh := false
 	joined := map[int64]int64{}
 	name, email := w.accountName(ctx, arrival.UserID)
 	if err := data.Write(ctx, func(writer *store.Writer) error {
@@ -157,11 +180,14 @@ func (service *Service) inviteArrived(ctx context.Context, arrival account.Arriv
 			if err != nil {
 				return err
 			}
-			as := comesAs(invite, stands)
+			as, err := writer.ComesAs(workspace.ID, user.PK, comesAs(invite, stands))
+			if err != nil {
+				return err
+			}
 			if isGuest(as) && !isGuest(stands) && invite.Invitee != 0 {
 				// Invited anew as a guest before the person was told: of the
 				// invitation's channels alone.
-				if _, err := writer.KeepOnly(invite.Invitee, workspace.Org, channels); err != nil {
+				if _, _, err := writer.KeepOnly(invite.Invitee, workspace.ID, channels); err != nil {
 					return err
 				}
 			} else if isGuest(as) && !isGuest(invite.Role) {
@@ -172,7 +198,6 @@ func (service *Service) inviteArrived(ctx context.Context, arrival account.Arriv
 			if err := writer.JoinWorkspace(workspace.ID, user.PK, as, now); err != nil {
 				return err
 			}
-			looksAfter = isAdmin(as)
 			if invite.GuestUntil != 0 && isGuest(as) {
 				if err := writer.GuestUntil(workspace.ID, user.PK, invite.GuestUntil); err != nil {
 					return err
@@ -194,6 +219,10 @@ func (service *Service) inviteArrived(ctx context.Context, arrival account.Arriv
 				return err
 			}
 			if member {
+				// Theirs by the invitation as well.
+				if err := writer.LetIn(workspace.ID, user.PK, channel); err != nil {
+					return err
+				}
 				continue
 			}
 			// One of another workspace than the invitation's isn't theirs to come
@@ -201,6 +230,9 @@ func (service *Service) inviteArrived(ctx context.Context, arrival account.Arriv
 			if err := writer.Join(channel, user.PK, now); errors.Is(err, store.ErrNotInPlaces) || errors.Is(err, store.ErrRestricted) {
 				continue
 			} else if err != nil {
+				return err
+			}
+			if err := writer.LetIn(workspace.ID, user.PK, channel); err != nil {
 				return err
 			}
 			if err := sayJoined(writer, []int64{channel}, user.PK, invite.InvitedBy, now, joined, shown, already...); err != nil {
@@ -230,10 +262,9 @@ func (service *Service) inviteArrived(ctx context.Context, arrival account.Arriv
 		w.people.tellCame(ctx, data, user, workspace)
 	}
 	w.people.announceJoins(ctx, data, user, workspace, joined)
-	w.invitesChanged(ctx, caller{data: data, user: user, workspace: workspace})
-	if looksAfter {
-		// @admins and @owners follow the roles.
-		if err := w.syncRoleGroups(ctx, caller{data: data, user: user, workspace: workspace}); err != nil {
+	w.invitesChanged(ctx, caller{data: data, user: user, workspace: workspace}, invite.InvitedBy)
+	if fresh {
+		if err := w.leadsCame(ctx, caller{data: data, user: user}, workspace, user.PK); err != nil {
 			return err
 		}
 	}

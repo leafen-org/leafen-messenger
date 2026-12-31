@@ -5,15 +5,15 @@
 import { useContext, useEffect, useState } from "react";
 
 import { useAccountMay } from "./accountMay";
-import { isDirect, useJoined } from "./channelNames";
+import { useActsIn, useAdministers } from "./adminPlaces";
+import { isDirect, useChannelPlaced, useJoined } from "./channelNames";
 import { useStays } from "./channelRules";
 import { useGuest } from "./guest";
 import { KitPlaceContext } from "./kit/screen";
 import type { MessageActions, ShownMessage } from "./Message";
 import { isOutsider } from "./outsiders";
-import { useNameRules } from "./quick";
-import { PeopleContext } from "./usePeople";
 import { useManagesWorkflow } from "./workflow/managed";
+import { EVERY, useRules } from "./workspaceRules";
 
 type Said = Pick<ShownMessage, "ts" | "user" | "bot" | "subtype" | "thread">;
 
@@ -21,12 +21,12 @@ type Said = Pick<ShownMessage, "ts" | "user" | "bot" | "subtype" | "thread">;
 // it was said.
 const ownWords = (message: Said, me: string) => message.user === me && !message.bot && message.subtype !== "me_message";
 
-/** Whether the reader deletes what they said themselves: a guest nothing, an administrator always, a member while the
+/** Whether the reader deletes what they said themselves in a conversation: a guest nothing, an administrator always, a member while the
  * workspace lets them. */
-export function useDeletesOwn(me: string): boolean {
-  const admin = useContext(PeopleContext).users[me]?.is_admin;
-  const { ownDeletes } = useNameRules();
-  return !useGuest() && (Boolean(admin) || ownDeletes);
+export function useDeletesOwn(me: string, channel: string): boolean {
+  const admin = useAdministers(me, channel);
+  const { ownDeletes } = useRules(useChannelPlaced(channel) || EVERY);
+  return !useGuest() && (admin || ownDeletes);
 }
 
 // How long a timer may wait, in milliseconds.
@@ -60,15 +60,15 @@ export function useRights(message: Said, actions?: Pick<MessageActions, "me" | "
   const here = useContext(KitPlaceContext)?.channel ?? "";
   const channel = actions?.channelOf?.(message.ts) || here;
   const stays = useStays(channel), joined = useJoined(channel);
-  const admin = useContext(PeopleContext).users[me]?.is_admin;
-  const deletesOwn = useDeletesOwn(me);
+  const admin = useAdministers(me, channel);
+  const deletesOwn = useDeletesOwn(me, channel);
   const words = ownWords(message, me) && !stays;
-  const { editMinutes, workflowEdits, workflowDeletes } = useNameRules();
+  const { editMinutes, workflowEdits, workflowDeletes } = useRules(useChannelPlaced(channel) || EVERY);
   const edit = useStillOpen(message.ts, words ? editMinutes : 0);
   const inChannel = Boolean(channel) && !isDirect(channel);
-  const guest = useGuest(), may = useAccountMay();
+  const guest = useGuest(), may = useAccountMay(useActsIn(channel));
   const manages = useManagesWorkflow(message.subtype === "bot_message" ? message.bot ?? "" : "") && !guest;
-  const theirs = Boolean(admin) && joined && inChannel && !isOutsider(message.user);
+  const theirs = admin && joined && inChannel && !isOutsider(message.user);
   const remove = message.bot ? may("delete_app_messages") && (theirs || (manages && workflowDeletes === "managers")) : message.user === me ? deletesOwn : theirs;
   const reply = Boolean(message.thread) && message.thread !== message.ts;
   return { channel, edit: edit || (manages && workflowEdits === "managers" && !stays), remove: remove && stays !== "archived", toChannel: words && reply && inChannel && Boolean(actions?.onBroadcast) };

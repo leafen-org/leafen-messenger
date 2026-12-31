@@ -129,7 +129,7 @@ func (w *web) unfurlLater(asked context.Context, me caller, channel store.Channe
 	}
 	pages, without := []string{}, withoutCards(blocks)
 	for _, link := range links {
-		if !without[link] {
+		if !without[link] && !without[unescaped.Replace(link)] {
 			pages = append(pages, link)
 		}
 	}
@@ -170,8 +170,28 @@ func (w *web) itsLink(ctx context.Context, link string) bool {
 // own services shows each reader its card as its service lets them (links.go),
 // one of the messenger's own is drawn for them, and a website the workspace
 // blocked shows nothing.
-func (w *web) unread(ctx context.Context, set settings, link string) bool {
-	return w.service.ownLink(ctx, link) || w.itsLink(ctx, link) || set.previewBlocked(link)
+func (w *web) unread(ctx context.Context, blocked settings, link string) bool {
+	return w.service.ownLink(ctx, link) || w.itsLink(ctx, link) || blocked.previewBlocked(link)
+}
+
+// previewsBlocked are the websites no previews are shown of in a conversation,
+// nil for one not said: all that any of the caller's workspaces it is in blocked.
+func (w *web) previewsBlocked(ctx context.Context, me caller, channel *store.Channel) (settings, error) {
+	together, places := settings{}, me.heldBy(nil)
+	if channel != nil {
+		var err error
+		if places, err = channelHolds(ctx, me, *channel); err != nil {
+			return together, err
+		}
+	}
+	for _, place := range places {
+		set, err := settingsOf(ctx, me.data, place)
+		if err != nil {
+			return together, err
+		}
+		together.BlockedPreviews = append(together.BlockedPreviews, set.BlockedPreviews...)
+	}
+	return together, nil
 }
 
 // hasCard says whether a message shows a card of the page: not of one that says
@@ -192,12 +212,12 @@ func (preview LinkPreview) siteOf(link string) string {
 
 func (w *web) unfurl(ctx context.Context, me caller, channel store.Channel, ts int64, links []string, read func(context.Context, string) (LinkPreview, error)) {
 	cards := map[string]map[string]any{}
-	set, err := settingsOf(ctx, me.data, me.workspace.ID)
+	blocked, err := w.previewsBlocked(ctx, me, &channel)
 	if err != nil {
 		return
 	}
 	for _, link := range links {
-		if w.unread(ctx, set, link) {
+		if w.unread(ctx, blocked, link) {
 			continue
 		}
 		// One that couldn't be read now leaves the preview the message has.
@@ -365,10 +385,13 @@ func (w *web) chatDeleteAttachment(ctx context.Context, call *slackapi.Call) (sl
 	// alone (block=link).
 	alone := arg(call, "block") == "link"
 	block := alone || flag(call, "block")
+	// Theirs to block where it stands: the channel's workspace's.
+	there := me
 	if block {
-		if person, err := me.data.PersonByID(ctx, me.workspace, me.user.ID); err != nil {
+		role := ""
+		if there, role, err = asIn(ctx, me, channel); err != nil {
 			return nil, err
-		} else if !isAdmin(person.Role) {
+		} else if !isAdmin(role) {
 			return nil, slackapi.Refuse("not_an_admin")
 		}
 	}
@@ -410,7 +433,7 @@ func (w *web) chatDeleteAttachment(ctx context.Context, call *slackapi.Call) (sl
 		w.announceChanged(ctx, me, channel, message, after)
 	}
 	if block {
-		if err := w.blockPreviews(ctx, me, link, alone); err != nil {
+		if err := w.blockPreviews(ctx, there, link, alone); err != nil {
 			return nil, err
 		}
 	}

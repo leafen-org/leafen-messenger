@@ -19,8 +19,8 @@ export default function DeleteWorkspace({ t, language, workspace, onPart }: Admi
     void callMethod("admin.workspace.deletion").then((answer) => {
       if (!answer.ok) return setWhy(whyWords(t, answer.error));
       if (!answer.can_delete) return setWhy(t("wsDeleteOwner"));
-      setApps(Number(answer.apps ?? 0));
-      setAction(String(answer.action));
+      setApps(answer.apps ?? 0);
+      setAction(answer.action ?? "");
     });
   }, [t]);
   const ready = apps !== null && known[0] && (apps === 0 || known[1]);

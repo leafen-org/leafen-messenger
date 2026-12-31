@@ -5,6 +5,7 @@
 import { useState } from "react";
 
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { Pick } from "../Pick";
 import { Under } from "../Under";
 import type { Word } from "../words";
@@ -118,16 +119,16 @@ export function SortChip(props: ChipProps) {
   // The window begins with a line whose field is still to be chosen.
   const [more, setMore] = useState(sorts.length === 0);
   const pick = (value: string, run: (id: string) => void) => (
-    <select value={value} aria-label={t("sortBy")} onChange={(event) => event.target.value && run(event.target.value)}>
+    <ListPick value={value} aria-label={t("sortBy")} onChange={(event) => event.target.value && run(event.target.value)}>
       {value === "" && <option value="">{t("sortBy")}</option>}
       {columns.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
-    </select>
+    </ListPick>
   );
   const order = (descending: boolean | undefined, run: (descending: boolean) => void) => (
-    <select value={descending ? "down" : "up"} aria-label={t("sortWord")} onChange={(event) => run(event.target.value === "down")}>
+    <ListPick value={descending ? "down" : "up"} aria-label={t("sortWord")} onChange={(event) => run(event.target.value === "down")}>
       <option value="up">{t("ascending")}</option>
       <option value="down">{t("descending")}</option>
-    </select>
+    </ListPick>
   );
   return (
     <ChipButton label={t("sortCount", { count: sorts.length })} on={props.on} open={props.open} onOpen={props.onOpen}>

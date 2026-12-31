@@ -22,14 +22,14 @@ import (
 
 func (w *web) registerAppApprovals(api *slackapi.API) {
 	api.Handle(appsRequestsAddMethod, changing(w.appAsked))
-	api.Handle("admin.apps.requests.list", reading(w.appPolicies("requested")))
-	api.Handle("admin.apps.approved.list", reading(w.appPolicies("approved")))
-	api.Handle("admin.apps.restricted.list", reading(w.appPolicies("restricted")))
-	api.Handle("admin.apps.requests.cancel", changing(w.appAskCanceled))
-	api.Handle("admin.apps.approve", changing(w.appDecided("approved")))
-	api.Handle("admin.apps.restrict", changing(w.appDecided("restricted")))
-	api.Handle("admin.apps.clearResolution", changing(w.appDecided("")))
-	api.Handle("admin.apps.uninstall", changing(w.adminUninstall))
+	api.Handle(adminAppsRequestsListMethod, reading(w.appPolicies("requested")))
+	api.Handle(adminAppsApprovedListMethod, reading(w.appPolicies("approved")))
+	api.Handle(adminAppsRestrictedListMethod, reading(w.appPolicies("restricted")))
+	api.Handle(adminAppsRequestsCancelMethod, changing(w.appAskCanceled))
+	api.Handle(adminAppsApproveMethod, changing(w.appDecided("approved")))
+	api.Handle(adminAppsRestrictMethod, changing(w.appDecided("restricted")))
+	api.Handle(adminAppsClearResolutionMethod, changing(w.appDecided("")))
+	api.Handle(adminAppsUninstallMethod, changing(w.adminUninstall))
 	w.registerOrgApps(api)
 	w.registerAppAccess(api)
 }
@@ -168,10 +168,11 @@ func (w *web) tellAppRequested(ctx context.Context, me caller, app store.App, as
 	if err != nil || json.Unmarshal([]byte(app.Manifest), &manifest) != nil {
 		return
 	}
-	request, err := appRequest(ctx, me, asked, manifest, people)
+	waiting, err := appRequest(ctx, me, asked, manifest, people)
 	if err != nil {
 		return
 	}
+	request := slackapi.Fields(waiting)
 	delete(request, "date_created")
 	request["enterprise"] = nil
 	request["app"] = map[string]any{"id": app.ID, "name": app.Name, "description": manifest.Display.Description,
@@ -182,31 +183,31 @@ func (w *web) tellAppRequested(ctx context.Context, me caller, app store.App, as
 // appRequest is a member's request for an app that waits, but for the app, as
 // the Web API lists it: who asks, for which workspace, what the app asks for,
 // why, and what the administrators said of it before, if they did.
-func appRequest(ctx context.Context, me caller, one store.AppPolicy, manifest appdoc.Manifest, people map[int64]store.Person) (map[string]any, error) {
+func appRequest(ctx context.Context, me caller, one store.AppPolicy, manifest appdoc.Manifest, people map[int64]store.Person) (appRequestWire, error) {
 	who := people[one.RequestedBy]
-	request := map[string]any{"id": appRequestID(one.ID), "message": one.Reason, "date_created": one.CreatedAt, "scopes": scopesAsked(manifest, one.Scopes),
-		"team": map[string]any{"id": me.workspace.ID, "name": me.workspace.Name, "domain": me.workspace.Domain},
-		"user": map[string]any{"id": who.ID, "name": who.RealName, "email": who.Profile.Email}}
+	request := appRequestWire{ID: appRequestID(one.ID), Message: one.Reason, DateCreated: one.CreatedAt, Scopes: scopesAsked(manifest, one.Scopes),
+		Team: appRequestTeamWire{ID: me.workspace.ID, Name: me.workspace.Name, Domain: me.workspace.Domain},
+		User: appRequestUserWire{ID: who.ID, Name: who.RealName, Email: who.Profile.Email}}
 	said, err := me.data.AppPolicyOf(ctx, me.workspace.ID, one.App)
 	if err != nil {
-		return nil, err
+		return request, err
 	}
 	if said.Status != "" {
-		request["previous_resolution"] = map[string]any{"status": said.Status, "scopes": scopesAsked(manifest, said.Scopes)}
+		request.PreviousResolution = &appResolutionWire{Status: said.Status, Scopes: scopesAsked(manifest, said.Scopes)}
 	}
 	return request, nil
 }
 
 // scopesAsked are scopes an app asks for as the Web API lists them: each with
 // whether it is for its bot or for people.
-func scopesAsked(manifest appdoc.Manifest, names []string) []map[string]any {
-	scopes := []map[string]any{}
+func scopesAsked(manifest appdoc.Manifest, names []string) []appScopeWire {
+	scopes := []appScopeWire{}
 	for _, name := range names {
 		kind := "user"
 		if slices.Contains(manifest.OAuth.Scopes.Bot, name) {
 			kind = "bot"
 		}
-		scopes = append(scopes, map[string]any{"name": name, "token_type": kind})
+		scopes = append(scopes, appScopeWire{Name: name, TokenType: kind})
 	}
 	return scopes
 }
@@ -239,7 +240,7 @@ func (w *web) appPolicies(status string) func(context.Context, *slackapi.Call) (
 		if len(list) > limit {
 			list, next = list[:limit], strconv.Itoa(max(0, after)+limit)
 		}
-		objects := []map[string]any{}
+		requests, decided := []appRequestWire{}, []decidedAppWire{}
 		for _, one := range list {
 			app, manifest, err := w.appHere(ctx, me, one.App)
 			refusal := &slackapi.Error{}
@@ -253,18 +254,27 @@ func (w *web) appPolicies(status string) func(context.Context, *slackapi.Call) (
 			if err != nil {
 				return nil, err
 			}
-			object := map[string]any{"scopes": scopesAsked(manifest, one.Scopes), "date_updated": one.DecidedAt,
-				"last_resolved_by": map[string]any{"actor_type": "user", "actor_id": people[one.DecidedBy].ID}}
+			object := appObject(app, manifest)
 			if status == "requested" {
-				if object, err = appRequest(ctx, me, one, manifest, people); err != nil {
+				request, err := appRequest(ctx, me, one, manifest, people)
+				if err != nil {
 					return nil, err
 				}
+				request.App = &object
+				requests = append(requests, request)
+				continue
 			}
-			object["app"] = appObject(app, manifest)
-			objects = append(objects, object)
+			decided = append(decided, decidedAppWire{App: object, Scopes: scopesAsked(manifest, one.Scopes), DateUpdated: one.DecidedAt,
+				LastResolvedBy: decidedByWire{ActorType: "user", ActorID: people[one.DecidedBy].ID}})
 		}
-		name := map[string]string{"requested": "app_requests", "approved": "approved_apps", "restricted": "restricted_apps"}[status]
-		return slackapi.Result{name: objects, "response_metadata": map[string]any{"next_cursor": next}}, nil
+		cursor := conversationsCursorWire{NextCursor: next}
+		switch status {
+		case "requested":
+			return slackapi.Answer(appRequestsAnswer{AppRequests: requests, ResponseMetadata: cursor}), nil
+		case "approved":
+			return slackapi.Answer(approvedAppsAnswer{ApprovedApps: decided, ResponseMetadata: cursor}), nil
+		}
+		return slackapi.Answer(restrictedAppsAnswer{RestrictedApps: decided, ResponseMetadata: cursor}), nil
 	}
 }
 

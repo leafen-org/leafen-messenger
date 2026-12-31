@@ -1,6 +1,7 @@
 package messenger
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"regexp"
@@ -38,8 +39,33 @@ var wordKinds = []string{"application/json", "application/xml", "application/x-s
 // editable says whether a file's words may be edited: one kept here, of a
 // kind that is words.
 func editable(file store.File) bool {
-	return !file.Given() && file.URL == "" && file.StoredKey != "" && file.Media == "" &&
-		(strings.HasPrefix(file.Mimetype, "text/") || slices.Contains(wordKinds, file.Mimetype))
+	return !file.Given() && file.URL == "" && file.StoredKey != "" && file.Media == "" && ofWords(file.Mimetype)
+}
+
+// ofWords says whether a kind of file is one of words.
+func ofWords(mimetype string) bool {
+	return strings.HasPrefix(mimetype, "text/") || slices.Contains(wordKinds, mimetype)
+}
+
+// wordLines is how many lines a file of words of some bytes in all has, by its
+// head, 0 where that isn't all of it or it is none: told with the file, so its
+// card has its first lines' room before they are read (fileText counts the same).
+func wordLines(mimetype string, size int64, head []byte) int64 {
+	if !ofWords(mimetype) || size > mostWords || int64(len(head)) < size || !readsAsWords(head) {
+		return 0
+	}
+	return int64(bytes.Count(head, []byte("\n"))) + 1
+}
+
+// readsAsWords says whether bytes are words, by as many as one answer holds.
+func readsAsWords(words []byte) bool {
+	if len(words) > fileTextMost {
+		words = words[:fileTextMost]
+		for cut := 0; cut < utf8.UTFMax && !utf8.Valid(words); cut++ {
+			words = words[:len(words)-1]
+		}
+	}
+	return utf8.Valid(words) && !slices.Contains(words, 0)
 }
 
 // wordsEditable says whether a file's words may be edited here as they
@@ -151,7 +177,11 @@ func (w *web) filesEdit(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 			}
 		}
 		if rewritten {
-			return writer.SetFileContent(file, edited.StoredKey, edited.Size, w.now())
+			if err := writer.SetFileContent(file, edited.StoredKey, edited.Size, w.now()); err != nil {
+				return err
+			}
+			edited.Lines = wordLines(file.Mimetype, edited.Size, []byte(words))
+			return writer.SetFileLines(file.PK, edited.StoredKey, edited.Lines)
 		}
 		return nil
 	})

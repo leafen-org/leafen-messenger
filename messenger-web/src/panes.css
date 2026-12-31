@@ -373,7 +373,7 @@
 }
 .m-dms-title > .m-menu {
   inset-inline: -13px auto;
-  min-width: 322px;
+  min-width: min(322px, 100vw - 18px);
 }
 /* "빠진 사람은 없나요?": 20px around it, its whale 30px before the words,
    an outlined button 8px under them, a line under it all. */

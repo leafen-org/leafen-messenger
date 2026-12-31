@@ -1,0 +1,7 @@
+/* The workspaces someone of the organization is in, one a line where there are several. */
+.m-org-people-in {
+  min-width: 180px;
+}
+.m-org-people-in > span {
+  display: block;
+}

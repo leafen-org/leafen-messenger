@@ -5,6 +5,7 @@
 // both (✕).
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
+import { useKeysBack } from "./paneKeys";
 import { usePaneOver } from "./paneRoom";
 
 type Side = { close: () => void };
@@ -17,11 +18,13 @@ const listen = (one: () => void) => (told.add(one), () => void told.delete(one))
 /** Closes the pane over a view's own side, for what is opened there again. */
 export const uncover = () => pane?.close();
 
-/** What a canvas or a list has open at its own end ("" for nothing); whether it is seen. */
+/** What a canvas or a list has open at its own end ("" for nothing); whether it is seen. Closed, the keys are back at what
+ * it was opened from (paneKeys.ts). */
 export function useOwnSide(open: string, close: () => void): boolean {
   const now = useRef(close);
   now.current = close;
   const covered = useSyncExternalStore(listen, () => pane !== null);
+  useKeysBack(open || undefined);
   useLayoutEffect(() => {
     if (!open) return;
     uncover();

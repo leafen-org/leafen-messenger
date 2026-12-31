@@ -9,6 +9,7 @@
     { "goName": "usersConversations", "tsName": "conversations", "name": "users.conversations", "answer": "UsersConversationsAnswer" },
     { "goName": "usersIdentity", "tsName": "identity", "name": "users.identity", "answer": "UsersIdentityAnswer" },
     { "goName": "usersProfileGet", "tsName": "profileGet", "name": "users.profile.get", "answer": "UserProfileAnswer" },
+    { "goName": "usersProfileOutside", "tsName": "profileOutside", "name": "users.profile.outside", "answer": "UserProfileOutsideAnswer" },
     { "goName": "usersProfileSet", "tsName": "profileSet", "name": "users.profile.set", "answer": "UserProfileAnswer" },
     { "goName": "usersSetPhoto", "tsName": "setPhoto", "name": "users.setPhoto", "answer": ["UserPhotoAnswer", "UserOutsidePhotoAnswer"] },
     { "goName": "usersDeletePhoto", "tsName": "deletePhoto", "name": "users.deletePhoto", "answer": ["UserPhotoAnswer", "UserOutsidePhotoAnswer"] },
@@ -177,6 +178,33 @@
       "about": "Someone's profile: with what it says in the organization's own fields\nwhere it is read, without them where it was changed.",
       "fields": [
         { "goName": "Profile", "jsonName": "profile", "goType": "userProfileWire", "tsType": "UserProfile" }
+      ]
+    },
+    {
+      "goName": "userProfileOutsideAnswer",
+      "tsName": "UserProfileOutsideAnswer",
+      "about": "One's own profile as people of other organizations are told it\n(the messenger's own).",
+      "fields": [
+        { "goName": "Profile", "jsonName": "profile", "goType": "profileOutsideWire", "tsType": "ProfileOutside" }
+      ]
+    },
+    {
+      "goName": "profileOutsideWire",
+      "tsName": "ProfileOutside",
+      "about": "What a workspace lets out of a profile: a name alone, or the\nstandard work details too.",
+      "fields": [
+        { "goName": "DND", "jsonName": "dnd", "goType": "map[string]string", "tsType": "Record<string, string>", "optional": true, "about": "Their Do Not Disturb, told with the details." },
+        { "goName": "DisplayName", "jsonName": "display_name", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string", "optional": true, "about": "Let out by no workspace yet: absent." },
+        { "goName": "NamePronunciation", "jsonName": "name_pronunciation", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Pronouns", "jsonName": "pronouns", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "RealName", "jsonName": "real_name", "goType": "string", "tsType": "string" },
+        { "goName": "StatusEmoji", "jsonName": "status_emoji", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "StatusExpiration", "jsonName": "status_expiration", "goType": "int64", "tsType": "number", "optional": true },
+        { "goName": "StatusText", "jsonName": "status_text", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "StatusTextCanonical", "jsonName": "status_text_canonical", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "TZ", "jsonName": "tz", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string", "optional": true }
       ]
     },
     {

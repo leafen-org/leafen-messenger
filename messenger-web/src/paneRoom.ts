@@ -1,5 +1,7 @@
 // How the panel under the top bar shares its width: the sidebar 24% of it (180
-// to 450px) until its edge is dragged; a thread, a profile or another pane
+// to 450px) until its edge is dragged, a tab's list in its place as wide as it
+// says, both leaving the conversation its 400px as the window narrows (which
+// its name and its buttons need); a thread, a profile or another pane
 // beside the conversation 40% of what the sidebar leaves, never under 300px,
 // until its edge is dragged too (kept in this browser, the conversation keeping
 // 400px). Where that would leave the conversation less than 400px the pane
@@ -20,9 +22,11 @@ import { useNarrow } from "./phone";
 const AROUND = 76;
 // A pane's share of what the sidebar leaves.
 const PANE = { share: 0.4, least: 300 };
-const CONVERSATION = 400;
-// What a tab's list leaves the view beside it.
-const VIEW = 300;
+export const CONVERSATION = 400;
+// How narrow a tab's list goes.
+export const LIST_LEAST = 320;
+/** How wide what stands before the conversation may go: no narrower than its own least, the conversation keeping its. */
+export const mostBefore = (least: number, panel = window.innerWidth - AROUND) => Math.max(least, panel - CONVERSATION);
 
 /** How wide the panel is, as the window is made wider or narrower. */
 export const usePanelWidth = () =>
@@ -36,12 +40,13 @@ export const within = (value: number, least: number, most: number) => Math.min(m
 const SIDEBAR_WIDTH = "sidebar-width";
 /** How narrow and wide the home sidebar goes. */
 export const SIDEBAR = { share: 0.24, least: 180, most: 450 };
+export const sidebarMost = (panel?: number) => Math.min(SIDEBAR.most, mostBefore(SIDEBAR.least, panel));
 
 /** The home sidebar's width — its share of the window until its edge is dragged —, and keeping a new one. */
 export function useSidebarWidth(): [number, (width: number) => void] {
-  const share = usePanelWidth() * SIDEBAR.share;
-  const width = Number(useKept(SIDEBAR_WIDTH)) || share;
-  return [within(width, SIDEBAR.least, SIDEBAR.most), (next) => keep(SIDEBAR_WIDTH, String(within(next, SIDEBAR.least, SIDEBAR.most)))];
+  const panel = usePanelWidth();
+  const width = Number(useKept(SIDEBAR_WIDTH)) || panel * SIDEBAR.share;
+  return [within(width, SIDEBAR.least, sidebarMost(panel)), (next) => keep(SIDEBAR_WIDTH, String(within(next, SIDEBAR.least, SIDEBAR.most)))];
 }
 
 const PANE_WIDTH = "pane-width";
@@ -56,13 +61,13 @@ export function usePaneWidth(): [number, (width: number) => void] {
 
 /** The panel's columns: the sidebar's width, or a tab's list in its place,
  * and whether a pane stands beside the conversation. over says the pane has
- * taken the conversation's place. */
-export function usePaneRoom(o: { list?: number; pane: boolean; staying?: number }): { over: boolean; style: CSSProperties } {
+ * taken the conversation's place; list, how wide the tab's list is. */
+export function usePaneRoom(o: { list?: number; pane: boolean; staying?: number }): { over: boolean; list?: number; style: CSSProperties } {
   const panel = usePanelWidth();
   const [sidebar] = useSidebarWidth();
   const [kept] = usePaneWidth();
   const phone = useNarrow();
-  const list = o.list === undefined ? undefined : Math.min(o.list, Math.max(320, panel - VIEW));
+  const list = o.list === undefined ? undefined : Math.min(o.list, mostBefore(LIST_LEAST, panel));
   const left = panel - (list ?? sidebar);
   const over = o.pane && !phone && o.staying === undefined && left < CONVERSATION + PANE.least;
   const least = o.staying ?? PANE.least;
@@ -74,6 +79,7 @@ export function usePaneRoom(o: { list?: number; pane: boolean; staying?: number 
   const last = o.pane && !over ? ` max(${least}px, ${width})` : "";
   return {
     over,
+    list,
     style: {
       "--sidebar-width": `${sidebar}px`, ...(kept ? { "--pane-width": `${kept}px` } : {}),
       gridTemplateColumns: `${first} minmax(0, 1fr)${last}`,

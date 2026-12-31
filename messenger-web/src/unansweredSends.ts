@@ -9,6 +9,7 @@
 import { loadSession } from "@leafen/shared-web/authSessionStore";
 import { changeWritten, readWritten } from "@leafen/shared-web/writtenHere";
 
+import { goesBy } from "./renumbered";
 import type { Forwarding } from "./waitingFiles";
 
 /** A file a message goes with, up on the server already: what its upload is completed with, and what tells it here. A
@@ -53,6 +54,12 @@ export const goesByItself = (sent: Unanswered): boolean => !sent.refused && with
 /** Keeps a message by its ID until the server answers it; whether it is kept. */
 export function holdSend(by: string, client: string, sent: Unanswered): Promise<boolean> {
   return by ? changeWritten<Unanswered>(NAME, by, (all) => void (all[client] = sent)) : Promise.resolve(false);
+}
+
+/** A conversation goes by another ID (renumbered.ts): what was sent there is kept by that one. */
+export function settleSends(): void {
+  const by = signedIn();
+  if (by) void changeWritten<Unanswered>(NAME, by, (all) => Object.values(all).forEach((sent) => void (sent.channel = goesBy(sent.channel))));
 }
 
 /** An account's messages here, in the order they were sent. */

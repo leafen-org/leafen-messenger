@@ -71,7 +71,8 @@ func TestCanvasTooDeep(t *testing.T) {
 	last := open()
 	within, first = edit(last, 5_000)
 	last.send(t, ygosync.EncodeUpdate(within))
-	last.send(t, ygosync.EncodeUpdate(first))
+	// It may be let go already, by what came before what it stands on.
+	_ = last.socket.WriteMessage(2, append([]byte{0}, ygosync.EncodeUpdate(first)...))
 	if code := <-last.ended; code != closedRefused {
 		t.Fatalf("what they stand on sent last: the screen ended with %d", code)
 	}

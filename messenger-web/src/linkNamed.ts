@@ -19,6 +19,9 @@ const NONE: LinkNamed = { title: "", icon: "" };
 // Typing stopped this long, the address is read; and the longest one kept before it was read is waited for.
 const TYPED_MS = 400;
 const WAIT_MS = 3000;
+/** The longest name a link is given, and a name no longer. */
+export const NAME_MOST = 80;
+export const cutName = (name: string) => [...name].slice(0, NAME_MOST).join("");
 // Each page on the web asked about once while this one is open.
 const reads = new Map<string, Promise<LinkNamed | null>>();
 
@@ -65,11 +68,32 @@ export function useLinkNamed(link: string, wait = TYPED_MS): LinkNamed {
   return known.link === link ? known.named : NONE;
 }
 
-/** What a kept link is called to the reader: as whoever kept it named it; one kept by its address alone, what it leads to
- * here is called, where they can open that. */
-export function useLinkCalled({ title, link }: { title: string; link: string }): string {
-  const asked = title === link && isHere(link);
-  const card = useServiceCards(asked ? [link] : [])[link];
-  const own = useLinkNamed(asked && ownAddress(link).kind !== "none" ? link : "", 0);
-  return (card?.can_open && card.title) || own.title || title;
+/** What kept links are called to the reader, in their order: as whoever kept one named it; one kept by its address alone
+ * ("" or itself), what it leads to here is called, where they can open that. */
+export function useLinksCalled(kept: { title: string; link: string }[]): string[] {
+  const asked = kept.filter(({ title, link }) => (!title || title === link) && isHere(link)).map(({ link }) => link);
+  const cards = useServiceCards(asked);
+  const own = asked.filter((link) => ownAddress(link).kind !== "none");
+  const [named, setNamed] = useState<Record<string, string>>({});
+  const key = own.join(" ");
+  useEffect(() => {
+    let live = true;
+    for (const link of own) void linkNamed(link).then(({ title }) => live && setNamed((now) => (now[link] === title ? now : { ...now, [link]: title })));
+    return () => void (live = false);
+  }, [key]);
+  return kept.map(({ title, link }) => {
+    const card = asked.includes(link) ? cards[link] : undefined;
+    return (card?.can_open && card.title) || (own.includes(link) && named[link]) || title || link;
+  });
+}
+
+/** The same of one. */
+export const useLinkCalled = (one: { title: string; link: string }): string => useLinksCalled([one])[0]!;
+
+/** A link as the reader keeps it somewhere, of its address and the name known of it: of this server's (own) by its address
+ * alone, title "", else by that name or its page's own. */
+export async function linkToKeep({ url, title, own }: { url: string; title: string; own?: boolean }): Promise<{ link: string; title: string }> {
+  if (own || isHere(url)) return { link: url, title: "" };
+  const said = title && title !== url ? title : await nameToKeep(url);
+  return { link: url, title: cutName(said) };
 }

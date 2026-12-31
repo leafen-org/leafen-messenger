@@ -9,7 +9,11 @@
     { "goName": "appsHostedUpload", "tsName": "upload", "name": "apps.hosted.upload", "answer": "HostedUploadAnswer" },
     { "goName": "appsHostedVariablesAdd", "tsName": "variablesAdd", "name": "apps.hosted.variables.add" },
     { "goName": "appsHostedVariablesList", "tsName": "variablesList", "name": "apps.hosted.variables.list", "answer": "HostedVariablesAnswer" },
-    { "goName": "appsHostedVariablesRemove", "tsName": "variablesRemove", "name": "apps.hosted.variables.remove" }
+    { "goName": "appsHostedVariablesRemove", "tsName": "variablesRemove", "name": "apps.hosted.variables.remove" },
+    { "goName": "appsHostedGenerateAuthTicket", "tsName": "generateAuthTicket", "name": "apps.hosted.generateAuthTicket", "answer": "AuthTicketAnswer" },
+    { "goName": "appsHostedAuthTicketAsk", "tsName": "authTicketAsk", "name": "apps.hosted.authTicket.ask", "answer": "AuthTicketAskAnswer" },
+    { "goName": "appsHostedAuthTicketAllow", "tsName": "authTicketAllow", "name": "apps.hosted.authTicket.allow", "answer": "AuthTicketAllowAnswer" },
+    { "goName": "appsHostedExchangeAuthTicket", "tsName": "exchangeAuthTicket", "name": "apps.hosted.exchangeAuthTicket", "answer": "CLITokenAnswer" }
   ],
   "records": [
     {
@@ -108,6 +112,48 @@
       "about": "The names of the variables an app's code reads, in order; never what\nthey hold.",
       "fields": [
         { "goName": "VariableNames", "jsonName": "variable_names", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "authTicketAnswer",
+      "tsName": "AuthTicketAnswer",
+      "about": "A ticket the apps' command line logs in by, which a person lets in on their screen.",
+      "fields": [
+        { "goName": "Ticket", "jsonName": "ticket", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "authTicketAskAnswer",
+      "tsName": "AuthTicketAskAnswer",
+      "about": "A ticket that waits for the person's yes: the organization it would log the\nCLI in to, where that is more than their workspace.",
+      "fields": [
+        { "goName": "OrgName", "jsonName": "org_name", "goType": "*string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "authTicketAllowAnswer",
+      "tsName": "AuthTicketAllowAnswer",
+      "about": "The code the CLI is to be given, once it was let in.",
+      "fields": [
+        { "goName": "Challenge", "jsonName": "challenge", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "cliTokenAnswer",
+      "tsName": "CLITokenAnswer",
+      "about": "What the CLI's ticket and its code are traded for: a configuration token of\ntwelve hours with the one it is got anew by, or a service token, which\nlasts until it is revoked and has neither of these; and where it works: a\nworkspace, or the whole organization.",
+      "fields": [
+        { "goName": "Token", "jsonName": "token", "goType": "string", "tsType": "string" },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Exp", "jsonName": "exp", "goType": "int64", "tsType": "number", "optional": true, "about": "When it runs out." },
+        { "goName": "Iat", "jsonName": "iat", "goType": "int64", "tsType": "number", "about": "When it was made." },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" },
+        { "goName": "IsReady", "jsonName": "is_ready", "goType": "bool", "tsType": "boolean", "about": "Always true." },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string", "about": "The workspace, or the organization." },
+        { "goName": "TeamName", "jsonName": "team_name", "goType": "string", "tsType": "string" },
+        { "goName": "TeamDomain", "jsonName": "team_domain", "goType": "string", "tsType": "string" },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "IsEnterpriseInstall", "jsonName": "is_enterprise_install", "goType": "bool", "tsType": "boolean", "optional": true }
       ]
     }
   ]

@@ -3,6 +3,7 @@
 // and the photo's windows (ProfilePhoto.tsx).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { askedAgain } from "./besidePane";
 import { callMethod } from "./api";
 import { EditProfile } from "./ProfileEdit";
 import { calledName } from "./personName";
@@ -44,7 +45,9 @@ export function useProfile(o: {
   say: (text: string) => void;
 }) {
   const { t } = o;
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, put] = useState<string | null>(null);
+  // Asked for again, it comes before what came over it (besidePane.ts).
+  const setOpen = (id: string | null) => (put(id), id && askedAgain("profile"));
   // The card: hovered, it goes as the pointer leaves; pressed (a mention),
   // it stays until a press beside it or Esc.
   const [card, setCard] = useState<{ id: string; anchor: DOMRect; pressed?: boolean; from?: Element | null } | null>(null);
@@ -65,13 +68,9 @@ export function useProfile(o: {
     kept.current = false;
     setCard({ id, anchor, pressed: true, from: byKeys() ? document.activeElement : null });
   };
-  // Pressed by the keys, the card has them, and what was pressed has them again as it closes.
+  // Pressed by the keys, the card has them (ProfileCard), and what was pressed has them again as it closes.
   const from = card?.from;
-  useEffect(() => {
-    if (!(from instanceof HTMLElement)) return;
-    document.querySelector<HTMLElement>(".m-profile-card button")?.focus();
-    return () => drawnAgain(from)?.focus({ preventScroll: true });
-  }, [from]);
+  useEffect(() => (from instanceof HTMLElement ? () => drawnAgain(from)?.focus({ preventScroll: true }) : undefined), [from]);
   const meUser = o.users[o.me];
   // With one whose account is deactivated no conversation is begun: what was
   // said before is opened, where they had one.
@@ -131,6 +130,7 @@ export function useProfile(o: {
           user={cardUser}
           channels={o.channels}
           anchor={card.anchor}
+          keys={from instanceof HTMLElement}
           onKeep={(keep) => {
             kept.current = keep;
             if (!keep) hover(null);
@@ -153,6 +153,6 @@ export function useProfile(o: {
     </>
   );
   // The card about to come over the name pressed doesn't: in a thread the name goes as this takes its place, and nothing would say the pointer left it.
-  const show = (id: string) => (window.clearTimeout(timer.current), setCard(null), setOpen(id));
+  const show = (id: string) => void (window.clearTimeout(timer.current), setCard(null), setOpen(id));
   return { at: open, open: show, close: () => setOpen(null), again: open ? () => show(open) : undefined, hover, pane, layer };
 }

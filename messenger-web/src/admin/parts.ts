@@ -5,11 +5,11 @@ import type { Word } from "../words";
 
 export type AdminPart = "workspaces" | "members" | "groups" | "invites" | "profiles" | "channels" | "apps" | "customize" | "holds" | "dlp" | "barriers" | "rules" | "about" | "thisWorkspace" | "slack" | "import" | "export" | "logs"
   | "analytics" | "analyticsMembers" | "analyticsChannels" | "security" | "accessLogs" | "advisor" | "deleteWorkspace" | "transferOwnership" | "connections" | "connectInvites" | "accountTypes"
-  | "orgOverview" | "orgWorkspaces" | "orgMembers" | "orgChannels" | "orgHuddles" | "orgWorkflows" | "orgAgents";
+  | "orgPeople" | "orgTransferOwnership" | "orgOverview" | "orgWorkspaces" | "orgMembers" | "orgChannels" | "orgHuddles" | "orgWorkflows" | "orgAgents";
 
 export const GROUPS: [Word, [AdminPart, Word][]][] = [
   // The organization's workspaces, first: an organization of several looks after them all from here.
-  ["adminWorkspaces", [["workspaces", "allWorkspacesPlain"]]],
+  ["adminWorkspaces", [["workspaces", "allWorkspacesPlain"], ["orgPeople", "orgPeople"]]],
   ["adminPeople", [["members", "adminMembers"], ["groups", "adminGroups"], ["invites", "adminInvites"], ["profiles", "adminProfiles"]]],
   ["adminSettings", [["rules", "adminRules"], ["about", "adminAbout"], ["customize", "adminCustomize"], ["channels", "adminChannels"], ["apps", "adminAppsTitle"], ["thisWorkspace", "twTitle"]]],
   // What is shared with other organizations.
@@ -26,9 +26,12 @@ export const GROUPS: [Word, [AdminPart, Word][]][] = [
 /** The whole organization's analytics. */
 export const ORG_ANALYTICS: AdminPart[] = ["orgOverview", "orgMembers", "orgChannels", "orgHuddles", "orgWorkspaces", "orgAgents", "orgWorkflows"];
 
-/** The parts that are the organization's, not a workspace's: its workspaces,
- * the company's groups and its own analytics. */
-export const ORG_PARTS: AdminPart[] = ["workspaces", "groups", ...ORG_ANALYTICS];
+/** Who looks after the whole organization of several workspaces, and handing it on. */
+export const ORG_ROLES: AdminPart[] = ["orgPeople", "orgTransferOwnership"];
+
+/** The parts that are the organization's, not a workspace's: its workspaces and
+ * people, the company's groups and its own analytics. */
+export const ORG_PARTS: AdminPart[] = ["workspaces", "groups", ...ORG_ROLES, ...ORG_ANALYTICS];
 
 // The organization's analytics by the words that tell them from a workspace's.
 const ORG_WORDS: Partial<Record<AdminPart, Word>> = {
@@ -36,7 +39,7 @@ const ORG_WORDS: Partial<Record<AdminPart, Word>> = {
 };
 
 // The pages listed nowhere: reached from the settings, or a member's row.
-const UNLISTED: Partial<Record<AdminPart, Word>> = { deleteWorkspace: "wsDelete", transferOwnership: "ownTransfer" };
+const UNLISTED: Partial<Record<AdminPart, Word>> = { deleteWorkspace: "wsDelete", transferOwnership: "ownTransfer", orgTransferOwnership: "orgTransfer" };
 
 /** The word a part goes by; the pages' own for one listed nowhere. */
 export function partWord(part: AdminPart): Word {

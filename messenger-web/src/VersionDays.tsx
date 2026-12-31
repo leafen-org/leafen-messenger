@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { fieldEscape } from "@leafen/shared-web/fieldKeyBoundary";
 import { dayLabel } from "./Message";
 import { clockShape } from "./myPrefs";
+import { useKeysBack } from "./paneKeys";
 import { Avatar } from "./ui";
 import type { Words } from "./words";
 
@@ -58,8 +59,10 @@ export function VersionDays(props: { t: Words; language: string; names: Record<s
 }
 
 /** Esc closes a history — before the screen's own Esc (the conversation read),
- * and after whatever menu or window stands over it. */
+ * and after whatever menu or window stands over it. Closed, the keys are back
+ * at what it was opened from (paneKeys.ts). */
 export function useEscCloses(onClose: () => void) {
+  useKeysBack("history");
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => {

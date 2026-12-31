@@ -53,8 +53,8 @@ export function SectionDialogs(props: { t: Words; sections: Sections; pickables:
         onClose={close}
         onDone={async (name, emoji) => {
           close();
-          // Said with an undo that calls it as it was; its emoji alone changed isn't.
-          if (!(await sx.update(section, { name, emoji })) || name === section.name) return;
+          // Said with an undo that calls it as it was: its emoji alone changed, or taken off, too.
+          if ((name === section.name && emoji === section.emoji) || !(await sx.update(section, { name, emoji }))) return;
           sx.say({ text: renamedWords(t, name, emoji), undo: () => (sx.say(null), void sx.update(section, { name: section.name, emoji: section.emoji })) });
         }}
       />

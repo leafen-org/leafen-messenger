@@ -16,6 +16,7 @@ import { reminderWords, type Todo, type useTodos } from "./useTodos";
 import type { Say } from "./useRail";
 import type { Words } from "./words";
 import { keep, useKept } from "./kept";
+import { closeBeside } from "./paneKeys";
 import { goIn } from "./phone";
 
 // What draws a canvas or a list open where it is asked for (useGivenFiles.tsx).
@@ -127,7 +128,7 @@ export function useTodosTab(o: {
       onTidy={(way) => void tidy(way)}
     />
   ) : undefined;
-  const close = () => setPick(null);
+  const close = () => closeBeside(() => setPick(null));
   // The right side, unless it is a message's conversation: a canvas or a list
   // it is of stands there itself, to be worked in.
   const page = (pane: GivenPane) => {

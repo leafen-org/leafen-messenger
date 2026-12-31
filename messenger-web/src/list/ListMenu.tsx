@@ -14,7 +14,9 @@ import { broadcast } from "../liveBus";
 import { MenuParts } from "../MenuParts";
 import { isFileSaved } from "../SavedFiles";
 import { startFrom } from "../TemplateHead";
+import { Menu } from "../Under";
 import { asName, type Word } from "../words";
+import { madeHere } from "../workspaceRules";
 import { useList } from "./Cell";
 import { ListDownload } from "./ListDownload";
 import { ListWorkflows } from "./ListWorkflows";
@@ -40,36 +42,33 @@ export function ListMenu(props: { data: ListData; edits: ListEdits; onWhat: (wha
   );
   // The copy is made at once, its items with it, and opened.
   const copy = async () => {
-    const made = await acted("slackLists.create", { name: asName(t("copyOf", { name: info.title || t("untitled") })), copy_from_list_id: info.id, include_copied_list_records: "true" });
+    const made = await acted("slackLists.create", { ...madeHere(), name: asName(t("copyOf", { name: info.title || t("untitled") })), copy_from_list_id: info.id, include_copied_list_records: "true" });
     if (made.ok) broadcast({ type: "open_list", file: String(made.list_id) });
   };
   return (
     <span className="m-menu-holder">
       <button type="button" className="m-icon-button" aria-label={t("listMenu")} title={t("listMenu")} aria-expanded={open} onClick={() => setOpen(!open)}><I.Kebab size={18} /></button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setOpen(false)} />
-          <div className="m-menu m-canvas-menu m-list-menu" role="menu">
-            <MenuParts t={t} menu="given" rows={{
-              share: props.inMenu?.share && item("share", () => props.onWhat("share")),
-              workflow: props.inMenu?.workflows && list.writes && makes && item("workflowWord", () => props.onWhat("workflows")),
-              "copy-link": item("copyListLink", () => broadcast({ type: "copy_list_link", file: info.id })),
-              download: item("download", () => props.onWhat("download")),
-              details: item("detailsWord", props.onDetails),
-              split: props.onSplit && item("openInSplit", props.onSplit, I.SidePane),
-              save: item(isFileSaved(props.data.info.id) ? "removeFromSaved" : "addToSaved", props.onSave, I.Bookmark),
-              todo: item("addTodo", props.onTodo, I.CheckCircle),
-              // Without the column that tracks it, task tracking is begun here.
-              tasks: list.writes && !info.list_metadata.todo_mode && item("tasksOn", () => void props.edits.edit({ todo_mode: "true" })),
-              start: template && !frontline && item("useTemplate", () => void startFrom(t, "list", info.id)),
-              duplicate: item("makeCopy", () => void copy()),
-              template: list.writes && item(template ? "notTemplate" : "makeTemplate", () => void props.edits.edit({ template: String(!template) })),
-              versions: item("seeVersions", () => props.onWhat("versions")),
-              archived: item("seeArchived", () => props.onWhat("archived")),
-              delete: (info.held ?? info.access) === "owner" && item("deleteList", () => props.onWhat("delete"), undefined, true),
-            }} />
-          </div>
-        </>
+        <Menu className="m-canvas-menu m-list-menu" onClose={() => setOpen(false)}>{() => <>
+          <MenuParts t={t} menu="given" rows={{
+            share: props.inMenu?.share && item("share", () => props.onWhat("share")),
+            workflow: props.inMenu?.workflows && list.writes && makes && item("workflowWord", () => props.onWhat("workflows")),
+            "copy-link": item("copyListLink", () => broadcast({ type: "copy_list_link", file: info.id })),
+            download: props.data.downloads && item("download", () => props.onWhat("download")),
+            details: item("detailsWord", props.onDetails),
+            split: props.onSplit && item("openInSplit", props.onSplit, I.SidePane),
+            save: item(isFileSaved(props.data.info.id) ? "removeFromSaved" : "addToSaved", props.onSave, isFileSaved(props.data.info.id) ? I.Bookmarked : I.Bookmark),
+            todo: item("addTodo", props.onTodo, I.CheckCircle),
+            // Without the column that tracks it, task tracking is begun here.
+            tasks: list.writes && !info.list_metadata.todo_mode && item("tasksOn", () => void props.edits.edit({ todo_mode: "true" })),
+            start: template && !frontline && item("useTemplate", () => void startFrom(t, "list", info.id)),
+            duplicate: item("makeCopy", () => void copy()),
+            template: list.writes && item(template ? "notTemplate" : "makeTemplate", () => void props.edits.edit({ template: String(!template) })),
+            versions: item("seeVersions", () => props.onWhat("versions")),
+            archived: item("seeArchived", () => props.onWhat("archived")),
+            delete: (info.held ?? info.access) === "owner" && item("deleteList", () => props.onWhat("delete"), undefined, true),
+          }} />
+        </>}</Menu>
       )}
     </span>
   );

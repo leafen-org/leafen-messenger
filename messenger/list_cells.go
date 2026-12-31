@@ -60,9 +60,11 @@ func (w *web) setCell(ctx context.Context, open openList, item *store.ListItem, 
 		if json.Unmarshal(given["vote"], &on) != nil {
 			return slackapi.Refuse("invalid_vote_value")
 		}
-		votes := slices.DeleteFunc(before, func(one string) bool { return one == open.me.user.ID })
-		if on {
+		votes := before
+		if on && !slices.Contains(before, open.me.user.ID) {
 			votes = append(votes, open.me.user.ID)
+		} else if !on {
+			votes = slices.DeleteFunc(before, func(one string) bool { return one == open.me.user.ID })
 		}
 		raw, err := json.Marshal(votes)
 		if err != nil {

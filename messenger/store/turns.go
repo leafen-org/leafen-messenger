@@ -10,6 +10,8 @@ import (
 
 	"modernc.org/sqlite"
 	sqlitecodes "modernc.org/sqlite/lib"
+
+	"leafen.org/leafen/internal/nothingdone"
 )
 
 // The file takes one write at a time, and the writes take turns at it here,
@@ -86,7 +88,16 @@ func (store *Store) exec(ctx context.Context, query string, args ...any) (result
 		result, err = store.db.ExecContext(ctx, query, args...)
 		return notFree(err)
 	})
-	return result, err
+	if err == nil {
+		nothingdone.Did(ctx)
+	}
+	return result, forWhom(ctx, err)
+}
+
+// forWhom has a write the file wasn't free for say whose request it was for,
+// which is told to come again where nothing was done of it (nothingdone).
+func forWhom(ctx context.Context, err error) error {
+	return nothingdone.Held(ctx, err, errors.Is(err, ErrBusy))
 }
 
 // notFree has a write SQLite gave up waiting to begin said as ErrBusy too.

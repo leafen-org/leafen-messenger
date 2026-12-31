@@ -312,6 +312,9 @@ func (w *web) putGroupInChannel(ctx context.Context, me caller, group store.Comp
 				} else if err != nil {
 					return err
 				}
+				if err := writer.LetIn(me.workspace.ID, person.PK, channel.PK); err != nil {
+					return err
+				}
 				if err := recordCame(writer, channel.PK, person.PK, me.user.PK, w.now()); err != nil {
 					return err
 				}
@@ -334,62 +337,19 @@ func (w *web) putGroupInChannel(ctx context.Context, me caller, group store.Comp
 	return nil
 }
 
-// keepToGroups takes people who left a user group out of the private
-// channels kept to it that no other group of theirs is let into: only the
-// people of a channel's groups are in it (admin_access_groups.go).
-func (w *web) keepToGroups(ctx context.Context, me caller, group string, left []string) error {
-	if len(left) == 0 {
-		return nil
-	}
-	channels, err := me.data.RestrictedTo(ctx, group)
-	if err != nil {
-		return err
-	}
-	for _, pk := range channels {
-		outside, err := me.data.MembersOutsideGroups(ctx, pk, "")
-		if err != nil {
-			return err
-		}
-		if len(outside) == 0 {
-			continue
-		}
-		channel, err := me.data.ChannelByPK(ctx, me.user.PK, pk)
-		if err != nil {
-			return err
-		}
-		people, err := me.data.PeopleByPK(ctx, me.workspace, outside)
-		if err != nil {
-			return err
-		}
-		for _, user := range outside {
-			person, known := people[user]
-			if !known || !slices.Contains(left, person.ID) {
-				continue
-			}
-			if err := w.takeOut(ctx, me, channel, person); err != nil && err.Error() != "not_in_channel" {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 // tellGroup tells the organization's people what a user group is now, as
-// Slack's subteam_created and subteam_updated.
-func (w *web) tellGroup(ctx context.Context, me caller, group store.Usergroup, made bool) {
-	kind := subteamUpdatedEvent
-	if made {
-		kind = subteamCreatedEvent
+// Slack's subteam_created and subteam_updated (kind), and answers it.
+func (w *web) tellGroup(ctx context.Context, me caller, id, kind string) (store.Usergroup, error) {
+	ctx, done, err := w.inTurn(ctx, "group", id)
+	if err != nil {
+		return store.Usergroup{}, err
 	}
-	w.sendToOrg(ctx, me, realtime.Event(slackapi.Fields(subteamEventWire{Type: kind, Subteam: usergroupObject(me.workspace, group, true)})))
-}
-
-// tellGroupAgain is tellGroup for a group read again, and for nothing when
-// it can't be: what a screen shows of it is read again as it opens.
-func (w *web) tellGroupAgain(ctx context.Context, me caller, id string) {
-	if group, err := me.data.Usergroup(ctx, me.workspace.Org, id); err == nil {
-		w.tellGroup(ctx, me, group, false)
+	defer done()
+	group, err := me.data.Usergroup(ctx, me.workspace.Org, id)
+	if err == nil {
+		w.sendToOrg(ctx, me, realtime.Event(slackapi.Fields(subteamEventWire{Type: kind, Subteam: usergroupObject(me.workspace, group, true)})))
 	}
+	return group, err
 }
 
 // handleRefusal is the store's word that a handle is another group's.

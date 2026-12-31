@@ -129,16 +129,21 @@ func (c *mcpCaller) foundMessage(ctx context.Context, match map[string]any, most
 	if thread := mcpArg(match, "thread_ts"); thread != "" && thread != ts {
 		said += "Thread_ts: " + thread + "\n"
 	}
-	said += "Permalink: [link](" + mcpArg(match, "permalink") + ")\nText:\n" + mcpQuoted(plainMarks.Replace(mcpArg(match, "content"))) + "\n"
+	said += "Permalink: [link](" + mcpArg(match, "permalink") + ")\nText:\n" + mcpQuoted(c.words(ctx, foundSaid(match), "")) + c.around(ctx, foundSaid(match)) + "\n"
 	if around, ok := match["context_messages"].(map[string]any); ok {
 		said += c.contextSaid(ctx, "Context before:", around["before"], most) + c.contextSaid(ctx, "Context after:", around["after"], most)
 	}
 	return said
 }
 
+// foundSaid is a result as a message says itself: its words and what it holds.
+func foundSaid(match map[string]any) map[string]any {
+	return map[string]any{"text": match["content"], "files": match["files"], "cards": match["cards"]}
+}
+
 func (c *mcpCaller) foundBrief(ctx context.Context, match map[string]any) string {
 	place, _ := c.foundPlace(ctx, match)
-	words, when := plainMarks.Replace(mcpArg(match, "content")), c.when(ctx, mcpArg(match, "message_ts"))
+	words, when := c.brief(ctx, foundSaid(match)), c.when(ctx, mcpArg(match, "message_ts"))
 	said := place + " - " + mcpArg(match, "author_name") + " (ID: " + mcpArg(match, "author_user_id") + "): "
 	if strings.Contains(words, "\n") {
 		return said + when + "\n" + mcpQuoted(words)
@@ -160,7 +165,7 @@ func (c *mcpCaller) contextSaid(ctx context.Context, head string, given any, mos
 		if user != "" {
 			from = c.person(ctx, user).addressed()
 		}
-		words := []rune(plainMarks.Replace(mcpArg(message, "text")))
+		words := []rune(c.brief(ctx, message))
 		if most > 0 && len(words) > left {
 			words = append(words[:max(left, 0)], '…')
 		}

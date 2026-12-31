@@ -49,7 +49,7 @@ func (w *web) openAgain(ctx context.Context, me caller, id string) error {
 		return err
 	}
 	if keeper == "" {
-		return w.openKeptAgain(ctx, me, channel, "")
+		return w.openKeptAgain(ctx, me, channel, "", "")
 	}
 	host, err := me.data.RemoteServerByID(ctx, keeper)
 	if err != nil {
@@ -133,8 +133,10 @@ func (w *web) homesIn(ctx context.Context, data *store.Store, conversation int64
 
 // openKeptAgain has direct messages or a group kept here go on, for every
 // server its people are of. asks is the one that asks for it, which let its
-// own people in itself ("" for none).
-func (w *web) openKeptAgain(ctx context.Context, me caller, channel store.Channel, asks string) error {
+// own people in itself, and takes one that takes an invitation to it by the
+// asking ("" for none): connected again and open there once this answers, it is
+// told of it by the answer alone, and would refuse any word before.
+func (w *web) openKeptAgain(ctx context.Context, me caller, channel store.Channel, asks, takes string) error {
 	servers, _, err := w.homesIn(ctx, me.data, channel.PK)
 	if err != nil {
 		return err
@@ -182,7 +184,7 @@ func (w *web) openKeptAgain(ctx context.Context, me caller, channel store.Channe
 	}
 	w.federation.forget()
 	w.tellGoesOn(ctx, me.data, channel)
-	return w.tellOpening(ctx, me.data, channel.PK, "", map[string]any{"reopened": true})
+	return w.tellOpening(ctx, me.data, channel.PK, takes, map[string]any{"reopened": true})
 }
 
 // openCopyAgain has the copy here of direct messages or a group go on, which
@@ -225,7 +227,7 @@ func (w *web) openInvited(ctx context.Context, data *store.Store, invite store.D
 	if err != nil {
 		return err
 	}
-	return w.openKeptAgain(ctx, me, channel, server)
+	return w.openKeptAgain(ctx, me, channel, server, server)
 }
 
 // takenAgain has direct messages of before that ended go on here as an
@@ -252,7 +254,7 @@ func (w *web) takenAgain(ctx context.Context, me caller, channel store.Channel, 
 	case err != nil:
 		return err
 	case keeper == "":
-		return w.openKeptAgain(ctx, me, channel, server.ID)
+		return w.openKeptAgain(ctx, me, channel, server.ID, "")
 	case keeper == server.ID:
 		return w.openCopyAgain(ctx, me, channel, server)
 	}
@@ -348,5 +350,5 @@ func (w *web) takeReopen(ctx context.Context, data *store.Store, _ string, key e
 			return nil, err
 		}
 	}
-	return map[string]any{}, w.openKeptAgain(ctx, me, channel, server)
+	return map[string]any{}, w.openKeptAgain(ctx, me, channel, server, "")
 }

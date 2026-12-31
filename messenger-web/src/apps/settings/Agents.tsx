@@ -6,9 +6,11 @@
 import { useState } from "react";
 
 import * as I from "../../icons";
+import { ListPick } from "../../ListPick";
 import type { Word } from "../../words";
 import type { Manifest } from "../model";
 import { Part, Switch, useManifestSave, type PageProps } from "./parts";
+import { WordList } from "./WordList";
 
 type Prompt = { title: string; message: string };
 type Agent = { agent_description?: string; suggested_prompts?: Prompt[] };
@@ -124,6 +126,11 @@ export function Agents(props: PageProps) {
 const ENTITY_TYPES: [string, Word][] = [["slack#/entities/file", "appEntityFile"], ["slack#/entities/task", "appEntityTask"],
   ["slack#/entities/incident", "appEntityIncident"], ["slack#/entities/content_item", "appEntityContentItem"],
   ["slack#/entities/calendar_event", "appEntityCalendarEvent"], ["slack#/entities/item", "appEntityItem"]];
+/** A domain as it is kept, of one typed or pasted as an address; one that is neither, for the server to say so. */
+const domainOf = (typed: string) => {
+  const address = `https://${typed.trim().replace(/^https?:\/\//i, "")}`;
+  return URL.canParse(address) ? new URL(address).host : typed;
+};
 const entityWord = (kind: string): Word => ENTITY_TYPES.find(([one]) => one === kind)?.[1] ?? "appEntityItem";
 
 export function WorkObjects(props: PageProps) {
@@ -132,9 +139,13 @@ export function WorkObjects(props: PageProps) {
   const shown = app.manifest.features?.rich_previews;
   const [on, setOn] = useState(Boolean(shown?.is_active));
   const [types, setTypes] = useState<string[]>(shown?.entity_types ?? []);
+  const [same, setSame] = useState(Boolean(shown?.allow_same_origin));
   const left = ENTITY_TYPES.map(([one]) => one).filter((one) => !types.includes(one));
   const keep = (active: boolean, kinds: string[]) => void save((manifest) => {
     manifest.features = { ...manifest.features, rich_previews: { ...manifest.features?.rich_previews, is_active: active, entity_types: kinds } };
+  });
+  const embeds = (change: { domain_allowlist?: string[]; allow_same_origin?: boolean }) => save((manifest) => {
+    manifest.features = { ...manifest.features, rich_previews: { ...manifest.features?.rich_previews, ...change } };
   });
   return (
     <div className="m-app-parts">
@@ -156,15 +167,31 @@ export function WorkObjects(props: PageProps) {
               </tbody>
             </table>
             {left.length > 0 && (
-              <select aria-label={t("appWorkObjectAdd")} value="" onChange={(event) => event.target.value && setTypes([...types, event.target.value])}>
+              <ListPick aria-label={t("appWorkObjectAdd")} value="" onChange={(event) => event.target.value && setTypes([...types, event.target.value])}>
                 <option value="">{t("appWorkObjectAdd")}</option>
                 {left.map((one) => <option key={one} value={one}>{one}</option>)}
-              </select>
+              </ListPick>
             )}
             <div className="m-app-buttons"><button type="button" className="m-plain" disabled={going || types.length === 0} onClick={() => keep(true, types)}>{t("save")}</button></div>
           </>
         )}
       </Part>
+      {shown?.is_active && (
+        <Part title={t("appEmbeds")} help={t("appEmbedsHelp")}>
+          <h3>{t("appEmbedDomains")}</h3>
+          <p className="m-dim">{t("appEmbedDomainsHelp")}</p>
+          <WordList t={t} label={t("appEmbedDomainAdd")} words={shown.domain_allowlist ?? []} off={going} placeholder="*.example.com"
+            onChange={(domains) => void embeds({ domain_allowlist: domains.length ? domains.map(domainOf) : undefined })} />
+          <label className="m-org-where">
+            <input type="checkbox" checked={same} disabled={going} onChange={({ target: { checked } }) => {
+              setSame(checked);
+              void embeds({ allow_same_origin: checked || undefined }).then((went) => went || setSame(!checked));
+            }} />
+            {" "}{t("appEmbedSameOrigin")}
+          </label>
+          <p className="m-dim m-app-indent">{t("appEmbedSameOriginHelp")}</p>
+        </Part>
+      )}
     </div>
   );
 }

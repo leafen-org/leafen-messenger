@@ -9,7 +9,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
 	"time"
 )
@@ -27,21 +26,18 @@ type ListState struct {
 // goes in (WriteList), so no version holds two people's; the newest is kept a
 // while after its last edit (SettleList), for one that nothing comes after.
 //
-// The history keeps a list whole once in a while and, after that, what is not
-// as it was then (listPart): a line changed in a list of thousands adds that
-// line. A whole one begins as gzip does; a part with partMark, then the number
-// of the whole one it goes by.
+// The history keeps a list whole once in a while and, after that, what was
+// written in it since (listPart, stepListTouched): a line changed in a list of
+// thousands reads and adds that line. A whole one begins as gzip does; a part
+// with partMark, then the number of the whole one it goes by.
 const partMark = 'p'
 
 type listPart struct {
 	ListState
-	// Gone are the items of the whole one that this has no more, by their IDs.
+	// Gone are the items of the whole one that this has no more, by their IDs;
+	// among them ones that came and went since.
 	Gone []string
 }
-
-// mostListVersions is how many versions a list keeps: a day and a half of one
-// person's editing without a pause, less of several people's at once.
-const mostListVersions = 2000
 
 // WriteList is a write of one person's (by) to a list, before which what
 // someone else, or they in another minute, left in it is kept as a version.
@@ -75,29 +71,30 @@ func (store *Store) SettleList(ctx context.Context, file File) error {
 }
 
 func (w *Writer) settleList(file int64, list List) (int64, error) {
-	state, err := w.standing(file, list)
-	if err != nil {
-		return 0, err
-	}
-	return w.keepVersion(file, state)
+	return w.keepVersion(file, list, func() (ListState, error) { return w.standing(file, list, false) })
 }
 
-// standing is a list as it is in this write, those of its items put away last.
-func (w *Writer) standing(file int64, list List) (ListState, error) {
+// standing is a list as it is in this write, those of its items put away last:
+// all of them, or those written since it was last kept whole (touched).
+func (w *Writer) standing(file int64, list List, touched bool) (ListState, error) {
 	state := ListState{List: list}
 	if err := w.row(`SELECT title FROM files WHERE pk = ?`, file).Scan(&state.Title); err != nil {
 		return state, err
 	}
+	of := `WHERE i.list = ? `
+	if touched {
+		of = `WHERE i.id IN (SELECT item FROM list_touched WHERE list = ?) `
+	}
 	var err error
-	state.Items, err = scanItems(w.tx.QueryContext(w.ctx, itemQuery+`WHERE i.list = ? ORDER BY i.archived_at IS NOT NULL, i.position`, file))
+	state.Items, err = scanItems(w.tx.QueryContext(w.ctx, itemQuery+of+`ORDER BY i.archived_at IS NOT NULL, i.position`, file))
 	return state, err
 }
 
-// keepVersion keeps how a list stands in the version of the minute it was last
-// edited in, or in a new one where the newest is another minute's or another
-// person's, or is one no edit goes into (KeepStanding); it answers which.
-func (w *Writer) keepVersion(file int64, state ListState) (int64, error) {
-	list := state.List
+// keepVersion keeps how a list stands (whole, read where it has to be) in the
+// version of the minute it was last edited in, or in a new one where the newest
+// is another minute's or another person's, or is one no edit goes into
+// (KeepStanding); it answers which.
+func (w *Writer) keepVersion(file int64, list List, whole func() (ListState, error)) (int64, error) {
 	var last, began, lastBy, lastAt int64
 	err := w.row(`SELECT version, began_at, ifnull(edited_by, 0), edited_at FROM list_versions WHERE list = ? ORDER BY version DESC LIMIT 1`, file).
 		Scan(&last, &began, &lastBy, &lastAt)
@@ -107,84 +104,54 @@ func (w *Writer) keepVersion(file int64, state ListState) (int64, error) {
 	if last == 0 || began == 0 || lastAt/60 != list.EditedAt/60 || (lastBy != 0 && list.EditedBy != 0 && lastBy != list.EditedBy) {
 		last, began = last+1, list.EditedAt
 	}
-	kept, err := w.packed(file, last, state)
+	title, kept, err := w.packed(file, last, list, whole)
 	if err != nil {
 		return 0, err
 	}
 	if _, err := w.exec(`INSERT INTO list_versions (list, version, state, title, edited_by, began_at, edited_at)
 		VALUES (?, ?, ?, ?, nullif(?, 0), ?, ?)
 		ON CONFLICT (list, version) DO UPDATE SET state = excluded.state, title = excluded.title, edited_by = excluded.edited_by, edited_at = excluded.edited_at`,
-		file, last, kept, state.Title, list.EditedBy, began, list.EditedAt); err != nil {
+		file, last, kept, title, list.EditedBy, began, list.EditedAt); err != nil {
 		return 0, err
 	}
-	// Those too many go, but for the whole one the first kept goes by.
-	if last > mostListVersions {
-		_, err = w.exec(`DELETE FROM list_versions WHERE list = ?1 AND version < ifnull((SELECT version FROM list_versions
-			WHERE list = ?1 AND version <= ?2 AND substr(state, 1, 1) != ?3 ORDER BY version DESC LIMIT 1), 0)`, file, last-mostListVersions+1, []byte{partMark})
-	}
-	return last, err
+	return last, w.thinVersions(file, last)
 }
 
-// packed is a state as a version keeps it: by what it differs in from the last
-// one kept whole, or whole itself once those after that one take as much room
-// as it does.
-func (w *Writer) packed(file, version int64, state ListState) ([]byte, error) {
+// packed is how a list stands as a version keeps it, with its title: by what was
+// written since the last one kept whole, or whole itself once those after that
+// one take as much room as it does.
+func (w *Writer) packed(file, version int64, list List, whole func() (ListState, error)) (string, []byte, error) {
 	var from, room, took int64
-	var base []byte
-	err := w.row(`SELECT version, state FROM list_versions WHERE list = ? AND version < ? AND substr(state, 1, 1) != ? ORDER BY version DESC LIMIT 1`,
-		file, version, []byte{partMark}).Scan(&from, &base)
-	if errors.Is(err, sql.ErrNoRows) {
-		return zipped(state)
-	} else if err != nil {
-		return nil, err
+	if err := w.row(`SELECT l.whole, ifnull((SELECT length(state) FROM list_versions WHERE list = l.file AND version = l.whole), 0),
+		ifnull((SELECT sum(length(state)) FROM list_versions WHERE list = l.file AND version > l.whole AND version < ?), 0)
+		FROM lists AS l WHERE l.file = ?`, version, file).Scan(&from, &room, &took); err != nil {
+		return "", nil, err
 	}
-	if err := w.row(`SELECT ifnull(sum(length(state)), 0) FROM list_versions WHERE list = ? AND version > ? AND version < ?`, file, from, version).Scan(&took); err != nil {
-		return nil, err
-	}
-	if room = int64(len(base)); took >= room {
-		return zipped(state)
-	}
-	whole := ListState{}
-	if err := unzipped(base, &whole); err != nil {
-		return nil, err
-	}
-	part, err := partOf(whole, state)
-	if err != nil {
-		return nil, err
-	}
-	kept, err := zipped(part)
-	if err != nil {
-		return nil, err
-	}
-	if took+int64(len(kept)) >= room {
-		return zipped(state)
-	}
-	return append(binary.BigEndian.AppendUint64([]byte{partMark}, uint64(from)), kept...), nil
-}
-
-// partOf is what of a state is not as a whole one before it had it.
-func partOf(whole, state ListState) (listPart, error) {
-	part := listPart{ListState: ListState{Title: state.Title, List: state.List}}
-	was := map[string][]byte{}
-	for _, item := range whole.Items {
-		text, err := json.Marshal(item)
+	if from > 0 && from < version && took < room {
+		state, err := w.standing(file, list, true)
 		if err != nil {
-			return part, err
+			return "", nil, err
 		}
-		was[item.ID] = text
+		part := listPart{ListState: state}
+		if part.Gone, err = w.texts(`SELECT item FROM list_touched AS t WHERE list = ? AND NOT EXISTS (SELECT 1 FROM list_items WHERE id = t.item)`, file); err != nil {
+			return "", nil, err
+		}
+		kept, err := zipped(part)
+		if err != nil || took+int64(len(kept)) < room {
+			return state.Title, append(binary.BigEndian.AppendUint64([]byte{partMark}, uint64(from)), kept...), err
+		}
 	}
-	for _, item := range state.Items {
-		text, err := json.Marshal(item)
-		if err != nil {
-			return part, err
-		}
-		if !bytes.Equal(was[item.ID], text) {
-			part.Items = append(part.Items, item)
-		}
-		delete(was, item.ID)
+	state, err := whole()
+	if err != nil {
+		return "", nil, err
 	}
-	part.Gone = slices.Sorted(maps.Keys(was))
-	return part, nil
+	for _, change := range []string{`UPDATE lists SET whole = ?2 WHERE file = ?1`, `DELETE FROM list_touched WHERE list = ?1 AND ?2 > 0`} {
+		if _, err := w.exec(change, file, version); err != nil {
+			return "", nil, err
+		}
+	}
+	kept, err := zipped(state)
+	return state.Title, kept, err
 }
 
 // over is the state a part was of, on the whole one it goes by.
@@ -227,18 +194,31 @@ func unzipped(kept []byte, state any) error {
 	return json.NewDecoder(reader).Decode(state)
 }
 
-// ListVersions are a list's kept versions, the newest first, those before one
-// (0 for the newest), at most limit.
+// ListVersions are the versions of a list its history has, the newest first,
+// those before one (0 for the newest), at most limit.
 func (store *Store) ListVersions(ctx context.Context, file, before int64, limit int) ([]CanvasVersion, error) {
 	if before == 0 {
 		before = 1 << 60
 	}
+	out, err := store.outOfHistory(ctx, file)
+	if err != nil {
+		return nil, err
+	}
+	without, err := json.Marshal(append([]int64{}, out...))
+	if err != nil {
+		return nil, err
+	}
 	return scanVersions(store.db.QueryContext(ctx, `SELECT version, title, ifnull(edited_by, 0), edited_at FROM list_versions
-		WHERE list = ? AND version < ? ORDER BY version DESC LIMIT ?`, file, before, limit))
+		WHERE list = ? AND version < ? AND version NOT IN (SELECT value FROM json_each(?)) ORDER BY version DESC LIMIT ?`, file, before, string(without), limit))
 }
 
-// ListVersion is a list as one of its versions kept it.
+// ListVersion is a list as one of the versions its history has kept it.
 func (store *Store) ListVersion(ctx context.Context, file, version int64) (ListState, error) {
+	if out, err := store.outOfHistory(ctx, file); err != nil {
+		return ListState{}, err
+	} else if slices.Contains(out, version) {
+		return ListState{}, ErrNotFound
+	}
 	kept, err := store.listVersion(ctx, file, version)
 	if err != nil {
 		return ListState{}, err
@@ -293,7 +273,7 @@ func (w *Writer) RestoreItems(list List, items []ListItem, by int64, at time.Tim
 	for _, item := range standing {
 		now[item.ID] = item
 	}
-	gone, err := w.goneBy(list.File, by)
+	gone, err := w.goneBy(list.File, by, at)
 	if err != nil {
 		return nil, err
 	}

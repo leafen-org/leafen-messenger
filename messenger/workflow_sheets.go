@@ -3,9 +3,13 @@ package messenger
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 
 	"leafen.org/leafen/internal/account"
+	"leafen.org/leafen/internal/bringin"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
+	"leafen.org/leafen/leafen-messenger/messenger/store"
 	"leafen.org/leafen/leafen-messenger/messenger/workflowdoc"
 )
 
@@ -21,11 +25,14 @@ import (
 // Sheets is the drive's office sheets as the server hands them to the
 // messenger: each asked as an account, a builder's list and columns as the one
 // signed in, which the drive may meet for the first time. Files says too
-// whether there may be more the account may change than it gives.
+// whether there may be more the account may change than it gives; Outside,
+// whether people outside the organization can open one, and its name as the
+// account may read it.
 type Sheets struct {
-	Files  func(ctx context.Context, who account.Identity, words string) (files []SheetFile, incomplete bool, err error)
-	Tabs   func(ctx context.Context, who account.Identity, fileID string) ([]SheetTab, error)
-	Append func(ctx context.Context, userID, fileID, sheet string, values map[string]string) error
+	Files   func(ctx context.Context, who account.Identity, words string) (files []SheetFile, incomplete bool, err error)
+	Tabs    func(ctx context.Context, who account.Identity, fileID string) ([]SheetTab, error)
+	Outside func(ctx context.Context, userID, fileID string) (name string, outside bool, err error)
+	Append  func(ctx context.Context, userID, fileID, sheet string, values map[string]string) error
 }
 
 // SheetFile is a spreadsheet a person may add rows to, as the workflows
@@ -117,11 +124,24 @@ func (turn *turn) sheet(ctx context.Context, step workflowdoc.Step) error {
 	if sheets == nil {
 		return slackapi.Refuse("drive_off")
 	}
+	if held := turn.state.Agent; held != nil {
+		file := turn.word(step, "file")
+		if _, outside, err := turn.web.sheetOutside(ctx, turn.me, file); err != nil {
+			return err
+		} else if outside && !slices.Contains(held.Asked, file) {
+			return slackapi.Refuse(outsideNotAsked)
+		}
+	}
 	cells := map[string]string{}
 	step.Input("cells", &cells)
 	values := map[string]string{}
 	for column, written := range cells {
 		values[column] = turn.read(ctx, written)
+	}
+	if turn.workflow.Brought != "" {
+		// Its words are from outside there too (turn.wrote).
+		of, _, _ := strings.Cut(store.BroughtOf(turn.workflow.Brought).Of, "/")
+		ctx = bringin.Carrying(ctx, of)
 	}
 	return refusedSheet(sheets.Append(ctx, turn.me.account.UserID, turn.word(step, "file"), turn.word(step, "sheet"), values))
 }

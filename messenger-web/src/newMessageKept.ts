@@ -112,6 +112,12 @@ export function useNewMessageKept(o: {
       written.current = { text, blocks, files };
       void (going.current.gone ? keepLeft.current() : keepHere());
     },
+    /** On this device at each key, and at each letter of a word being put together; that it is kept there is said a moment after. */
+    onTyped: (text: string, blocks: string, files: WaitingFile[]) => {
+      if (going.current.gone || going.current.sent) return;
+      const what = (written.current = { text, blocks, files });
+      void (hasWords(what) ? holdNewMessage(text, blocks, files, to()) : letGo(NEW_MESSAGE));
+    },
     /** It went: nothing of it is kept as what was left. */
     sent: () => void (going.current.sent = true),
   };

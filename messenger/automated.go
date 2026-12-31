@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/internal/typedvalues"
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
@@ -50,6 +52,37 @@ func (w *web) customizes(ctx context.Context, call *slackapi.Call) (caller, erro
 		return me, err
 	}
 	return me, w.allowed(ctx, me, isAdmin(person.Role), func(set rules) string { return set.AutoReplies })
+}
+
+// customizesIn says whether anything of a workspace's customize page is the
+// caller's to change, by their role there: all of it an administrator's; a
+// member's the automated messages and the channel prefixes, or its emoji, while
+// the workspace lets them — or one they added, theirs to take away still.
+func customizesIn(ctx context.Context, me caller, workspace, role string) (bool, error) {
+	if isAdmin(role) || isGuest(role) || role == "" {
+		return isAdmin(role), nil
+	}
+	set, err := rulesOf(ctx, me.data, workspace)
+	if err != nil {
+		return false, err
+	}
+	settled, err := settingsOf(ctx, me.data, workspace)
+	if err != nil {
+		return false, err
+	}
+	me.workspace.ID = workspace
+	withheld, err := withheldFrom(ctx, me, set, settled)
+	if err != nil {
+		return false, err
+	}
+	if !slices.Contains(withheld, "edit_automated_messages") || !slices.Contains(withheld, "add_emoji") {
+		return true, nil
+	}
+	if slices.Contains(withheld, "delete_emoji") {
+		return false, nil
+	}
+	own, err := me.data.Emojis(ctx, me.workspace.Org)
+	return slices.ContainsFunc(own, func(one store.Emoji) bool { return one.By == me.user.ID }), err
 }
 
 func autoReplyObject(one store.AutoReply, people map[int64]store.Person) autoReplyWire {
@@ -303,6 +336,7 @@ func (w *web) answerAutomatically(ctx context.Context, me caller, channel store.
 // workspace's name and icon beside it — and tells the channel's people.
 func (w *web) sayAutomatically(ctx context.Context, me caller, channel store.Channel, thread int64, text string, fields map[string]string) {
 	metadata, _ := json.Marshal(fields)
+	searchengine.LoadKoreanFor(text)
 	var ts int64
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		var err error

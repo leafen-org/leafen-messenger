@@ -5,6 +5,7 @@
 // (wordsIn).
 import { ownAddress } from "./address";
 import { chosenWithin, markMentions } from "./copiedMentions";
+import { choose } from "./editing";
 import { prefNow } from "./myPrefs";
 
 /** An address said short: "example.com/some/…/page?with=query". */
@@ -64,6 +65,32 @@ export function withoutCards<T>(box: HTMLElement, elements: T[]): T[] {
 export function insertChip(box: HTMLElement, chip: string) {
   document.execCommand("insertHTML", false, chip);
   for (const one of box.querySelectorAll<HTMLElement>("a[data-simple]:not([contenteditable])")) one.contentEditable = "false";
+}
+
+// The caret put right beside a chip, in the words there where there are any: past what holds it after the chip (wordsIn).
+function caretBeside(chip: HTMLElement, after: boolean) {
+  let at = after ? chip.nextSibling : chip.previousSibling;
+  while (at instanceof HTMLElement && at.contentEditable !== "false") at = after ? at.firstChild : at.lastChild;
+  const range = document.createRange();
+  if (at instanceof Text) range.setStart(at, after ? Number(at.data.startsWith("\u200b")) : at.length);
+  else if (after) range.setStartAfter(chip);
+  else range.setStartBefore(chip);
+  range.collapse(true);
+  choose(range);
+}
+
+/** A chip pressed in what is being written is words pressed, though to a browser it is a link of the page: the caret comes
+ * to the side of it that was pressed, and what is open stays. With ⌘, Ctrl or ⇧, or by the wheel, it opens in a window of
+ * its own as any link does. Either way the keys stay with the box: a chip that has them takes no letter. */
+export function chipPressed(event: MouseEvent, box: HTMLElement) {
+  const chip = event.target instanceof Element ? event.target.closest<HTMLElement>("a[data-simple]") : null;
+  if (!chip) return;
+  const onItsOwn = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey;
+  if (event.type === "mousedown" || !onItsOwn) event.preventDefault();
+  if (event.type !== "mousedown" || onItsOwn) return;
+  const { left, width } = chip.getBoundingClientRect(), leftward = getComputedStyle(chip.parentElement!).direction === "rtl";
+  box.focus();
+  caretBeside(chip, event.clientX > left + width / 2 !== leftward);
 }
 
 /** The words in a part of the box as they are written: a link's chip its

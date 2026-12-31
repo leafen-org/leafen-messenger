@@ -1,7 +1,8 @@
 /* The template galleries (TemplateGallery.tsx): the lists' 28 in from the window's sides, at most
    1280 wide, 534 high — the names 200 wide on the left, a sheet of the template's columns over the
    theme's color, a band along its foot —, the canvases' 90% of that, at most 1280 too (1246 at a
-   1440px window) — a search and the names 260 wide on a darker ground, the canvas read on a card
+   1440px window) and 80% of the screen's height less 44.8 high (534 of 723), as a channel's
+   templates are — a search and the names 260 wide on a darker ground, the canvas read on a card
    over the theme's own tint and "템플릿 사용" in a foot of its own. */
 .m-modal.m-gallery {
   display: flex;
@@ -12,6 +13,7 @@
 }
 .m-modal.m-canvas-gallery {
   width: min(1280px, calc((100vw - 56px) * 0.9));
+  height: max(calc(80vh - 44.8px), min(340px, calc(100vh - 48px)));
 }
 .m-gallery-side {
   display: flex;

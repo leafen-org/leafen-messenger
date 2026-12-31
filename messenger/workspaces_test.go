@@ -89,6 +89,48 @@ func TestSeveralWorkspaces(t *testing.T) {
 	}
 }
 
+// A channel taken out of workspaces says so in it, as one put in more does:
+// from some alone, as it goes into another, and from all of the organization's.
+// Those already in it stay; nobody else there comes in.
+func TestAChannelSaysWhatItWasTakenOutOf(t *testing.T) {
+	routes := server(t)
+	const admin, member = "admin00000000001", "member0000000002"
+	make := func(name string) string {
+		return ok(t, call(t, routes, admin, "admin.teams.create", map[string]string{"team_name": name, "team_domain": strings.ToLower(name)}), name)["team"].(string)
+	}
+	one, two, three := make("Team"), make("Second"), make("Third")
+	theirs := ok(t, call(t, routes, member, "auth.test", nil), "who")["user_id"].(string)
+	ok(t, call(t, routes, admin, "admin.users.assign", map[string]string{"team_id": two, "user_id": theirs}), "in the second")
+	ok(t, call(t, routes, member, "workspaces.leave", map[string]string{"team_id": one}), "out of the first")
+	for _, private := range []string{"false", "true"} {
+		name := "plans-" + private
+		channel := ok(t, call(t, routes, admin, "conversations.create", map[string]string{"name": name, "is_private": private, "team_id": one}), "create")["channel"].(map[string]any)["id"].(string)
+		placed := func(want string, args map[string]string) {
+			t.Helper()
+			args["channel_id"] = channel
+			ok(t, call(t, routes, admin, "admin.conversations.setTeams", args), want)
+			line := ok(t, call(t, routes, admin, "conversations.history", map[string]string{"channel": channel, "limit": "1"}), "history")["messages"].([]any)[0].(map[string]any)
+			if line["subtype"] != "channel_teams" || line["text"] != want {
+				t.Errorf("%s: the channel says %v, want %q", name, line, want)
+			}
+		}
+		finds, only := " Any member of that workspace can now find and join this channel.", " Only members there can now find and join this channel."
+		if private == "true" {
+			finds, only = "", ""
+		}
+		placed("has added #"+name+" to Second, another Team workspace."+finds, map[string]string{"target_team_ids": one + "," + two})
+		placed("has added #"+name+" to Third, another Team workspace."+finds+" It is no longer in Second.", map[string]string{"target_team_ids": one + "," + three})
+		placed("has removed #"+name+" from Third, another Team workspace.", map[string]string{"target_team_ids": one})
+		if got := call(t, routes, member, "conversations.join", map[string]string{"channel": channel}); got["ok"] == true {
+			t.Errorf("%s: joined from a workspace it was taken out of", name)
+		}
+		ok(t, call(t, routes, admin, "admin.conversations.setTeams", map[string]string{"channel_id": channel, "org_channel": "true"}), "everywhere")
+		ok(t, call(t, routes, admin, "conversations.invite", map[string]string{"channel": channel, "users": theirs}), "invited")
+		placed("has removed #"+name+" from all other Team workspaces. It is now in Team."+only, map[string]string{"target_team_ids": one})
+		ok(t, call(t, routes, member, "conversations.history", map[string]string{"channel": channel}), "who was in it stays")
+	}
+}
+
 func anyStrings(value any) []string {
 	list, _ := value.([]any)
 	out := []string{}

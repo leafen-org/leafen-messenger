@@ -22,8 +22,12 @@ func (line *slackLine) sayNew(ctx context.Context, bridge store.Bridge) error {
 		if err != nil || len(times) == 0 {
 			return err
 		}
+		restored, err := line.bridges.web.restoredAt(ctx)
+		if err != nil {
+			return err
+		}
 		for at, ts := range times {
-			if !paired[at] {
+			if !paired[at] && time.UnixMicro(ts).After(restored) {
 				if _, err := line.say(ctx, bridge, ts); err != nil {
 					return err
 				}
@@ -300,10 +304,18 @@ func (line *slackLine) sendKept(ctx context.Context, bridge store.Bridge) error 
 		if err != nil || len(kept) == 0 {
 			return err
 		}
+		restored, err := line.bridges.web.restoredAt(ctx)
+		if err != nil {
+			return err
+		}
 		for _, one := range kept {
 			job := bridgeJob{}
 			_ = json.Unmarshal([]byte(one.Job), &job)
-			err := line.do(ctx, bridge, job)
+			// One a restored backup had waiting went then (restoredAt).
+			var err error
+			if !keptBefore(one.Kept, restored) {
+				err = line.do(ctx, bridge, job)
+			}
 			if err != nil && (!slackline.Refused(err) || slackline.Refused(err, outOfIt...) || slackline.Refused(err, tokenRefused...)) {
 				_ = line.data.Write(ctx, func(writer *store.Writer) error { return writer.FailedOutgoing(one.Seq, whyOf(err)) })
 				return err

@@ -5,11 +5,11 @@
 // shows as its manager left it, else once it holds something. Those that
 // don't show keep their place among those that do.
 import { TABS } from "./menuOrder";
-import { BUILT_IN, type BuiltIn, type FolderTab, type Tab } from "./useTabs";
+import { BUILT_IN, type BuiltIn, type FolderTab, type LinkTab, type Tab } from "./useTabs";
 
-export type TabRow = { key: string; tab: Tab } | { key: string; folder: FolderTab } | { key: string; builtIn: BuiltIn["type"]; id?: string; shown: boolean; set: boolean };
+export type TabRow = { key: string; tab: Tab } | { key: string; folder: FolderTab } | { key: string; link: LinkTab } | { key: string; builtIn: BuiltIn["type"]; id?: string; shown: boolean; set: boolean };
 
-export function tabRows(o: { tabs: Tab[]; folders: FolderTab[]; builtIns: BuiltIn[]; order: string[]; ordered: boolean }, holds: Record<BuiltIn["type"], boolean>): TabRow[] {
+export function tabRows(o: { tabs: Tab[]; folders: FolderTab[]; links: LinkTab[]; builtIns: BuiltIn[]; order: string[]; ordered: boolean }, holds: Record<BuiltIn["type"], boolean>): TabRow[] {
   const rows: TabRow[] = [];
   const builtInRow = (type: BuiltIn["type"], kept?: BuiltIn): TabRow => ({
     key: kept?.id ?? type,
@@ -23,6 +23,8 @@ export function tabRows(o: { tabs: Tab[]; folders: FolderTab[]; builtIns: BuiltI
     if (tab) rows.push({ key: tab.id, tab });
     const folder = o.folders.find((one) => one.id === id);
     if (folder) rows.push({ key: folder.id, folder });
+    const link = o.links.find((one) => one.id === id);
+    if (link) rows.push({ key: link.id, link });
     const kept = o.builtIns.find((one) => one.id === id);
     if (kept) rows.push(builtInRow(kept.type, kept));
   }

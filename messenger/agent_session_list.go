@@ -82,7 +82,7 @@ func (w *web) sessionsAll(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"sessions": told, "agents": agents, "users": beginners, "response_metadata": map[string]any{"next_cursor": next}}, nil
+	return slackapi.Answer(sessionsListAnswer{Sessions: told, Agents: agents, Users: beginners, ResponseMetadata: sessionsMetadataWire{NextCursor: next}}), nil
 }
 
 // sessionsSeen are all of them, the latest first.
@@ -144,7 +144,7 @@ func (w *web) sessionsSeen(ctx context.Context, me caller, browse bool) ([]liste
 // sessionsTold are a page of them as the screens are told: each with its first
 // people (its agent and who began it before the rest), and a thread with no
 // title of its own by what it began with.
-func sessionsTold(ctx context.Context, me caller, page []listedSession) ([]map[string]any, error) {
+func sessionsTold(ctx context.Context, me caller, page []listedSession) ([]sessionListedWire, error) {
 	pks, from := []int64{}, []int64{}
 	for _, one := range page {
 		if one.thread == 0 {
@@ -160,7 +160,7 @@ func sessionsTold(ctx context.Context, me caller, page []listedSession) ([]map[s
 	if err != nil {
 		return nil, err
 	}
-	told := []map[string]any{}
+	told := []sessionListedWire{}
 	for _, one := range page {
 		faces := []string{}
 		for _, id := range append([]string{one.agentID, one.beginner}, inside[one.channel.PK].First...) {
@@ -173,16 +173,14 @@ func sessionsTold(ctx context.Context, me caller, page []listedSession) ([]map[s
 				one.title = askedTitle(first)
 			}
 		}
-		object := map[string]any{"channel": one.channel.ID, "channel_type": channelType(one.channel.Kind), "is_private": one.channel.Kind == "private",
-			"is_member": one.channel.IsMember, "title": one.title, "status": one.status, "latest": store.TS(one.latest), "initiator_user_id": one.beginner,
-			"agent_user_id": one.agentID, "faces": faces, "num_people": inside[one.channel.PK].People}
+		object := sessionListedWire{Channel: one.channel.ID, ChannelType: channelType(one.channel.Kind), IsPrivate: one.channel.Kind == "private",
+			IsMember: one.channel.IsMember, Title: one.title, Status: one.status, Latest: store.TS(one.latest), InitiatorUserID: one.beginner,
+			AgentUserID: one.agentID, Faces: faces, NumPeople: inside[one.channel.PK].People}
 		if one.thread != 0 {
-			object["thread_ts"] = store.TS(one.thread)
+			object.ThreadTS = store.TS(one.thread)
 		} else {
-			object["is_archived"] = one.channel.Archived
-			object["origin_channel"] = origins[one.origin]
-			object["pr_status"] = one.channel.Work.PRStatus
-			object["date_status_processing_expire"] = one.channel.Work.Until
+			origin := origins[one.origin]
+			object.IsArchived, object.OriginChannel, object.PRStatus, object.DateStatusProcessingExpire = &one.channel.Archived, &origin, &one.channel.Work.PRStatus, &one.channel.Work.Until
 		}
 		told = append(told, object)
 	}

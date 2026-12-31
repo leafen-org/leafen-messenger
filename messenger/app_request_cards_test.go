@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
 
 // TestAppRequestTold has whoever looks after a workspace's apps told of what a
@@ -43,6 +45,7 @@ func TestAppRequestTold(t *testing.T) {
 		return call(t, routes, member, "apps.requests.add", map[string]string{"app_id": app["app_id"], "message": why})
 	}
 	ok(t, call(t, routes, owner, "admin.users.setAdmin", map[string]string{"user_id": ids[third]}), "an administrator")
+	ok(t, keep(owner, `{"app_managers":""}`), "its administrators look after them too")
 	ok(t, call(t, routes, owner, "admin.rules.set", map[string]string{"rules": `{"apps":"admins"}`}), "rules")
 
 	first := made("First")
@@ -145,4 +148,54 @@ func TestGuestsAppCommands(t *testing.T) {
 	if got := offered(owner); !slices.Equal(got, []int{1, 1}) {
 		t.Fatalf("a member's: %v", got)
 	}
+}
+
+// TestAppsOfNewWorkspaceAreItsOwners: a workspace made now begins with its
+// owners alone looking after its apps, until they have its administrators do so
+// too; one made before, which says nothing of it, goes on with both.
+func TestAppsOfNewWorkspaceAreItsOwners(t *testing.T) {
+	routes, service, ids := listServer(t)
+	const owner, member, admin = "admin00000000001", "member0000000002", "third00000000003"
+	ok(t, call(t, routes, owner, "admin.users.setAdmin", map[string]string{"user_id": ids[admin]}), "an administrator")
+	ok(t, call(t, routes, owner, "admin.rules.set", map[string]string{"rules": `{"apps":"admins"}`}), "rules")
+	app := map[string]string{"app_id": ok(t, call(t, routes, member, "apps.manifest.create", map[string]string{"manifest": `{"display_information":{"name":"Deployer"},"features":{"bot_user":{"display_name":"bot"}},"oauth_config":{"scopes":{"bot":["chat:write"]}}}`}),
+		"make the app")["app_id"].(string)}
+	ok(t, call(t, routes, member, "apps.requests.add", app), "ask")
+	looks := func(who string) (told int, may bool) {
+		t.Helper()
+		own := ok(t, call(t, routes, who, "conversations.open", map[string]string{"users": ids[who]}), "open")["channel"].(map[string]any)["id"].(string)
+		lines := ok(t, call(t, routes, who, "conversations.history", map[string]string{"channel": own}), "history")["messages"].([]any)
+		return len(lines), call(t, routes, who, "admin.apps.requests.list", nil)["ok"] == true
+	}
+	if told, may := looks(owner); told != 1 || !may {
+		t.Fatalf("its owner: told %d, may answer %v", told, may)
+	}
+	if told, may := looks(admin); told != 0 || may {
+		t.Fatalf("its administrator: told %d, may answer %v", told, may)
+	}
+	for method, args := range map[string]map[string]string{"admin.apps.approve": app, "admin.settings.set": {"settings": `{"app_managers":""}`}, "admin.rules.set": {"rules": `{"apps":"all"}`}} {
+		if got := call(t, routes, admin, method, args); got["ok"] == true {
+			t.Fatalf("%s by its administrator: %v", method, got)
+		}
+	}
+	ok(t, call(t, routes, owner, "admin.settings.set", map[string]string{"settings": `{"app_managers":""}`}), "its administrators too")
+	if _, may := looks(admin); !may {
+		t.Fatal("its administrator, once the owner has them do so")
+	}
+	ok(t, call(t, routes, owner, "admin.settings.set", map[string]string{"settings": `{"app_managers":"owners"}`}), "its owners alone")
+	if _, may := looks(admin); may {
+		t.Fatal("its administrator, once the owner has them do so no more")
+	}
+	// As one made before: with settings of others alone, and with none.
+	for _, kept := range []string{`{"stats_only_admins":true}`, ""} {
+		if err := service.Data().Write(t.Context(), func(writer *store.Writer) error {
+			return writer.SetWorkspaceSetting(workspaceOf(t, service).ID, settingsKey, kept)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, may := looks(admin); !may {
+			t.Fatalf("its administrator, of one made before with %q", kept)
+		}
+	}
+	ok(t, call(t, routes, admin, "admin.apps.approve", app), "approve")
 }

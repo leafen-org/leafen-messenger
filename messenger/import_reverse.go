@@ -56,6 +56,9 @@ func (w *web) goOnTakingBack(data *store.Store) {
 		return
 	}
 	for _, one := range removing {
+		if !w.unheld() {
+			return
+		}
 		w.takeBack(data, one.ID)
 	}
 }
@@ -126,7 +129,7 @@ func (w *web) takeBackAll(ctx context.Context, me caller, id string) error {
 		if err := inTurns(ctx, data, len(brought), func(writer *store.Writer, at int) error {
 			one := brought[at]
 			touched[one.Conversation] = true
-			if err := writer.Delete(one.Conversation, one.TS, w.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
+			if err := writer.Delete(one.Conversation, one.TS, 0, w.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
 				return err
 			}
 			return writer.ForgetTimes(one.Conversation, []int64{one.TS})
@@ -223,8 +226,10 @@ func (w *web) takeOutBrought(ctx context.Context, me caller, id string) error {
 // what people did with it.
 func (w *web) takeBackFile(ctx context.Context, me caller, file store.File) error {
 	// What its screens wrote is kept before it is looked at.
-	if file.Filetype == store.CanvasFiletype && !w.canvases.server.FlushRoom(ctx, file.ID) {
-		return errors.New("messenger: a canvas's changes aren't kept yet")
+	if file.Filetype == store.CanvasFiletype {
+		if err := w.canvases.keepNow(ctx, file.ID); err != nil {
+			return err
+		}
 	}
 	taken, err := me.data.TakenUp(ctx, file.PK)
 	if err != nil {

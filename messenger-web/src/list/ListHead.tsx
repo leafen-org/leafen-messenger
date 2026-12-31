@@ -16,7 +16,6 @@ import { useMakesWorkflows } from "../guest";
 import * as I from "../icons";
 import { openInSplit, useSplitOffered } from "../splitView";
 import { setListed, useMyPref } from "../myPrefs";
-import { useNameRules } from "../quick";
 import { saveFile } from "../SavedFiles";
 import { UseTemplate } from "../TemplateHead";
 import type { Words } from "../words";
@@ -70,13 +69,12 @@ export function ListMenuOf(props: HeadProps & { more?: boolean; inTab?: boolean 
   );
 }
 
-/** Whether the reader may share the list, as the workspace lets lists be shared (admin › settings). */
+/** Whether the reader may share the list, as the workspaces it stands in and its owner let it be shared. */
 export function useListShares(data: ListData): boolean {
   const list = useList();
-  const rules = useNameRules();
   // One a barrier has only read is still taken back from whom it was given.
   const holds = data.info.held ?? data.info.access;
-  return (list.writes || holds !== "read") && (holds === "owner" || !(rules.listOwnerShares || data.sharing.owner_shares));
+  return (list.writes || holds !== "read") && (holds === "owner" || !(data.sharing.kept_to_owner || data.sharing.owner_shares));
 }
 
 export function ListHead(props: HeadProps) {

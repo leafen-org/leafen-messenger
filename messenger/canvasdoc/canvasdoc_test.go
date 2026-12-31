@@ -134,16 +134,16 @@ func TestWordsStayAsWritten(t *testing.T) {
 
 func TestRefusesWhatACanvasCannotHold(t *testing.T) {
 	for source, want := range map[string]string{
-		"words\n\n> - a list":                        "line 3: Unsupported block type (List) within block quote",
-		"- item\n\n  ```\n  code\n  ```":             "Unsupported block type (CodeBlock) within list item",
-		"::: {.callout}\nnever ended":                "line 1: a ::: block that doesn't end",
-		"::: {.layout}\nno column\n:::":              "Unsupported block type (Paragraph) within layout",
-		"|a|\n|--|\n" + strings.Repeat("|b|\n", 300): "at most 300 cells",
+		"words\n\n> - a list":            "line 3: Unsupported block type (List) within block quote",
+		"- item\n\n  ```\n  code\n  ```": "Unsupported block type (CodeBlock) within list item",
+		"::: {.callout}\nnever ended":    "line 1: a ::: block that doesn't end",
+		"::: {.layout}\nno column\n:::":  "Unsupported block type (Paragraph) within layout",
+		strings.Repeat("x\n\n", 260_000): "a canvas has at most 500000 blocks",
 	} {
 		_, err := FromMarkdown(source, Places{})
 		bad := &BadContent{}
 		if !errors.As(err, &bad) || !strings.Contains(bad.Detail, want) {
-			t.Errorf("%q: %v, want %q", source, err, want)
+			t.Errorf("%.80q: %v, want %q", source, err, want)
 		}
 	}
 	// A ::: inside code is words.

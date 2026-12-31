@@ -29,14 +29,11 @@ function firstQuarter(now = Date.now()): Date {
 }
 
 // A message is scheduled for today at the first whole hour the list offers
-// (at 03:05 for 04:00, at 05:27 for 06:00); a reminder for its first quarter;
-// a to-do's for tomorrow at 9.
+// (at 03:05 for 04:00, at 05:27 for 06:00); a reminder, a to-do's too, for its
+// first quarter.
 function startAt(kind: "message" | "reminder" | "todo"): Date {
   const first = firstQuarter();
-  if (kind === "reminder") return first;
-  if (kind === "message") return new Date(Math.ceil(first.getTime() / 3600000) * 3600000);
-  const tomorrow = new Date(Date.now() + 86400000);
-  return new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), 9);
+  return kind === "message" ? new Date(Math.ceil(first.getTime() / 3600000) * 3600000) : first;
 }
 
 export function CustomTime({
@@ -60,7 +57,8 @@ export function CustomTime({
   // What its button says, where not that it is kept.
   yes?: string;
   maxDays?: number;
-  // The time it opens at, where one was set before (a scheduled message's own, to schedule anew).
+  // The time it opens at, where one was set before (a scheduled message's own, to schedule anew): one gone by as it
+  // was, said to be gone once it would be kept.
   start?: Date;
   // A reminder's: "When" for the day, "Time" under it, today at the first
   // quarter of an hour far enough off to start from.
@@ -85,6 +83,7 @@ export function CustomTime({
     const then = new Date(on.getFullYear(), on.getMonth(), on.getDate(), ...reminderClock());
     return then.getTime() > Date.now() ? then : startAt("reminder");
   });
+  const [gone] = useState(() => (at.getTime() <= Date.now() ? at : null));
   const first = firstQuarter();
   const latest = maxDays ? new Date(Date.now() + maxDays * 86400000) : undefined;
   // The clock's list starts at the first quarter today; another day's is the whole day.
@@ -95,11 +94,11 @@ export function CustomTime({
   };
   const times = useWrittenTimes();
   const refuse = (at: Date) => (at.getTime() <= Date.now() ? t("timePast") : latest && at > latest ? whyWords(t, "time_too_far") : "");
-  const why = times.why || refuse(at);
+  const why = times.why || (at === gone ? "" : refuse(at));
   const when = (): Date | null => {
     if (times.stops()) return null;
     if (!refuse(at)) return at;
-    // The window stood open until its time was gone: it says so now.
+    // Its time was gone as it opened, or went while it stood open: it says so now.
     setAt(new Date(at));
     return null;
   };

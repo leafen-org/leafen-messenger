@@ -30,6 +30,9 @@ type Again struct {
 	// times it does in all; none, for good.
 	Until string `json:"until,omitempty"`
 	Times int    `json:"times,omitempty"`
+	// WeekStart is the day the weeks of one that starts every so many of them
+	// begin on ("sun"); none, on Monday.
+	WeekStart string `json:"week_start,omitempty"`
 }
 
 // MostAgain bounds how far apart a schedule's starts are, and how many times
@@ -67,6 +70,9 @@ func (trigger Trigger) rule() (rule, error) {
 		}
 	default:
 		return read, bad("", "invalid_trigger", "every %q", trigger.Every)
+	}
+	if trigger.WeekStart != "" && !slices.Contains(weekdays, trigger.WeekStart) {
+		return read, bad("", "invalid_trigger", "week_start %q", trigger.WeekStart)
 	}
 	if trigger.Interval < 0 || trigger.Interval > MostAgain || trigger.Times < 0 || trigger.Times > MostAgain {
 		return read, bad("", "invalid_trigger", "interval and times: at most %d", MostAgain)
@@ -152,9 +158,13 @@ func (rule rule) starts(turn int) []time.Time {
 	case "daily":
 		return []time.Time{clock(year, month, day+turn)}
 	case "weekly":
-		times, monday := []time.Time{}, day-(int(rule.start.Weekday())+6)%7+turn*7
+		begins := time.Monday
+		if at := slices.Index(weekdays, rule.WeekStart); at >= 0 {
+			begins = time.Weekday(at)
+		}
+		times, first := []time.Time{}, day-int(rule.start.Weekday()-begins+7)%7+turn*7
 		for add := range 7 {
-			if at := clock(year, month, monday+add); slices.Contains(rule.Days, weekdays[at.Weekday()]) {
+			if at := clock(year, month, first+add); slices.Contains(rule.Days, weekdays[at.Weekday()]) {
 				times = append(times, at)
 			}
 		}

@@ -112,9 +112,14 @@ func (w *Writer) EditBlocks(conversation, ts int64, text string, newBlocks *stri
 
 // Delete deletes a message: its words go, and it leaves the conversation's
 // view; a thread's parent with replies stays as a tombstone the replies hang
-// from, and a reply is counted there no more (uncountReply).
-func (w *Writer) Delete(conversation, ts int64, at time.Time) error {
-	if err := w.keepOrDrop(conversation, ts, at); err != nil {
+// from, and a reply is counted there no more (uncountReply). by is who deletes
+// it, 0 for nobody: its time was up, or another server said so.
+func (w *Writer) Delete(conversation, ts, by int64, at time.Time) error {
+	if err := w.keepOrDrop(conversation, ts, by, at); err != nil {
+		return err
+	}
+	buttons, err := w.buttonsAt(conversation, ts)
+	if err != nil {
 		return err
 	}
 	result, err := w.exec(`UPDATE messages SET deleted_at = ?, text = '', search_terms = '', blocks = NULL, attachments = NULL, metadata = NULL
@@ -126,6 +131,9 @@ func (w *Writer) Delete(conversation, ts int64, at time.Time) error {
 		return err
 	} else if n == 0 {
 		return ErrNotFound
+	}
+	if err := w.endWithout(buttons, at); err != nil {
+		return err
 	}
 	if err := w.dropSentMessage(conversation, ts); err != nil {
 		return err
@@ -178,6 +186,23 @@ func (store *Store) Started(ctx context.Context, conversation int64, limit int) 
 func (w *Writer) SetBlocks(conversation, ts int64, blocks string) error {
 	_, err := w.exec(`UPDATE messages SET blocks = ? WHERE conversation = ? AND ts = ? AND deleted_at IS NULL`, blocks, conversation, ts)
 	return err
+}
+
+// ChangeBlocks puts on a message what a change makes of the blocks it has now,
+// without it counting as edited; one deleted stays as it is.
+func (w *Writer) ChangeBlocks(conversation, ts int64, change func(blocks string) (string, error)) error {
+	had := ""
+	err := w.row(`SELECT ifnull(blocks, '') FROM messages WHERE conversation = ? AND ts = ? AND deleted_at IS NULL`, conversation, ts).Scan(&had)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	blocks, err := change(had)
+	if err != nil {
+		return err
+	}
+	return w.SetBlocks(conversation, ts, blocks)
 }
 
 // SetBroadcast puts a reply in its channel beside its thread, or takes it out

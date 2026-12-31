@@ -10,6 +10,7 @@
 // analytics — isn't shown. An organization of several workspaces has none: its
 // tools are the menu's (ToolsSubmenu.tsx).
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Apart } from "@leafen/shared-web/boxFault";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 
 import "./adminTools.css";
@@ -82,9 +83,11 @@ export function RailAdmin({ t, me = "" }: { t: Words; me?: string }) {
         <span className="m-rail-label">{t("railAdmin")}</span>
       </button>
       {shown && button.current && (
-        <AdminToolsWindow t={t} at={button.current.getBoundingClientRect()} pressed={shown === "pressed"} owner={owner} advice={advice.count} onClose={close}
-          onEscape={() => (close(), button.current?.focus())}
-          onEnter={() => window.clearTimeout(timer.current)} onLeave={leaves} />
+        <Apart onClose={close}>
+          <AdminToolsWindow t={t} at={button.current.getBoundingClientRect()} pressed={shown === "pressed"} owner={owner} advice={advice.count} onClose={close}
+            onEscape={() => (close(), button.current?.focus())}
+            onEnter={() => window.clearTimeout(timer.current)} onLeave={leaves} />
+        </Apart>
       )}
     </>
   );

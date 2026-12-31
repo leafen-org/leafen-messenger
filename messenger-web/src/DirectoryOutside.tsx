@@ -9,6 +9,7 @@ import { DirectoryPeople } from "./DirectoryPeople";
 import * as I from "./icons";
 import { broadcast, useLive } from "./liveBus";
 import { ReceivedInvites, type Incoming } from "./ReceivedInvites";
+import { Menu } from "./Under";
 import { PeopleContext } from "./usePeople";
 import type { Words } from "./words";
 
@@ -118,15 +119,12 @@ export function OutsideGear(props: { t: Words }) {
     <span className="m-menu-holder">
       <button type="button" className="m-icon-button" aria-label={t("outsideGear")} aria-expanded={open} onClick={() => setOpen(!open)}><I.Gear size={18} /></button>
       {open && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => setOpen(false)} />
-          <div className="m-menu" role="menu">
-            <button type="button" role="menuitem" onClick={go("rules")}><span>{t("outsideGearSettings")}</span></button>
-            <button type="button" role="menuitem" onClick={go("connections")}><span>{t("outsideGearConnections")}</span></button>
-            <button type="button" role="menuitem" onClick={go("channels")}><span>{t("outsideGearChannels")}</span></button>
-            <button type="button" role="menuitem" onClick={go("connectInvites")}><span>{t("outsideGearInvites")}</span></button>
-          </div>
-        </>
+        <Menu onClose={() => setOpen(false)}>{() => <>
+          <button type="button" role="menuitem" onClick={go("rules")}><span>{t("outsideGearSettings")}</span></button>
+          <button type="button" role="menuitem" onClick={go("connections")}><span>{t("outsideGearConnections")}</span></button>
+          <button type="button" role="menuitem" onClick={go("channels")}><span>{t("outsideGearChannels")}</span></button>
+          <button type="button" role="menuitem" onClick={go("connectInvites")}><span>{t("outsideGearInvites")}</span></button>
+        </>}</Menu>
       )}
     </span>
   );

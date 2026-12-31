@@ -11,9 +11,9 @@ import { ReadEnd } from "../ReadEnd";
 import { useRead } from "../useRead";
 import type { AdminShared } from "./AdminPage";
 import { listed } from "../namesSaid";
+import type { DiscoveryExport as Gathered } from "../adminSecurityWire.generated";
 import "./bridges.css";
 
-type Gathered = { id: string; users: string[]; channels: { id: string; name: string }[]; from: number; to: number; date_created: number; requested_by?: string; download_url: string };
 const at = (day: string, end: boolean) => (day ? Math.round(new Date(`${day}T${end ? "23:59:59" : "00:00:00"}`).getTime() / 1000) : 0);
 
 export function Discovery(props: AdminShared) {
@@ -26,7 +26,7 @@ export function Discovery(props: AdminShared) {
   const form = useRef<HTMLDivElement>(null);
   const read = useRead<Gathered>("discovery", async (cursor) => {
     const answer = await callMethod("admin.discovery.list", cursor ? { cursor } : {});
-    return answer.ok ? { items: list<Gathered>(answer, "exports") ?? [], next: cursorOf(answer) } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "exports") ?? [], next: cursorOf(answer) } : { why: answer.error };
   });
   const day = (when: number) => new Intl.DateTimeFormat(props.language, { dateStyle: "medium" }).format(new Date(when * 1000));
   const make = async () => {
@@ -34,7 +34,7 @@ export function Discovery(props: AdminShared) {
     const answer = await callMethod("admin.discovery.create", { users: users.join(","), channels: channels.join(","), from: String(at(from, false)), to: String(at(to, true)) });
     if (!answer.ok) return setWhy(answer.error);
     (setWhy(""), setUsers([]), setChannels([]), read.reload());
-    window.location.assign((answer.export as Gathered).download_url);
+    window.location.assign(answer.export.download_url);
   };
   return (
     <section className="m-admin-chosen">

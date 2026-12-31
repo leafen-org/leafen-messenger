@@ -37,9 +37,9 @@ func init() {
 	adminQuestions["admin.export.start"] = asking{ko: "워크스페이스 데이터 내보내기", en: "Export the workspace’s data", once: true, about: (*question).exported}
 }
 
-func exportObject(one store.WorkspaceExport, by, address string) map[string]any {
-	return map[string]any{"id": one.ID, "status": one.Status, "scheduled": one.Scheduled, "user": by, "from": one.From, "to": one.To, "messages": one.Messages, "size": one.Size,
-		"date_created": one.CreatedAt, "date_finished": one.FinishedAt, "download_url": address}
+func exportObject(one store.WorkspaceExport, by, address string) workspaceExportWire {
+	return workspaceExportWire{ID: one.ID, Status: one.Status, Scheduled: one.Scheduled, User: by, From: one.From, To: one.To, Messages: one.Messages, Size: one.Size,
+		CreatedAt: one.CreatedAt, FinishedAt: one.FinishedAt, DownloadURL: address}
 }
 
 // exportsList are the workspace's exports, the latest first, each there to
@@ -61,7 +61,7 @@ func (w *web) exportsList(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	if err != nil {
 		return nil, err
 	}
-	list := []map[string]any{}
+	list := []workspaceExportWire{}
 	for _, one := range exports {
 		address := ""
 		if one.Status == "ready" {
@@ -71,7 +71,7 @@ func (w *web) exportsList(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		}
 		list = append(list, exportObject(one, people[one.By].ID, address))
 	}
-	return slackapi.Result{"exports": list}, nil
+	return slackapi.Answer(workspaceExportsAnswer{Exports: list}), nil
 }
 
 // exportStart has an export made of the days between two times (from, to),
@@ -98,7 +98,7 @@ func (w *web) exportStart(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	}); err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"export": exportObject(one, me.user.ID, "")}, nil
+	return slackapi.Answer(workspaceExportAnswer{Export: exportObject(one, me.user.ID, "")}), nil
 }
 
 // beginExport notes an export to be made, with what else is written as it
@@ -141,7 +141,8 @@ func (w *web) makeExport(data *store.Store, one store.WorkspaceExport) {
 	if err == nil {
 		err = w.begun("export", one.ID, 0, func() error { return w.writeExportFile(ctx, data, workspace, person, &one) })
 	}
-	if ctx.Err() != nil {
+	// Held meanwhile, it is the other server's to make, and to say is ready.
+	if ctx.Err() != nil || w.held() {
 		return
 	}
 	one.Status, one.FinishedAt = "ready", w.now().Unix()

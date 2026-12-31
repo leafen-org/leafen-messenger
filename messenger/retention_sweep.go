@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"leafen.org/leafen/internal/keptroom"
 	"leafen.org/leafen/leafen-messenger/messenger/realtime"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
 )
@@ -48,10 +49,13 @@ func (w *web) keepRules(ctx context.Context) {
 	}
 	w.keepGone(ctx, data)
 	w.dropUnrestored(ctx, data)
-	// What released holds kept of deleted messages, files and accounts goes too,
+	// What released holds kept of deleted messages, comments, files and accounts goes too,
 	// once a hold changed (and once as the server starts).
 	if !w.holdsSettled.Swap(true) {
-		for _, drop := range []func(*store.Writer, int) (int64, error){(*store.Writer).DropReleased, (*store.Writer).ReleaseHeldFiles, (*store.Writer).DropDeparted} {
+		for _, drop := range []func(*store.Writer, int) (int64, error){
+			(*store.Writer).DropReleased, (*store.Writer).DropReleasedComments, (*store.Writer).ThinReleased,
+			(*store.Writer).ReleaseHeldFiles, (*store.Writer).DropDeparted,
+		} {
 			for went := int64(1); went > 0; {
 				if data.Write(ctx, func(writer *store.Writer) (err error) {
 					went, err = drop(writer, forgottenAtOnce)
@@ -72,7 +76,7 @@ func (w *web) keepRulesAlone() {
 		return
 	}
 	defer w.keeping.Store(false)
-	w.keepRules(context.Background())
+	keptroom.Sweeping(context.Background(), w.keepRules)
 }
 
 // longest is the longer of two rules' days, 0 keeping for good; -1 is no
@@ -333,7 +337,7 @@ func (w *web) forgetIn(ctx context.Context, data *store.Store, conversation, bef
 		forgot, after = true, times[len(times)-1]
 		if inTurns(ctx, data, len(times), func(writer *store.Writer, at int) error {
 			ts := times[len(times)-1-at]
-			if err := writer.Delete(conversation, ts, w.now()); err != nil {
+			if err := writer.Delete(conversation, ts, 0, w.now()); err != nil {
 				return err
 			}
 			return writer.ForgetTimes(conversation, []int64{ts})

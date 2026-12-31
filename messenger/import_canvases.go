@@ -53,11 +53,7 @@ func (imports *importer) canvases(ctx context.Context, data *store.Store, one st
 		if err != nil {
 			continue
 		}
-		markdown, err := canvasMarkdown(bytes.NewReader(page), func(slack string) string { return carry.users[slack].ID })
-		if err != nil {
-			continue
-		}
-		blocks, err := canvasdoc.FromMarkdown(markdown, canvasdoc.Places{})
+		blocks, err := canvasBlocks(bytes.NewReader(page), func(id string) string { return carry.users[id].ID })
 		if err != nil {
 			continue
 		}

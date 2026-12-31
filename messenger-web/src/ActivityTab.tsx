@@ -39,6 +39,7 @@ import { focusMessage } from "./focusPlaces";
 import { useUnreadActivity } from "./heardPosts";
 import { useMinute } from "./threadTime";
 import { reacted } from "./events";
+import { Menu } from "./Under";
 import { sayKept, type Say } from "./useRail";
 import type { Split } from "./useSplit";
 import { reminderWords, type useTodos } from "./useTodos";
@@ -324,29 +325,26 @@ export function useActivityTab(o: {
         <span className="m-menu-holder">
           <button type="button" className="m-icon-button" aria-label={t("moreActions")} aria-expanded={showsMenu} onClick={() => setShowsMenu(!showsMenu)}><I.Kebab size={16} /></button>
           {showsMenu && (
-            <>
-              <div className="m-menu-catch" role="presentation" onClick={() => setShowsMenu(false)} />
-              <div className="m-menu m-activity-shows" role="menu">
-                <div className="m-menu-group">{t("activityShows")}</div>
-                {SHOWS.map(([name, word]) => (
-                  <button
-                    key={name}
-                    type="button"
-                    role="menuitemcheckbox"
-                    aria-checked={shows[name] !== "0"}
-                    onClick={() => void setMyPref(name, shows[name] === "0" ? "" : "0")}
-                  >
-                    <span className="m-menu-check">{shows[name] !== "0" && <I.Check size={14} />}</span>
-                    <span>{t(word)}</span>
-                  </button>
-                ))}
-                <div className="m-menu-line" role="separator" />
-                <button type="button" role="menuitem" onClick={() => (setShowsMenu(false), broadcast({ type: "open_preferences", section: "notifications" }))}>
-                  <span className="m-menu-check" />
-                  <span>{t("showAllNotificationSettings")}</span>
+            <Menu className="m-activity-shows" onClose={() => setShowsMenu(false)}>{() => <>
+              <div className="m-menu-group">{t("activityShows")}</div>
+              {SHOWS.map(([name, word]) => (
+                <button
+                  key={name}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={shows[name] !== "0"}
+                  onClick={() => void setMyPref(name, shows[name] === "0" ? "" : "0")}
+                >
+                  <span className="m-menu-check">{shows[name] !== "0" && <I.Check size={14} />}</span>
+                  <span>{t(word)}</span>
                 </button>
-              </div>
-            </>
+              ))}
+              <div className="m-menu-line" role="separator" />
+              <button type="button" role="menuitem" onClick={() => (setShowsMenu(false), broadcast({ type: "open_preferences", section: "notifications" }))}>
+                <span className="m-menu-check" />
+                <span>{t("showAllNotificationSettings")}</span>
+              </button>
+            </>}</Menu>
           )}
         </span>
       </div>

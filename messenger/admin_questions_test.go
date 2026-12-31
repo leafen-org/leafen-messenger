@@ -2,6 +2,7 @@ package messenger
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -25,7 +26,11 @@ func onlyAsked(checks *account.Checks) {
 	checks.EndSessions = func(context.Context, account.Identity, string, []string, account.SessionKind) error {
 		return errors.New("a sign-in ended")
 	}
-	checks.Sessions = func(context.Context, account.Identity, string) ([]account.Session, error) { return nil, nil }
+	used := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	checks.Sessions = func(context.Context, account.Identity, string) ([]account.Session, error) {
+		used = used.Add(time.Hour) // it is in use all along
+		return []account.Session{{ID: "s1", Client: account.ClientAndroid, Device: "Pixel 9", Created: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC), LastUsed: used}}, nil
+	}
 	checks.SessionLimits = func(context.Context, string) (account.SessionLimits, error) { return account.SessionLimits{}, nil }
 	checks.SignIns = func(context.Context, account.Identity, []string, time.Time, int) ([]account.SignIn, error) {
 		return nil, nil
@@ -85,12 +90,14 @@ func TestAgentQuestions(t *testing.T) {
 	closed, kept, old := made("closed", "true"), made("kept", "true"), made("old", "false")
 	ok(t, call(t, routes, admin, "admin.conversations.restrictAccess.addGroup", map[string]string{"channel_id": kept, "group_id": group}), "keep to a group")
 	ok(t, call(t, routes, admin, "conversations.archive", map[string]string{"channel": old}), "archive")
-	const marked, guest = "front00000000004", "guest00000000005"
-	for _, who := range []string{marked, guest} {
+	const marked, guest, chief, out = "front00000000004", "guest00000000005", "chief00000000006", "gone000000000007"
+	for _, who := range []string{marked, guest, chief, out} {
 		ok(t, call(t, routes, who, "team.info", nil), "team.info")
 		ids[who] = id(ok(t, call(t, routes, who, "auth.test", nil), "auth.test"), "user_id")
 	}
 	ok(t, call(t, routes, admin, "admin.users.setGuest", map[string]string{"user_id": ids[guest], "channel_ids": plans}), "a guest")
+	ok(t, call(t, routes, admin, "admin.users.setAdmin", map[string]string{"user_id": ids[chief]}), "an administrator")
+	ok(t, call(t, routes, admin, "admin.users.remove", map[string]string{"user_id": ids[out]}), "one put out")
 	ok(t, call(t, routes, admin, "admin.frontline.set", map[string]string{"enabled": "true"}), "frontline")
 	ok(t, call(t, routes, admin, "admin.users.setFrontline", map[string]string{"user_id": ids[marked], "frontline": "true"}), "a frontline member")
 	in := id(ok(t, call(t, routes, admin, "apps.manifest.create", map[string]string{"manifest": `{"display_information":{"name":"In"},"features":{"bot_user":{"display_name":"in"}},"oauth_config":{"scopes":{"bot":["chat:write","incoming-webhook"]}},
@@ -129,6 +136,7 @@ func TestAgentQuestions(t *testing.T) {
 		}
 		return all
 	}
+	hook := ok(t, call(t, routes, admin, "apps.webhooks.create", map[string]string{"app_id": in, "channel": plans}), "a webhook")["webhook"].(map[string]any)["id"].(string)
 	asked := map[string]map[string]string{
 		"chat.delete": {"channel": plans, "ts": post("Gone soon")}, "conversations.archive": {"channel": plans}, "conversations.rename": {"channel": plans, "name": "new-plans"},
 		"conversations.invite": {"channel": plans, "users": ids[third]}, "conversations.kick": {"channel": plans, "user": ids[member]},
@@ -138,8 +146,8 @@ func TestAgentQuestions(t *testing.T) {
 
 		"admin.workspace.delete": {}, "admin.workspace.transferOwnership": {"user_id": ids[member]},
 		"admin.users.access.pause": {"user_ids": ids[marked]}, "admin.users.access.resume": {"user_ids": ids[marked]}, "admin.users.setFrontline": with(user, "frontline", "true"), "admin.frontline.set": {"enabled": "false"},
-		"admin.users.setOwner": user, "admin.users.setAdmin": user, "admin.users.setRegular": user, "admin.users.setGuest": with(user, "channel_ids", plans), "admin.users.setExpiration": {"user_id": ids[guest], "expiration_ts": "4000000000"},
-		"admin.users.remove": user, "admin.users.deactivate": user, "admin.users.restore": user, "admin.users.invite": {"team_id": team, "email": "guest@example.com", "channel_ids": plans, "is_restricted": "true"},
+		"admin.organization.transferOwnership": user, "admin.users.setOwner": user, "admin.users.setAdmin": user, "admin.users.setRegular": {"user_id": ids[chief]}, "admin.users.setGuest": with(user, "channel_ids", plans), "admin.users.setExpiration": {"user_id": ids[guest], "expiration_ts": "4000000000"},
+		"admin.users.remove": user, "admin.users.deactivate": user, "admin.users.restore": {"user_id": ids[out]}, "admin.users.invite": {"team_id": team, "email": "guest@example.com", "channel_ids": plans, "is_restricted": "true"},
 		"admin.roles.addAssignments": {"entity_ids": plans, "user_ids": ids[member], "role_id": channelManagerRole}, "admin.roles.removeAssignments": {"entity_ids": plans, "user_ids": ids[member], "role_id": channelManagerRole},
 		"admin.usergroups.create": {"name": "More", "handle": "more"}, "admin.usergroups.update": {"id": group, "name": "The planners"},
 		"admin.usergroups.addUsers": {"id": group, "users": ids[third]}, "admin.usergroups.removeUsers": {"id": group, "users": ids[member]},
@@ -166,9 +174,9 @@ func TestAgentQuestions(t *testing.T) {
 		"admin.legalHolds.release": {"hold_id": hold}, "admin.discovery.create": {"users": ids[member], "channels": plans}, "admin.export.link": {}, "admin.export.start": {}, "admin.export.schedule.set": {"frequency": "weekly"},
 		"admin.dlp.alerts.resolve": {"alert_id": alert, "action": "delete"}, "admin.dlp.rules.remove": {"rule_id": quiet}, "admin.barriers.delete": {"barrier_id": barrier},
 		"apps.install": {"app_id": app}, "apps.remove": {"app_id": in}, "apps.manifest.delete": {"app_id": app}, "apps.secrets.renew": {"app_id": app, "kind": "client_secret"}, "apps.tokens.create": {"app_id": app},
-		"apps.tokens.revoke": {"app_id": in, "token_id": token}, "apps.tokens.revokeAll": {"app_id": app},
+		"apps.tokens.revoke": {"app_id": in, "token_id": token}, "apps.tokens.revokeAll": {"app_id": in},
 		"apps.auth.external.clientSecret.add": {"app_id": in, "provider_key": "docs", "client_secret": "x"}, "apps.auth.external.start": {"app_id": in, "provider_key": "docs"},
-		"apps.webhooks.create": {"app_id": in, "channel": plans}, "apps.collaborators.set": {"app_id": app, "users": ids[member]},
+		"apps.webhooks.create": {"app_id": in, "channel": plans}, "apps.webhooks.delete": {"channel": plans, "webhook_id": hook}, "apps.collaborators.set": {"app_id": app, "users": ids[member]},
 		"bridges.connect": {"bot_token": "xoxb-synthetic", "app_token": "xapp-synthetic"}, "imports.people.claim": {"imported": "U03PAT", "user": ids[third]}, "imports.remove": {"import_id": brought},
 		"team.profile.set": {"fields": `[{"label":"Desk","type":"text"}]`},
 
@@ -221,17 +229,53 @@ func TestAgentQuestions(t *testing.T) {
 		"admin.barriers.delete": "Take an information barrier away · @planners", "admin.dlp.rules.remove": "Delete a DLP rule · ‘Quiet’", "admin.workflows.unpublish": "Unpublish workflows · ‘Requests’",
 		"admin.users.session.resetBulk":   "Log several people out · ‘Mo Member’, ‘Tess Third’",
 		"admin.apps.collaborators.remove": "Take a collaborator off an app · ‘Docs’", "admin.apps.takeOver": "Take an app over · ‘Left’",
+		"apps.webhooks.delete": "Remove a webhook from a channel · ‘In’",
 	} {
 		if got, _ := ask(admin, method, asked[method]); got.Does != want {
 			t.Errorf("%s: %q, not %q", method, got.Does, want)
 		}
 	}
+	// What a call names by an ID alone, its question tells from the others.
+	which := map[string][]string{
+		"admin.apps.teams.add": {"Second"}, "admin.apps.teams.remove": {"Team"}, "admin.apps.uninstall": {"out of Team"}, "apps.remove": {"the whole of"},
+		"admin.conversations.bulkMove": {"#plans", "Team"}, "admin.conversations.setTeams": {"#plans", "Team"}, "admin.users.assign": {"Tess Third", "Second"},
+		"admin.users.session.invalidate": {"Mo Member", "Pixel 9", "2026-12-01"}, "admin.users.setExpiration": {"2096-10-02"}, "admin.frontline.set": {"off"},
+		"admin.dlp.alerts.resolve": {"Ada Admin", "#plans", "‘Secrets’", "••"}, "admin.export.schedule.set": {"Weekly"}, "admin.teams.settings.setDiscoverability": {"Open"},
+		"admin.accountTypes.set": {"Archive channels: Member, ", "→ Workspace admin, Workspace primary owner"}, "apps.tokens.revoke": {"no name", "connections:write", "Made by Ada Admin"}, "apps.tokens.revokeAll": {"Installed in: ", "grant its permissions again"}, "admin.users.access.pause": {"keep their login"}, "admin.users.access.resume": {"again"}, "apps.secrets.renew": {"Client Secret"}, "apps.webhooks.create": {"#plans"},
+		"apps.install": {"installed in Team"}, "apps.auth.external.start": {"‘Docs’"}, "apps.auth.external.clientSecret.add": {"‘Docs’"},
+		"imports.remove": {"UTC", "Ada Admin", "#ops", "for good"}, "imports.people.claim": {"Pat Left", "Tess Third"},
+	}
+	for method, wants := range which {
+		got, _ := ask(admin, method, asked[method])
+		saysAll(t, method, got, wants...)
+	}
+	// A yes is to what was asked (account.AppQuestion.Key), which nothing but what is asked about changes.
+	for method := range which {
+		first, _ := ask(admin, method, asked[method])
+		if again, _ := ask(admin, method, asked[method]); first.Key() != again.Key() {
+			t.Errorf("%s asks something else a moment later: %q, then %q", method, first.Details, again.Details)
+		}
+	}
+	// Whoever may not is refused, and told none of it.
+	for method, wants := range which {
+		got, err := ask(member, method, asked[method])
+		if refusal := (account.AppRefusal{}); !errors.As(err, &refusal) || got.Does != "" || len(got.Details) > 0 {
+			t.Errorf("%s asks a member who may not: %+v %v", method, got, err)
+		} else if told, _ := json.Marshal(refusal.Body); slices.ContainsFunc(wants, func(want string) bool { return strings.Contains(string(told), want) }) {
+			t.Errorf("%s tells a member who may not: %s", method, told)
+		}
+	}
+	if got, _ := ask(admin, "admin.dlp.alerts.resolve", asked["admin.dlp.alerts.resolve"]); strings.Contains(strings.Join(got.Details, " "), "zzsecret") {
+		t.Errorf("an alert's question writes out what it guards: %q", got.Details)
+	}
 	// What only narrows, or keeps more, asks nothing: an approved app's
 	// decision cleared, a barrier kept as it was, a hold kept on everyone, a
-	// DLP rule made.
-	for method, args := range map[string]map[string]string{"admin.apps.clearResolution": {"app_id": app}, "admin.dlp.rules.set": {"name": "More", "action": "alert", "conditions": `{"words":["zzmore"]}`},
+	// DLP rule made. Nor does having someone be what they are.
+	for method, args := range map[string]map[string]string{"admin.users.setRegular": user, "admin.users.setAdmin": {"user_id": ids[chief]}, "admin.users.restore": user, "admin.users.remove": {"user_id": ids[out]},
+		"admin.apps.clearResolution": {"app_id": app}, "admin.dlp.rules.set": {"name": "More", "action": "alert", "conditions": `{"words":["zzmore"]}`},
 		"admin.barriers.update":   {"barrier_id": barrier, "primary_usergroup_id": group, "barriered_from_usergroup_ids": others},
-		"admin.legalHolds.update": {"hold_id": hold, "name": "A case", "users": ids[member] + "," + ids[third]}, "apps.settings.update": {"app_id": app, "delayed_events": "true"}} {
+		"admin.legalHolds.update": {"hold_id": hold, "name": "A case", "users": ids[member] + "," + ids[third]}, "apps.settings.update": {"app_id": app, "delayed_events": "true"},
+		"apps.webhooks.delete": {"app_id": in, "webhook_id": hook}} {
 		if got, err := ask(admin, method, args); !errors.Is(err, account.ErrAppUnasked) {
 			t.Errorf("%s, which narrows: %+v %v", method, got, err)
 		}
@@ -241,7 +285,7 @@ func TestAgentQuestions(t *testing.T) {
 	}
 	// A setting that deletes what is past it can't be undone, and no yes for
 	// an hour is offered; one said often is.
-	if got, _ := ask(admin, "admin.rules.set", asked["admin.rules.set"]); !got.Final || got.Kind != "" || len(got.Sent) != 1 {
+	if got, _ := ask(admin, "admin.rules.set", asked["admin.rules.set"]); !got.Final || got.Kind != "" || len(got.Sent) != 0 {
 		t.Errorf("the settings: %+v", got)
 	}
 	if got, _ := ask(admin, "chat.delete", asked["chat.delete"]); got.Kind != "chat.delete" {

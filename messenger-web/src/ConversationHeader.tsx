@@ -2,6 +2,7 @@
 // its notifications, search and menu, and its tabs under them. An agent's code
 // channel has a header of its own (CodeHeader.tsx).
 import { useRef, useState, type MouseEvent } from "react";
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { linkOrigin } from "@leafen/shared-web/serverOrigin";
 
 import { AT, ChannelMark, channelText, useChannelLocked } from "./channelMark";
@@ -122,7 +123,7 @@ export function ConversationHeader(props: {
     <>
       <div className="m-header" ref={head} role="toolbar" aria-label={t("toolsHead")} data-view-head="">
         <PhoneBack t={t} />
-        {!outside && !props.temporary && props.onStar && <StarButton t={t} starred={props.starred} onStar={props.onStar} move={props.move} dm={current.kind !== "channel"} />}
+        <Boxes>{!outside && !props.temporary && props.onStar && <StarButton t={t} starred={props.starred} onStar={props.onStar} move={props.move} dm={current.kind !== "channel"} />}</Boxes>
         <button
           type="button"
           className="m-title"
@@ -136,7 +137,7 @@ export function ConversationHeader(props: {
           ) : current.kind === "dm" ? (
             <Face t={t} name={name} size={24} id={current.person.id} />
           ) : (
-            current.name && <GroupFace people={current.people} size={24} />
+            current.name && <GroupFace people={current.people} size={16} />
           )}
           <span className="m-title-name">{name}</span>
           {current.kind === "dm" && <StatusEmoji t={t} language={props.language} id={current.person.id} />}
@@ -150,7 +151,7 @@ export function ConversationHeader(props: {
         {!slim && current.kind === "group" && current.name && <span className="m-header-topic">{peopleNames(current.people)}</span>}
         {!slim && current.kind === "channel" && <HeaderTopic t={t} current={current} names={props.names} archived={archived} />}
         <div className="m-header-end">
-          {inOrder(HEADER, {
+          <Boxes>{inOrder(HEADER, {
             huddle: !archived && !bot && !current.id.startsWith("U") && !(current.kind === "dm" && current.person.me) 
               && <HuddleHead t={t} channel={current.id} begins={outside ? !frontline : props.mayPost !== false} onCopy={props.onCopy} />,
             search: !folded && !slim && !bot && <IconButton label={t("searchInChannel")} onClick={() => broadcast({ type: "open_search", words: searchIn(current) })}><I.Search size={18} /></IconButton>,
@@ -204,16 +205,16 @@ export function ConversationHeader(props: {
             ) : (
               <IconButton label={t("channelActions")} onClick={() => props.onDetails?.("about")}><I.Kebab size={18} /></IconButton>
             ),
-          })}
+          })}</Boxes>
           {props.onClose && <span data-close=""><IconButton label={t("close")} onClick={props.onClose}><I.Close size={18} /></IconButton></span>}
           {hiding && current.kind === "dm" && <HidePerson t={t} id={current.person.id} name={name} onClose={() => setHiding(false)} />}
         </div>
       </div>
-      {!bot && (
+      <Boxes>{!bot && (
         <ConversationTabs key={current.id} t={t} me={props.me} channel={current.id} where={conversationName(current)} names={props.names} archived={archived || left} member={!outside}
           ruled={current.kind === "channel"} view={view} pins={pins} onView={onView} onEditTabs={props.onDetails && (() => props.onDetails?.("tabs"))}
           splits={!props.narrow && offered} hidden={props.tabless} waits={props.waits} />
-      )}
+      )}</Boxes>
     </>
   );
 }

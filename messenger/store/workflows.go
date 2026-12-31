@@ -127,17 +127,19 @@ type Workflow struct {
 	// the app's, AppTrigger what starts it, as the app said it (JSON), and
 	// Reach whom it names, where it is for them alone (JSON; app_workflows.go).
 	App, AppWorkflow, AppTrigger, Reach string
+	// Brought is what it came as from another Leafen, "" for one made here (brought.go).
+	Brought string
 }
 
 const workflowColumns = `w.id, w.org, w.workspace, w.title, w.about, w.draft, ifnull(w.published, ''), w.bot, w.link, w.secret,
 	w.usable, w.copyable, w.created_by, w.created_at, ifnull(w.updated_by, 0), w.updated_at, ifnull(w.published_by, 0), ifnull(w.published_at, 0),
-	ifnull(w.next_at, 0), w.deleted_at IS NOT NULL, w.app, w.app_workflow, w.app_trigger, w.reach`
+	ifnull(w.next_at, 0), w.deleted_at IS NOT NULL, w.app, w.app_workflow, w.app_trigger, w.reach, w.brought`
 
 func scanWorkflow(scan func(...any) error) (Workflow, error) {
 	one := Workflow{}
 	err := scan(&one.ID, &one.Org, &one.Workspace, &one.Title, &one.About, &one.Draft, &one.Published, &one.Bot, &one.Link, &one.Secret,
 		&one.Usable, &one.Copyable, &one.CreatedBy, &one.CreatedAt, &one.UpdatedBy, &one.UpdatedAt, &one.PublishedBy, &one.PublishedAt,
-		&one.NextAt, &one.Deleted, &one.App, &one.AppWorkflow, &one.AppTrigger, &one.Reach)
+		&one.NextAt, &one.Deleted, &one.App, &one.AppWorkflow, &one.AppTrigger, &one.Reach, &one.Brought)
 	if errors.Is(err, sql.ErrNoRows) {
 		return one, ErrNotFound
 	}
@@ -228,9 +230,9 @@ func (store *Store) WorkflowPeople(ctx context.Context, workflow string) (manage
 
 // NewWorkflow keeps a new workflow, its maker managing it.
 func (w *Writer) NewWorkflow(one Workflow) error {
-	if _, err := w.exec(`INSERT INTO workflows (id, org, workspace, title, about, draft, bot, link, secret, usable, copyable, created_by, created_at, updated_by, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'everyone', 'everyone', ?, ?, ?, ?)`, one.ID, one.Org, one.Workspace, one.Title, one.About, one.Draft, one.Bot,
-		one.Link, one.Secret, one.CreatedBy, one.CreatedAt, one.CreatedBy, one.CreatedAt); err != nil {
+	if _, err := w.exec(`INSERT INTO workflows (id, org, workspace, title, about, draft, bot, link, secret, usable, copyable, created_by, created_at, updated_by, updated_at, brought)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'everyone', 'everyone', ?, ?, ?, ?, ?)`, one.ID, one.Org, one.Workspace, one.Title, one.About, one.Draft, one.Bot,
+		one.Link, one.Secret, one.CreatedBy, one.CreatedAt, one.CreatedBy, one.CreatedAt, one.Brought); err != nil {
 		return err
 	}
 	_, err := w.exec(`INSERT INTO workflow_people (workflow, user, manages) VALUES (?, ?, 1)`, one.ID, one.CreatedBy)
@@ -338,6 +340,33 @@ func (store *Store) DueWorkflows(ctx context.Context, now time.Time) ([]Workflow
 	return store.workflows(ctx, `WHERE w.next_at IS NOT NULL AND w.next_at <= ? AND w.published IS NOT NULL AND w.deleted_at IS NULL`, now.Unix())
 }
 
+// WorkflowsAfter are the published workflows whose scheduled time is after one,
+// or that have none.
+func (store *Store) WorkflowsAfter(ctx context.Context, at time.Time) ([]Workflow, error) {
+	return store.workflows(ctx, `WHERE (w.next_at IS NULL OR w.next_at > ?) AND w.published IS NOT NULL AND w.deleted_at IS NULL`, at.Unix())
+}
+
+// StartedSince is when a schedule started a workflow last, at a time or after
+// it; the zero time where it didn't.
+func (store *Store) StartedSince(ctx context.Context, workflow, how string, since int64) (time.Time, error) {
+	return store.lastStart(ctx, `workflow = ? AND source IS NULL AND started_how = ? AND started_at >= ?`, workflow, how, since)
+}
+
+// StartedBy is when a schedule started a workflow last, at a time or before it;
+// the zero time where it didn't.
+func (store *Store) StartedBy(ctx context.Context, workflow, how string, by time.Time) (time.Time, error) {
+	return store.lastStart(ctx, `workflow = ? AND source IS NULL AND started_how = ? AND started_at <= ?`, workflow, how, by.Unix())
+}
+
+func (store *Store) lastStart(ctx context.Context, where string, args ...any) (time.Time, error) {
+	at := int64(0)
+	err := store.db.QueryRowContext(ctx, `SELECT ifnull(max(started_at), 0) FROM workflow_runs WHERE `+where, args...).Scan(&at)
+	if err != nil || at == 0 {
+		return time.Time{}, err
+	}
+	return time.Unix(at, 0), nil
+}
+
 // NextStart sets when a schedule starts its workflow again, 0 for never.
 func (w *Writer) NextStart(workflow string, next int64) error {
 	_, err := w.exec(`UPDATE workflows SET next_at = nullif(?, 0) WHERE id = ?`, next, workflow)
@@ -359,14 +388,26 @@ type Run struct {
 	Error, ErrorStep string
 	StartedAt        int64
 	UpdatedAt        int64
+	// Source is the run a button's press split this one off, "" for one that
+	// something started; Clicks how often the buttons of one, and of those
+	// split off it, were pressed.
+	Source string
+	Clicks int
 }
 
-const runColumns = `id, workflow, ifnull(started_by, 0), started_how, status, state, waiting_for, ifnull(waiting_user, 0), ifnull(due_at, 0), error, error_step, started_at, updated_at`
+// Why a run ended that nothing failed in: the last of the buttons it waited
+// for was off, or their message was deleted.
+const (
+	RunExpired     = "expired"
+	RunMessageGone = "message_deleted"
+)
+
+const runColumns = `id, workflow, ifnull(started_by, 0), started_how, status, state, waiting_for, ifnull(waiting_user, 0), ifnull(due_at, 0), error, error_step, started_at, updated_at, ifnull(source, ''), clicks`
 
 func scanRun(scan func(...any) error) (Run, error) {
 	run := Run{}
 	err := scan(&run.ID, &run.Workflow, &run.StartedBy, &run.How, &run.Status, &run.State, &run.WaitingFor, &run.WaitingUser, &run.DueAt,
-		&run.Error, &run.ErrorStep, &run.StartedAt, &run.UpdatedAt)
+		&run.Error, &run.ErrorStep, &run.StartedAt, &run.UpdatedAt, &run.Source, &run.Clicks)
 	if errors.Is(err, sql.ErrNoRows) {
 		return run, ErrNotFound
 	}
@@ -407,12 +448,23 @@ const runsToDo = `WHERE id IN (SELECT id FROM workflow_runs WHERE status IN ('ru
 	UNION ALL SELECT id FROM workflow_runs WHERE status IN ('running', 'waiting') AND status = 'waiting' AND due_at <= ?) ORDER BY updated_at LIMIT ?`
 
 // Runs are a workflow's runs started before one (a start time and an ID, 0
-// and "" for the newest), the newest first.
+// and "" for the newest), the newest first; those a press split off are of the
+// run they are of (RunsOf).
 func (store *Store) Runs(ctx context.Context, workflow string, before int64, id string, limit int) ([]Run, error) {
 	if before == 0 {
 		before = 1 << 60
 	}
-	return store.runs(ctx, `WHERE workflow = ? AND (started_at, id) < (?, ?) ORDER BY started_at DESC, id DESC LIMIT ?`, workflow, before, id, limit)
+	return store.runs(ctx, `WHERE workflow = ? AND source IS NULL AND (started_at, id) < (?, ?) ORDER BY started_at DESC, id DESC LIMIT ?`, workflow, before, id, limit)
+}
+
+// RunsOf are a run of a workflow and those the presses of its buttons split off
+// it, the newest first, paged as Runs.
+func (store *Store) RunsOf(ctx context.Context, workflow, source string, before int64, id string, limit int) ([]Run, error) {
+	if before == 0 {
+		before = 1 << 60
+	}
+	return store.runs(ctx, `WHERE id IN (SELECT id FROM workflow_runs WHERE source = ?1 UNION ALL SELECT ?1) AND workflow = ?2 AND (started_at, id) < (?3, ?4)
+		ORDER BY started_at DESC, id DESC LIMIT ?5`, source, workflow, before, id, limit)
 }
 
 // RunsWaitingFor are the runs that wait for a person's answer, the latest
@@ -447,12 +499,25 @@ func (w *Writer) UserNumber(id string) (int64, error) {
 
 // KeepRun keeps a run as it stands.
 func (w *Writer) KeepRun(run Run) error {
-	_, err := w.exec(`INSERT INTO workflow_runs (id, workflow, started_by, started_how, status, state, waiting_for, waiting_user, due_at, error, error_step, started_at, updated_at)
-		VALUES (?, ?, nullif(?, 0), ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, ?, ?, ?)
+	_, err := w.exec(`INSERT INTO workflow_runs (id, workflow, started_by, started_how, status, state, waiting_for, waiting_user, due_at, error, error_step, started_at, updated_at, source)
+		VALUES (?, ?, nullif(?, 0), ?, ?, ?, ?, nullif(?, 0), nullif(?, 0), ?, ?, ?, ?, nullif(?, ''))
 		ON CONFLICT (id) DO UPDATE SET status = excluded.status, state = excluded.state, waiting_for = excluded.waiting_for, waiting_user = excluded.waiting_user,
 			due_at = excluded.due_at, error = excluded.error, error_step = excluded.error_step, updated_at = excluded.updated_at`,
 		run.ID, run.Workflow, run.StartedBy, run.How, run.Status, run.State, run.WaitingFor, run.WaitingUser, run.DueAt, run.Error, run.ErrorStep,
-		run.StartedAt, run.UpdatedAt)
+		run.StartedAt, run.UpdatedAt, run.Source)
+	return err
+}
+
+// Clicked counts a press of a button of a run's, or of one's split off it.
+func (w *Writer) Clicked(run string, at time.Time) error {
+	_, err := w.exec(`UPDATE workflow_runs SET clicks = clicks + 1, updated_at = max(updated_at, ?) WHERE id = ?`, at.Unix(), run)
+	return err
+}
+
+// EndWaiting ends a run where it waits, as it was read, unless it went on since.
+func (w *Writer) EndWaiting(run Run, status, why string, at time.Time) error {
+	_, err := w.exec(`UPDATE workflow_runs SET status = ?, error = ?, waiting_for = '', waiting_user = NULL, due_at = NULL, updated_at = ?
+		WHERE id = ? AND status = 'waiting' AND waiting_for = ? AND ifnull(due_at, 0) = ?`, status, why, at.Unix(), run.ID, run.WaitingFor, run.DueAt)
 	return err
 }
 
@@ -500,9 +565,9 @@ func (store *Store) WroteIn(ctx context.Context, user, conversation int64) (bool
 }
 
 // ForgetRuns lets go of the runs that ended before a time, their answers
-// staying with their workflow.
+// staying with their workflow, and one that others were split off with them.
 func (w *Writer) ForgetRuns(before time.Time) error {
 	_, err := w.exec(`DELETE FROM workflow_runs WHERE status IN ('completed', 'failed', 'canceled') AND updated_at < ?
-		AND id NOT IN (SELECT run FROM workflow_answers)`, before.Unix())
+		AND id NOT IN (SELECT run FROM workflow_answers) AND id NOT IN (SELECT source FROM workflow_runs WHERE source IS NOT NULL)`, before.Unix())
 	return err
 }

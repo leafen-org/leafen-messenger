@@ -17,6 +17,7 @@ import { Avatar } from "../ui";
 import { useRead, type Read } from "../useRead";
 import { formatNumber, type Words } from "../words";
 import { Dropping, Found, namedChoice, nameIn, type Choice } from "./Filters";
+import { litStarts } from "./lit";
 import { pieces, valuesOf, without, type Modifier } from "./query";
 import { WaitingCards } from "./SearchCard";
 import { Counted, NoResults } from "./Sorting";
@@ -25,13 +26,6 @@ import { listed, noted } from "../namesSaid";
 import { unseenName } from "../UserMention";
 
 const MODIFIERS: Modifier[] = ["from", "to", "with", "in", "has", "hasmy", "is", "type", "before", "after", "on", "during"];
-
-// Names' words lit where a searched word starts one.
-function litNames(text: string, words: string[]) {
-  const starts = words.filter(Boolean).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (starts.length === 0) return text;
-  return text.split(new RegExp(`((?<![\\p{L}\\p{N}])(?:${starts.join("|")}))`, "giu")).map((part, at) => (at % 2 === 1 ? <mark key={at} className="m-search-lit">{part}</mark> : part));
-}
 
 /** When a found direct message's newest message came: its time today, its
  * weekday within the week, else its day. */
@@ -104,7 +98,7 @@ export function useDmResults(o: {
                 : <Avatar name={names[other] ?? "?"} size={36} id={covered(other) ? undefined : other} />}
               <span className="m-search-words">
                 <span className="m-search-top">
-                  <strong>{litNames(title(raw), o.words)}</strong>
+                  <strong>{litStarts(title(raw), o.words)}</strong>
                   <span className="m-viewer-gap" />
                   <span className="m-search-when">{dmWhen(o.language, raw.latest?.ts)}</span>
                 </span>

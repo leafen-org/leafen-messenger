@@ -11,11 +11,11 @@ import { act, acted, sayCant } from "../act";
 import { Confirm } from "../Confirm";
 import * as I from "../icons";
 import { MenuParts } from "../MenuParts";
-import { useNameRules } from "../quick";
 import { saveAsFile } from "../saveAsFile";
 import { Submenu, SubmenuRow } from "../Submenu";
 import { Under } from "../Under";
 import { asName, type Words } from "../words";
+import { HOME, useRules } from "../workspaceRules";
 import { makeWorkflow } from "./Builder";
 import { MOST_TITLE, type Definition, type Workflow } from "./model";
 import { ShareDialog } from "./ShareDialog";
@@ -38,7 +38,7 @@ export function WorkflowMenu(props: {
   const [asking, setAsking] = useState<"" | "unpublish" | "delete">("");
   const [sub, setSub] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const rules = useNameRules();
+  const rules = useRules(HOME);
   const address = workflow.share_link ?? workflow.link;
   const exported = () => {
     const blueprint = { title: workflow.title, description: workflow.description, definition: workflow.definition };

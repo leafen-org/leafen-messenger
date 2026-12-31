@@ -24,11 +24,11 @@ func (w *web) workspaceOwnership(ctx context.Context, call *slackapi.Call) (slac
 	me, err := w.primaryOwner(ctx, call)
 	refusal := &slackapi.Error{}
 	if errors.As(err, &refusal) && refusal.Code == "not_primary_owner" {
-		return slackapi.Result{"can_transfer": false}, nil
+		return slackapi.Answer(workspaceOwnershipAnswer{}), nil
 	} else if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"can_transfer": true, "action": transferAction(me.workspace.ID)}, nil
+	return slackapi.Answer(workspaceOwnershipAnswer{CanTransfer: true, Action: transferAction(me.workspace.ID)}), nil
 }
 
 // fullMember says whether someone is a full member of the workspace they were
@@ -81,7 +81,7 @@ func (w *web) workspaceTransfer(ctx context.Context, call *slackapi.Call) (slack
 		return nil, err
 	}
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
-		if err := writer.HandWorkspaceOn(me.workspace, from.PK, to.PK); err != nil {
+		if err := writer.HandOneWorkspaceOn(me.workspace, from.PK, to.PK); err != nil {
 			return err
 		}
 		return w.ownerPassed(writer, me, to, map[string]any{"previous_role": to.Role})

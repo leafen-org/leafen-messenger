@@ -2,8 +2,6 @@ package messenger
 
 import (
 	"context"
-	"encoding/json"
-	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -33,7 +31,7 @@ func (w *web) domainSet(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	}
 	domain := strings.ToLower(strings.TrimSpace(arg(call, "domain")))
 	if domain == me.workspace.Domain {
-		return slackapi.Result{"domain": domain}, nil
+		return slackapi.Answer(workspaceDomainAnswer{Domain: domain}), nil
 	}
 	if !domainRule.MatchString(domain) || slices.Contains(reservedDomains, domain) {
 		return nil, slackapi.Refuse("invalid_domain")
@@ -55,7 +53,7 @@ func (w *web) domainSet(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	}
 	w.people.forgetAll()
 	w.sendToWorkspace(ctx, me, realtime.Event{"type": "team_domain_change", "url": w.workspaceURL(domain), "domain": domain, placesKey: []string{me.workspace.ID}})
-	return slackapi.Result{"domain": domain}, nil
+	return slackapi.Answer(workspaceDomainAnswer{Domain: domain}), nil
 }
 
 // workspaceURL is a workspace's address by its domain, on the server's own
@@ -78,21 +76,6 @@ func (w *web) serveDomain(next http.Handler) http.HandlerFunc {
 		}
 		next.ServeHTTP(response, request)
 	}
-}
-
-// workspaceSettings is what an agent asks before it changes the settings:
-// each it names, with its new value.
-func (asked *question) workspaceSettings() error {
-	given := map[string]any{}
-	if _, err := structured(asked.call, "settings", &given); err != nil {
-		return slackapi.Refuse("invalid_arguments")
-	}
-	asked.to = quoted(asked.me.workspace.Name)
-	for _, name := range slices.Sorted(maps.Keys(given)) {
-		value, _ := json.Marshal(given[name])
-		asked.sent = append(asked.sent, short(name+": "+string(value), 120))
-	}
-	return nil
 }
 
 // workspaceDomain is what an agent asks before it changes the workspace's

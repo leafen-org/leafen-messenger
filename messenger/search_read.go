@@ -157,6 +157,8 @@ func (w *web) parseQuery(ctx context.Context, me caller, text string) (typed, er
 			switch {
 			case err != nil:
 				return read, err
+			case !known && one.phrase:
+				read.query.WithoutPhrases = append(read.query.WithoutPhrases, one.text)
 			case !known:
 				read.query.Without = append(read.query.Without, one.text)
 			// What names nothing the person sees leaves nothing out.

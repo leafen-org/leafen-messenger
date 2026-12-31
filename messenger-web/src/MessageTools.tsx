@@ -2,6 +2,7 @@
 // its thread, forwarding it, a to-do, and its menu (edit, save, a reminder, pin, delete) —
 // opened by a right-click too, at the pointer, the tools before it among its lines.
 // A line of the messenger's own (LineRow.tsx) has some of them.
+import { Apart } from "@leafen/shared-web/boxFault";
 import { copyText } from "@leafen/shared-web/copyText";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -9,7 +10,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSPrope
 import { useReacts, useStays } from "./channelRules";
 import { act, sayDone } from "./act";
 import { callMethod } from "./api";
-import { isDirect } from "./channelNames";
+import { isDirect, useChannelPlaced } from "./channelNames";
 import { Confirm } from "./Confirm";
 import { CustomTime } from "./CustomTime";
 import { DeleteMessage } from "./DeleteMessage";
@@ -23,14 +24,14 @@ import { MessageCard } from "./MessageCard";
 import { rowBeside } from "./messageRows";
 import { AppShortcutRow } from "./kit/AppShortcutRow";
 import { runShortcut } from "./kit/useOffers";
-import { startsSaid } from "./workflow/reactionStarts";
+import { startedNames } from "./workflow/reactionStarts";
 import { when, type MessageActions, type ShownMessage } from "./Message";
 import { wordsSaid } from "./wordsSaid";
 import { narrow } from "./phone";
 import { useQuick } from "./quick";
 import { reminderChoices } from "./schedule";
 import { useFoldedTools } from "./oneAtATime";
-import { besideButton, Catch, pointPlace } from "./Under";
+import { besideButton, Catch, Menu, pointPlace } from "./Under";
 import type { Word, Words } from "./words";
 import { inOrder, MenuParts } from "./MenuParts";
 import { MESSAGE_TOOLS, type MenuLine } from "./menuOrder";
@@ -42,6 +43,7 @@ import { useMyPref } from "./myPrefs";
 import { useGuest } from "./guest";
 import type { Rights } from "./messageRights";
 import { ShortcutFinder } from "./ShortcutFinder";
+import { EVERY } from "./workspaceRules";
 
 /** What was asked of a message's tools: by a key on it, its menu by a right-click where the pointer was, a reaction by the button
  * after those it has. */
@@ -55,7 +57,8 @@ export const PINNED: Offered = { tools: ["react", "reply", "todo", "share"], pic
 // How high the reactions' picker is.
 const PICKER = 486;
 
-export function Tools(props: {
+export const Tools = (its: Shown) => <Apart><MessageTools {...its} /></Apart>;
+type Shown = {
   t: Words;
   language: string;
   message: ShownMessage;
@@ -71,9 +74,11 @@ export function Tools(props: {
   card?: ReactNode;
   // A tool of the place it is shown in, after the rest.
   own?: ReactNode;
-}) {
+};
+
+function MessageTools(props: Shown) {
   const { t, message, actions, onEdit, may } = props;
-  const quick = useQuick();
+  const quick = useQuick(useChannelPlaced(may.channel) || EVERY);
   const [picking, setPicking] = useState(false);
   // Open at its ⋮, or where the pointer asked for it.
   const [menu, setMenu] = useState<boolean | { x: number; y: number }>(false);
@@ -256,19 +261,17 @@ export function Tools(props: {
         <EmojiPicker
           t={t}
           style={place}
-          easy
           // Closed by Esc, the message it was opened on has the focus again.
           onClose={() => (setPicking(false), (askedFrom.current ?? toMessage())?.focus())}
-          says={(name) => startsSaid(t, apps?.channel, name)}
+          starts={(name) => startedNames(apps?.channel, name)}
           onPick={(name) => {
             setPicking(false);
             actions.onReact(message.ts, name, !reacted(name));
           }}
         />
       )}
-      {menu && <Catch onClose={() => setMenu(false)} />}
       {menu && (
-        <div ref={menuBox} className="m-menu" role="menu" style={narrow() ? undefined : menuPlace}>
+        <Menu style={narrow() ? undefined : menuPlace} box={menuBox} onClose={() => setMenu(false)}>{() => <>
           <MenuParts t={t} menu="message" rows={rowsOf({
             react: folded && reacts && (
               <button type="button" role="menuitem" onClick={() => { setMenu(false); if (kebab.current) placeAt(kebab.current); setPicking(true); }}>
@@ -394,7 +397,7 @@ export function Tools(props: {
               </button>
             ),
           })} />
-        </div>
+        </>}</Menu>
       )}
       {coding && apps && <CodeChannelNew t={t} language={props.language} message={message} channel={apps.channel} me={actions.me} names={apps.names} onClose={() => setCoding(false)} />}
       {finding && (

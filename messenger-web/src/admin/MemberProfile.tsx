@@ -9,7 +9,8 @@ import { callMethod } from "./adminCalls";
 import { Over } from "../Confirm";
 import { whyWords } from "../FailedLine";
 import type { AdminShared } from "./AdminPage";
-import type { Member } from "./Members";
+import type { AdminUser as Member } from "../adminMembersWire.generated";
+import { EVERY } from "../workspaceRules";
 
 export function MemberProfile(props: AdminShared & { member: Member; onClose: () => void; onSaved: () => void }) {
   const { t, member } = props;
@@ -18,7 +19,7 @@ export function MemberProfile(props: AdminShared & { member: Member; onClose: ()
   const [why, setWhy] = useState("");
   const [going, setGoing] = useState(false);
   // One's own names go by the account types here too; another's are the administrator's to change.
-  const may = useAccountMay(), own = member.id === props.me;
+  const may = useAccountMay(EVERY), own = member.id === props.me;
   const fullKept = own && !may("update_full_name"), shownKept = own && !may("update_display_name");
   const opened = useRef({ real_name: full, display_name: shown }).current;
   const changed = full.trim() !== opened.real_name || shown.trim() !== opened.display_name;

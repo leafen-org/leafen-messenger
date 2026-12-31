@@ -83,6 +83,26 @@ func filesBetween(has []store.File, wanted []uploadWanted) *fileChange {
 	return change
 }
 
+// of are the files there are once it is made, in the order they were asked for:
+// those there were before (has) and those that came, which take the places of
+// the uploads they are of.
+func (change *fileChange) of(has []store.File, wanted []uploadWanted) []store.File {
+	come := map[string]store.File{}
+	for at, one := range change.come {
+		come[one.ID] = change.came[at]
+	}
+	for _, file := range has {
+		come[file.ID] = file
+	}
+	files := []store.File{}
+	for _, one := range wanted {
+		if file, ok := come[one.ID]; ok && !slices.ContainsFunc(files, func(other store.File) bool { return other.PK == file.PK }) {
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
 // mayTake looks at the files that come to a message as at those sent there.
 func (w *web) mayTake(ctx context.Context, me caller, channel store.Channel, change *fileChange) (err error) {
 	if change == nil || len(change.come) == 0 {

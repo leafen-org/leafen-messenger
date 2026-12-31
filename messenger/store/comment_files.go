@@ -41,6 +41,29 @@ func (w *Writer) PutInComment(comment string, files []File, at time.Time) error 
 	return nil
 }
 
+// FilesOfComment gives a comment the files it is to have, in their order: those
+// that came to it are put there, and those it has no more stay their owner's.
+func (w *Writer) FilesOfComment(comment string, files, came []File, at time.Time) error {
+	if err := w.PutInComment(comment, came, at); err != nil {
+		return err
+	}
+	places := []int64{}
+	for _, file := range files {
+		places = append(places, file.PK)
+	}
+	list, err := json.Marshal(places)
+	if err != nil {
+		return err
+	}
+	if _, err := w.exec(`DELETE FROM comment_files WHERE comment = ?1 AND file NOT IN (SELECT value FROM json_each(?2))
+		AND file IN (SELECT pk FROM files WHERE deleted_at IS NULL)`, comment, string(list)); err != nil {
+		return err
+	}
+	_, err = w.exec(`UPDATE comment_files SET place = (SELECT key FROM json_each(?2) WHERE value = comment_files.file)
+		WHERE comment = ?1 AND file IN (SELECT value FROM json_each(?2))`, comment, string(list))
+	return err
+}
+
 // loosen has a file shared in no message found by the rule for those.
 func (w *Writer) loosen(file int64, at time.Time) error {
 	_, err := w.exec(`UPDATE files SET loose_at = ? WHERE pk = ? AND loose_at IS NULL AND NOT EXISTS (SELECT 1 FROM file_shares WHERE file = files.pk)`, at.Unix(), file)

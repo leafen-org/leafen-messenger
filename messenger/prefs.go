@@ -221,6 +221,7 @@ var prefRules = map[string]func(string) bool{
 	"list_pinned_views":  listIn(listViewRule),
 	// The sections they made of files in the Files tab (file_sections.go).
 	"file_sections": fileSectionsOK,
+	"starred_links": starredLinksOK,
 	"search_sort": func(value string) bool {
 		return value == "" || value == "newest" || value == "oldest" || value == "last"
 	},
@@ -352,15 +353,21 @@ func prefChanged(name, value string) realtime.Event {
 	return realtime.Event(slackapi.Fields(prefChangeEventWire{Type: prefChangeEvent, Name: name, Value: value}))
 }
 
-// tellPref tells a person's windows what one of their preferences is now. It
-// is read as its turn to be said comes, a person's one after the other: each is
-// said whole — how every conversation is heard of, a list of many —, so of two
-// changed at once the one read first and said last had their windows put the
-// other back.
+// inTurn has one thing (what it is, and whose or which) read and told once what
+// was told of it before is: each is told whole — how every conversation is
+// heard of, all of a profile —, so of two changed at once the one read first and
+// said last had the windows that heard it put the other back. The func it
+// answers ends the turn. Kept already, it is told though whoever asked has gone:
+// ctx is what to tell it with.
+func (w *web) inTurn(asked context.Context, what, whose string) (ctx context.Context, done func(), err error) {
+	ctx = context.WithoutCancel(asked)
+	done, err = w.telling.take(ctx, what+" "+whose)
+	return ctx, done, err
+}
+
+// tellPref tells a person's windows what one of their preferences is now.
 func (w *web) tellPref(ctx context.Context, me caller, name string) error {
-	// Kept already, it is said though whoever asked has gone.
-	ctx = context.WithoutCancel(ctx)
-	done, err := w.tellingPrefs.take(ctx, me.account.UserID)
+	ctx, done, err := w.inTurn(ctx, "prefs", me.account.UserID)
 	if err != nil {
 		return err
 	}

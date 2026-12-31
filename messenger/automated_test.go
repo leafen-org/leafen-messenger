@@ -65,3 +65,40 @@ func TestAutomated(t *testing.T) {
 		t.Fatalf("a member where administrators alone change them: %v", got)
 	}
 }
+
+// Whoever may change something of a workspace's customize page is told so with
+// the workspace: an administrator always, a guest never, a member while the
+// automated messages and the prefixes, or adding emoji, are theirs — or an
+// emoji they added is there to take away.
+func TestWhoCustomizes(t *testing.T) {
+	routes, _, ids := listServer(t)
+	const admin, member, third = "admin00000000001", "member0000000002", "third00000000003"
+	plans := channelOf(t, routes, admin, "plans")
+	ok(t, call(t, routes, admin, "admin.users.setGuest", map[string]string{"user_id": ids[third], "channel_ids": plans}), "a guest")
+	want := func(when string, wanted map[string]bool) {
+		t.Helper()
+		for who, may := range wanted {
+			team := ok(t, call(t, routes, who, "client.teams", nil), "client.teams")["teams"].([]any)[0].(map[string]any)
+			if said, _ := team["customizes"].(bool); said != may {
+				t.Errorf("%s, %s customizes: %v", when, who, said)
+			}
+		}
+	}
+	rules := func(set string) {
+		t.Helper()
+		ok(t, call(t, routes, admin, "admin.rules.set", map[string]string{"rules": set}), "rules")
+	}
+	want("as it comes", map[string]bool{admin: true, member: true, third: false})
+	rules(`{"auto_replies":"admins"}`)
+	want("their emoji alone", map[string]bool{admin: true, member: true, third: false})
+	ok(t, call(t, routes, member, "emoji.add", map[string]string{"mode": "alias", "name": "look", "alias_for": "eyes"}), "an emoji of theirs")
+	rules(`{"emoji":"admins"}`)
+	want("one they added", map[string]bool{admin: true, member: true, third: false})
+	ok(t, call(t, routes, member, "emoji.remove", map[string]string{"name": "look"}), "taken away")
+	want("nothing", map[string]bool{admin: true, member: false, third: false})
+	if got := call(t, routes, member, "team.autoReplies.save", map[string]string{"keywords": "hi", "replies": "hello"}); got["error"] != "restricted_action" {
+		t.Errorf("a member kept from them: %v", got)
+	}
+	rules(`{"auto_replies":"all"}`)
+	want("the messages alone", map[string]bool{admin: true, member: true, third: false})
+}

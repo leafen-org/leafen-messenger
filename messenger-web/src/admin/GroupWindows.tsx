@@ -10,8 +10,9 @@ import * as I from "../icons";
 import { ReadEnd } from "../ReadEnd";
 import { useRead, type Read } from "../useRead";
 import type { Words } from "../words";
-import type { Team } from "./GroupDetail";
-import type { CompanyGroup } from "./Groups";
+import type { AdminChannel as Found } from "../adminChannelsWire.generated";
+import type { CompanyGroup } from "../adminGroupsWire.generated";
+import type { AdminTeam as Team } from "../adminWorkspaceWire.generated";
 import { listed } from "../namesSaid";
 
 // The most channels one group is connected to.
@@ -112,8 +113,6 @@ export function ConnectWorkspaces(props: { t: Words; group: CompanyGroup; teams:
   );
 }
 
-type Found = { id: string; name: string; is_private: boolean; is_general: boolean; is_org_wide?: boolean; internal_team_ids?: string[] | null; nobody_more_by_host?: boolean };
-
 /** Connecting the group to channels: of the workspaces its people must be
  * in, or shared with the whole organization. */
 export function ConnectChannels(props: { t: Words; group: CompanyGroup; teams: Read<Team>; connected: string[]; onClose: () => void; onDone: (said: string) => void }) {
@@ -125,10 +124,10 @@ export function ConnectChannels(props: { t: Words; group: CompanyGroup; teams: R
   const must = group.teams.filter((one) => one.auto_provision).map((one) => one.id);
   const read = useRead<Found>(`channels|${find.trim()}`, async (cursor) => {
     const answer = await callMethod("admin.conversations.search", { query: find.trim(), limit: "100", sort: "name", search_channel_types: "exclude_archived", ...(cursor ? { cursor } : {}) });
-    return answer.ok ? { items: list<Found>(answer, "conversations") ?? [], next: String(answer.next_cursor ?? "") } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "conversations") ?? [], next: answer.next_cursor } : { why: answer.error };
   });
-  const shown = read.items.filter((one) => !connected.includes(one.id) && (one.is_org_wide ? !one.is_general : (one.internal_team_ids ?? []).some((id) => must.includes(id))));
-  const place = (one: Found) => (one.is_org_wide ? t("igWholeOrg") : listed((one.internal_team_ids ?? []).map((id) => props.teams.items.find((team) => team.id === id)?.name).filter(Boolean)));
+  const shown = read.items.filter((one) => !connected.includes(one.id) && (one.is_org_wide ? !one.is_general : one.internal_team_ids.some((id) => must.includes(id))));
+  const place = (one: Found) => (one.is_org_wide ? t("igWholeOrg") : listed(one.internal_team_ids.map((id) => props.teams.items.find((team) => team.id === id)?.name).filter(Boolean)));
   const full = connected.length + picked.length >= CHANNELS;
   const connect = async () => {
     setBusy(true);

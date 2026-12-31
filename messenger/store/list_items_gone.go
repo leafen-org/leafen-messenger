@@ -11,9 +11,11 @@ import (
 // kept beside it for a day (GoneItemsKept) for whoever deleted it to put back:
 // its cells and place, what each person asked to hear of it, and the changes
 // made to it. Its comments stay with the list, under its ID. Nothing else reads
-// what is kept here — not a view, a search or an export; a version of the list
-// put back by whoever deleted it takes from it what a version has none of —,
-// and it goes with its list, or with the account of whoever deleted it.
+// what is kept here — not a view, a search or a list's own export; a version of
+// the list put back by whoever deleted it takes from it what a version has none
+// of —, and it goes with its list, or with the account of whoever deleted it.
+// While a hold covers the list it stays past all of that, for the export of a
+// case alone (lists_held.go).
 const stepListItemsGone = `
 CREATE TABLE list_items_gone (
 	id TEXT PRIMARY KEY,
@@ -55,7 +57,11 @@ type goneItem struct {
 // DeleteListItem takes an item and its subtasks out of a list, keeping them for
 // whoever deletes them (by) to put back.
 func (w *Writer) DeleteListItem(item, by int64, at time.Time) error {
-	if _, err := w.exec(`INSERT OR REPLACE INTO list_items_gone (id, list, parent, after, rows, deleted_by, deleted_at)
+	// It may have been deleted before, and come back with a version of the list.
+	if err := w.letGoneGo(`id = (SELECT i.id FROM list_items AS i WHERE i.pk = ?)`, item); err != nil {
+		return err
+	}
+	if _, err := w.exec(`INSERT INTO list_items_gone (id, list, parent, after, rows, deleted_by, deleted_at)
 		SELECT i.id, i.list, ifnull((SELECT id FROM list_items WHERE pk = i.parent), ''),
 			ifnull((SELECT id FROM list_items WHERE list = i.list AND position < i.position ORDER BY position DESC LIMIT 1), ''),
 			(SELECT json_group_array(json_object('id', r.id, 'position', r.position, 'cells', json(r.cells), 'created_by', ifnull((SELECT id FROM users WHERE pk = r.created_by), ''), 'created_at', r.created_at,
@@ -78,17 +84,19 @@ func (w *Writer) DeleteListItem(item, by int64, at time.Time) error {
 // ErrNotFound for one another person deleted, or that is kept no longer.
 func (w *Writer) PutBackListItem(list, by int64, id string, keeps func(column string) bool, now time.Time) ([]ListItem, error) {
 	var parent, after, rows string
-	err := w.row(`SELECT parent, after, rows FROM list_items_gone WHERE id = ? AND list = ? AND deleted_by = ? AND deleted_at > ?`,
+	err := w.row(`SELECT parent, after, rows FROM list_items_gone WHERE id = ? AND list = ? AND deleted_by = ? AND deleted_at > ? AND `+notAside,
 		id, list, by, now.Add(-GoneItemsKept).Unix()).Scan(&parent, &after, &rows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	} else if err != nil {
 		return nil, err
 	}
-	if _, err := w.exec(`DELETE FROM list_items_gone WHERE id = ?`, id); err != nil {
+	if _, err := w.ItemOf(list, id); err == nil {
+		return nil, w.letGoneGo(`id = ?`, id)
+	} else if !errors.Is(err, ErrNotFound) {
 		return nil, err
 	}
-	if _, err := w.ItemOf(list, id); !errors.Is(err, ErrNotFound) {
+	if _, err := w.exec(`DELETE FROM list_items_gone WHERE id = ?`, id); err != nil {
 		return nil, err
 	}
 	kept := []goneItem{}
@@ -126,10 +134,11 @@ func (w *Writer) PutBackListItem(list, by int64, id string, keeps func(column st
 	return back, nil
 }
 
-// goneBy are the items a person deleted from a list that are kept still, those
-// that stood in them too, by their IDs.
-func (w *Writer) goneBy(list, by int64) (map[string]goneItem, error) {
-	rows, err := w.tx.QueryContext(w.ctx, `SELECT rows FROM list_items_gone WHERE list = ? AND deleted_by = ? ORDER BY deleted_at`, list, by)
+// goneBy are the items a person deleted from a list that they can still put
+// back, those that stood in them too, by their IDs.
+func (w *Writer) goneBy(list, by int64, now time.Time) (map[string]goneItem, error) {
+	rows, err := w.tx.QueryContext(w.ctx, `SELECT rows FROM list_items_gone WHERE list = ? AND deleted_by = ? AND deleted_at > ? AND `+notAside+` ORDER BY deleted_at`,
+		list, by, now.Add(-GoneItemsKept).Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -202,12 +211,10 @@ func (w *Writer) putBackRow(item ListItem, kept goneItem) (ListItem, error) {
 	return w.ItemOf(item.List, item.ID)
 }
 
-// ForgetGoneItems lets go of items deleted before a time, at most most of them.
+// ForgetGoneItems lets go of items deleted before a time, at most most of them:
+// what a hold covers stays.
 func (w *Writer) ForgetGoneItems(before time.Time, most int) (int, error) {
-	result, err := w.exec(`DELETE FROM list_items_gone WHERE id IN (SELECT id FROM list_items_gone WHERE deleted_at < ? LIMIT ?)`, before.Unix(), most)
-	if err != nil {
-		return 0, err
-	}
-	gone, _ := result.RowsAffected()
-	return int(gone), nil
+	went, err := w.dropped(`DELETE FROM list_items_gone WHERE id IN (SELECT id FROM list_items_gone WHERE deleted_at < ?1
+		AND list NOT IN `+heldLists(`SELECT list FROM list_items_gone WHERE deleted_at < ?1`)+` LIMIT ?2)`, before.Unix(), most)
+	return int(went), err
 }

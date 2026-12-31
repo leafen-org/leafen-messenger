@@ -200,6 +200,9 @@ func (turn *turn) builtin(ctx context.Context, step workflowdoc.Step) (*wait, er
 		if _, err := turn.call(ctx, "bookmarks.add", map[string]any{"channel_id": channel, "title": title, "link": link, "type": "link"}); err != nil {
 			return nil, err
 		}
+		if err := turn.wrote(ctx, channel); err != nil {
+			return nil, err
+		}
 		turn.out(step, "channel_id", channel)
 		turn.out(step, "bookmark_name", title)
 		turn.out(step, "bookmark_link", link)
@@ -386,10 +389,7 @@ func (turn *turn) slackSays(ctx context.Context, step workflowdoc.Step, name str
 	turn.out(step, "message_timestamp", float64(ts/1_000_000))
 	address, _ := turn.messageValue(channel, ts, thread, text)["address"].(string)
 	turn.out(step, "message_link", address)
-	if len(step.Buttons()) > 0 {
-		return &wait{}, nil
-	}
-	return nil, nil
+	return turn.waitsPress(step, []stand{{channel.PK, ts}}), nil
 }
 
 // saidBlocks are a message's blocks as it is kept with them, "" for none:

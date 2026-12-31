@@ -5,7 +5,7 @@
 // page has it whole.
 import { listed } from "../namesSaid";
 import type { Word, Words } from "../words";
-import type { Entry } from "./logWords";
+import type { AuditLog as Entry } from "../adminSecurityWire.generated";
 
 type Named = { id: string; name?: string };
 type Reach = { permission_type?: string; users?: Named[]; usergroups?: Named[]; teams?: Named[]; organizations?: Named[]; channel_restriction_mode?: string; channels?: Named[] };

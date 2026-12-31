@@ -30,6 +30,7 @@ func inviting(t *testing.T) (http.Handler, *Service) {
 		MayAct:        func(context.Context, string) (bool, error) { return true, nil },
 		Administrator: func(_ context.Context, id string) (bool, error) { return id == "admin00000000001", nil },
 		PublicOrigin:  func(*http.Request) (string, error) { return "https://leafen.test", nil },
+		KnownOrigin:   func(*http.Request, bool) string { return "https://leafen.test" },
 		InviteAddress: func(_ context.Context, invitation account.AddressInvitation) (string, error) {
 			if invitation.Service != Name || invitation.By != "admin00000000001" && invitation.By != "newco00000000002" || invitation.To != "Team" || invitation.Lifetime <= 0 {
 				t.Errorf("the invitation the server is asked a link for: %+v", invitation)

@@ -5,11 +5,12 @@
 // month, Enter takes. One may type it in DayField.tsx, and a clock beside it in
 // TimeField.tsx.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
 import { aheadKey, backKey } from "@leafen/shared-web/readingSides";
 
 import { HungMonth } from "./HungMonth";
 import * as I from "./icons";
-import { Catch } from "./Under";
+import { InPlace } from "./Under";
 import type { Words } from "./words";
 
 const DAY = 86_400_000;
@@ -76,12 +77,11 @@ export function DateField(props: {
         <I.Caret size={14} />
       </button>
       {open && (
-        <>
-          <Catch onClose={close} />
+        <InPlace onClose={close}>{() => (
           <HungMonth by={() => field.current}>
             <MonthPicker t={t} language={language} value={props.value ? value : []} min={props.min} max={props.max} takesKeys onPick={(day) => (close(), props.onPick(day))} />
           </HungMonth>
-        </>
+        )}</InPlace>
       )}
     </span>
   );
@@ -92,7 +92,8 @@ export function DateField(props: {
 // the last day that can be picked; turns: the arrows of its head — all four,
 // or only those back or ahead where two months stand side by side; beside, by a
 // field the day is typed in: Tab goes on from the field past it; takesKeys,
-// the keys go to its day as it opens. Today is ringed.
+// the keys go to its day as it opens; onLeave, Esc in it closes it alone.
+// Today is ringed.
 export function MonthPicker(props: {
   t: Words;
   language: string;
@@ -105,6 +106,7 @@ export function MonthPicker(props: {
   // What stands under the days: "지우기" of the day it has.
   foot?: ReactNode;
   takesKeys?: boolean;
+  onLeave?: () => void;
   onMonth?: (month: Date) => void;
   onPick: (day: Date) => void;
 }) {
@@ -123,7 +125,9 @@ export function MonthPicker(props: {
   // Sunday first.
   const lead = month.getDay();
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const weekday = new Intl.DateTimeFormat(language, { weekday: "short" });
+  // A language whose short names are whole words has them by a letter: they would run into each other.
+  const names = (weekday: "short" | "narrow") => Array.from({ length: 7 }, (_, i) => new Intl.DateTimeFormat(language, { weekday }).format(new Date(2023, 0, 1 + i)));
+  const short = names("short"), weekdays = short.some((name) => name.length > 6) ? names("narrow") : short;
   const full = new Intl.DateTimeFormat(language, { dateStyle: "full" });
   const turns = props.turns ?? "both";
   const stop = props.beside ? -1 : undefined;
@@ -140,6 +144,10 @@ export function MonthPicker(props: {
     grid.current?.querySelector<HTMLElement>(`[data-day="${stops}"]`)?.focus({ preventScroll: true });
   });
   const keys = (event: KeyboardEvent) => {
+    if (props.onLeave && fieldGivesUp(event)) {
+      event.preventDefault();
+      return props.onLeave();
+    }
     const from = new Date(Number((event.target as HTMLElement).dataset.day));
     if (Number.isNaN(from.getTime()) || event.altKey || event.ctrlKey || event.metaKey) return;
     const by = (add: number) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + add);
@@ -167,9 +175,7 @@ export function MonthPicker(props: {
         {turns === "both" && turn(t("yearAfter"), "»", 12, true)}
       </div>
       <div ref={grid} className="m-month-grid" onKeyDown={keys}>
-        {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className="m-month-name">{weekday.format(new Date(2023, 0, 1 + i))}</span>
-        ))}
+        {weekdays.map((name, i) => <span key={i} className="m-month-name">{name}</span>)}
         {Array.from({ length: lead }, (_, i) => <span key={`lead${i}`} />)}
         {days.map((at, i) => {
           const day = new Date(at);

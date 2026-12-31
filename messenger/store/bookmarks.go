@@ -17,12 +17,14 @@ type Bookmark struct {
 	CreatedAt, UpdatedAt int64
 	// UpdatedBy is who changed it last, their ID.
 	UpdatedBy string
+	// Icon is where the icon is of the site a link leads to, "" for none known.
+	Icon string
 }
 
 // Bookmarks are a conversation's, in their order.
 func (store *Store) Bookmarks(ctx context.Context, conversation int64) ([]Bookmark, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT b.id, b.title, b.link, b.emoji, b.type, ifnull(b.parent, ''), ifnull(b.entity, ''),
-			b.position, b.created_at, b.updated_at, ifnull(u.id, '')
+			b.position, b.created_at, b.updated_at, ifnull(u.id, ''), ifnull(b.icon, '')
 		FROM bookmarks AS b LEFT JOIN users AS u ON u.pk = b.updated_by WHERE b.conversation = ? ORDER BY b.position, b.id`, conversation)
 	if err != nil {
 		return nil, err
@@ -32,7 +34,7 @@ func (store *Store) Bookmarks(ctx context.Context, conversation int64) ([]Bookma
 	for rows.Next() {
 		one := Bookmark{}
 		if err := rows.Scan(&one.ID, &one.Title, &one.Link, &one.Emoji, &one.Type, &one.Parent, &one.Entity,
-			&one.Position, &one.CreatedAt, &one.UpdatedAt, &one.UpdatedBy); err != nil {
+			&one.Position, &one.CreatedAt, &one.UpdatedAt, &one.UpdatedBy, &one.Icon); err != nil {
 			return nil, err
 		}
 		list = append(list, one)
@@ -52,9 +54,11 @@ func (w *Writer) AddBookmark(conversation, user int64, one Bookmark) (Bookmark, 
 	return one, err
 }
 
-// EditBookmark changes what a bookmark says and opens.
+// EditBookmark changes what a bookmark says and opens; of another address, no
+// icon is known yet.
 func (w *Writer) EditBookmark(one Bookmark, user int64) error {
-	_, err := w.exec(`UPDATE bookmarks SET title = ?, link = ?, emoji = ?, updated_by = ?, updated_at = ? WHERE id = ?`, one.Title, one.Link, one.Emoji, user, one.UpdatedAt, one.ID)
+	_, err := w.exec(`UPDATE bookmarks SET title = ?1, link = ?2, emoji = ?3, icon = iif(link = ?2, icon, NULL),
+		updated_by = ?4, updated_at = ?5 WHERE id = ?6`, one.Title, one.Link, one.Emoji, user, one.UpdatedAt, one.ID)
 	return err
 }
 

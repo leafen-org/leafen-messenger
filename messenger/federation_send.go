@@ -30,7 +30,7 @@ const mostTries = 20
 // run starts the senders of what was waiting as the server started, and the
 // copies whose history was still coming.
 func (f *federation) run() {
-	for {
+	for f.web.unheld() {
 		if data := f.web.service.Data(); data != nil {
 			ctx := f.web.loops.ctx()
 			targets, err := data.OutgoingTargets(ctx, serverTarget)
@@ -186,6 +186,29 @@ func (f *federation) leavesFirst(ctx context.Context, data *store.Store, to stri
 	}
 }
 
+// cutsFirst waits until a server has heard that an administrator here cut it off,
+// before the two are connected again: told after it, that word would cut off the new
+// connection there and leave this side of it open, everything said here refused there
+// from then on. One that can't be told isn't connected again yet.
+func (f *federation) cutsFirst(ctx context.Context, data *store.Store, server string) error {
+	for until, pause := time.Now().Add(leavesWait), 2*time.Millisecond; ; pause = min(2*pause, 100*time.Millisecond) {
+		waits, err := data.CutUntold(ctx, server)
+		if err != nil || !waits {
+			return err
+		}
+		if time.Now().After(until) {
+			return slackapi.Refuse("remote_unreachable")
+		}
+		f.send(server)
+		wake(f.wakesOf(server).hurried)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pause):
+		}
+	}
+}
+
 // serversWait says that a kept write left something to tell another server
 // (store/leaves_told.go).
 func (service *Service) serversWait() {
@@ -238,7 +261,7 @@ const idleFor = 10 * time.Minute
 func (f *federation) sender(server string) {
 	heard := f.web.outbox.heard(serverTarget + server)
 	rest, idle := resting{next: leastRest}, f.web.now()
-	for {
+	for f.web.unheld() {
 		data := f.web.service.Data()
 		sent, err := 0, errNotOpen
 		if data != nil {

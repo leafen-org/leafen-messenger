@@ -10,6 +10,7 @@ import { AT, ChannelWords, MarkOf } from "../channelMark";
 import { DeleteChannel } from "../ChannelPermissions";
 import { Confirm, Over } from "../Confirm";
 import * as I from "../icons";
+import { ListPick } from "../ListPick";
 import { broadcast, useLive } from "../liveBus";
 import { ReadEnd } from "../ReadEnd";
 import { saveAsCsv } from "../saveAsFile";
@@ -19,16 +20,11 @@ import type { Word } from "../words";
 import { SelectField } from "../SelectField";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { AddMembers, EditManagers, EditPosting, RemoveMembers, RenameChannel } from "./ChannelWindows";
+import { FindBox } from "./FindBox";
 import { FilterGroup, SortHead, TableFilter, type Order } from "./TableTools";
 import { listed } from "../namesSaid";
+import type { AdminChannel as Channel, AdminChannelRetentionAnswer } from "../adminChannelsWire.generated";
 
-type Channel = {
-  id: string; name: string; member_count: number; created: number; creator_id: string; last_activity_ts: number; is_private: boolean; is_archived: boolean; is_general: boolean; is_member: boolean;
-  // Those in it from other servers and their servers, its managers, the canvases and lists among its tabs.
-  external_user_count?: number; external_server_names?: string[]; channel_manager_count?: number; canvas_count?: number; list_count?: number;
-  // Whether the reader makes it the other kind, private or public.
-  can_change_privacy?: boolean;
-};
 type Asked = "archive" | "unarchive" | "delete" | "private" | "public" | "keep" | "add" | "managers" | "remove" | "post" | "rename";
 // The channel types (모든 채널, 조직 전체 채널, 보관된 채널, those shared with other
 // organizations), then the privacy beside them.
@@ -47,7 +43,9 @@ export default function Channels(props: AdminShared) {
   const [order, setOrder] = useState<Order>({ by: "name", down: false });
   const archived = shown.has("archived");
   const [menu, setMenu] = useState("");
-  const may = useAccountMay();
+  const may = useAccountMay(props.place);
+  // Whose people come into a channel: of the reader's workspaces, those it is in.
+  const teamsOf = (channel: Channel) => (props.theirs.length > 1 && !channel.is_org_wide ? channel.internal_team_ids?.filter((id) => props.theirs.some((one) => one.id === id)) : undefined);
   const [asking, setAsking] = useState<{ what: Asked; channel: Channel } | null>(null);
   // The workspace's channels, as its own admin pages list them.
   const page = async (cursor = "", limit = 50) => {
@@ -55,7 +53,7 @@ export default function Channels(props: AdminShared) {
     const answer = await callMethod("admin.conversations.search", {
       team_ids: props.place, query: find.trim(), limit: String(limit), sort: order.by, sort_dir: order.down ? "desc" : "asc", ...(kinds ? { search_channel_types: kinds } : {}), ...(cursor ? { cursor } : {}),
     });
-    return answer.ok ? { items: list<Channel>(answer, "conversations") ?? [], next: String(answer.next_cursor ?? "") } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "conversations") ?? [], next: answer.next_cursor } : { why: answer.error };
   };
   const read = useRead<Channel>(`${props.place}|${find}|${only}|${archived}|${order.by}|${order.down}`, page);
   // Every one the table is narrowed to, read or not, as a file.
@@ -102,7 +100,7 @@ export default function Channels(props: AdminShared) {
   // administrators where the owners let them (data retention's override).
   const [keeps, setKeeps] = useState(props.owner);
   useEffect(() => {
-    if (!props.owner) void callMethod("admin.settings.get").then((answer) => setKeeps(answer.ok && (answer.settings as { retention_override?: string }).retention_override === "admin"));
+    if (!props.owner) void callMethod("admin.settings.get").then((answer) => setKeeps(answer.ok && answer.settings.retention_override === "admin"));
   }, [props.owner]);
   const ask = (what: Asked, channel: Channel, word: Word, danger = false) => (
     <button type="button" role="menuitem" className={danger ? "m-danger" : undefined} onClick={() => (setMenu(""), setAsking({ what, channel }))}>{t(word)}</button>
@@ -127,7 +125,7 @@ export default function Channels(props: AdminShared) {
           </div>
           <FilterGroup title={t("filterShowOptions")} chosen={shown} onChange={setShown} choices={[["archived", t("filterShowArchived")]]} />
         </TableFilter>
-        <input value={find} placeholder={t("adminChFind")} aria-label={t("adminChFind")} onChange={(event) => setFind(event.target.value)} />
+        <FindBox said={t("adminChFind")} value={find} onChange={setFind} />
       </div>
       <div className="m-admin-table m-admin-rows">
         <table>
@@ -158,7 +156,7 @@ export default function Channels(props: AdminShared) {
                   <span className="m-menu-holder">
                     <button type="button" className="m-icon-button" aria-label={t("adminActionsFor", { name: channel.name })} aria-haspopup="menu" aria-expanded={menu === channel.id} onClick={() => setMenu(channel.id)}><I.Dots size={16} /></button>
                     {menu === channel.id && (
-                      <Under label={t("adminActionsFor", { name: channel.name })} onClose={() => setMenu("")}>
+                      <Under label={t("adminActionsFor", { name: channel.name })} onClose={() => setMenu("")}>{() => <>
                         {channel.is_archived ? (
                           <>
                             {may("unarchive_channel") && ask("unarchive", channel, "adminChUnarchive")}
@@ -181,7 +179,7 @@ export default function Channels(props: AdminShared) {
                             {!channel.is_general && ask("delete", channel, "deleteChannelYes", true)}
                           </>
                         )}
-                      </Under>
+                      </>}</Under>
                     )}
                   </span>
                 </td>
@@ -208,10 +206,10 @@ export default function Channels(props: AdminShared) {
       {asking?.what === "private" && <Confirm t={t} danger title={t("makePrivateTitle")} help={t("makePrivateHelp", { channel: `#${one!.name}` })} yes={t("makePrivateYes")} onClose={() => setAsking(null)} onYes={() => void run("admin.conversations.convertToPrivate", one!, "adminChPrivateNow")} />}
       {asking?.what === "public" && <Confirm t={t} danger title={t("adminMakePublicAsk")} help={t("adminMakePublicHelp")} yes={t("adminMakePublic")} onClose={() => setAsking(null)} onYes={() => void run("admin.conversations.convertToPublic", one!, "adminChPublicNow")} />}
       {asking?.what === "delete" && <DeleteChannel t={t} onClose={() => setAsking(null)} onArchive={may("archive_channel") ? () => setAsking({ what: "archive", channel: one! }) : undefined} onYes={() => void run("admin.conversations.delete", one!, "adminChDeletedNow")} />}
-      {asking?.what === "add" && <AddMembers t={t} channel={one!} people={props.people} onClose={() => setAsking(null)} onDone={() => (say(t("adminChAddedNow")), done())} />}
+      {asking?.what === "add" && <AddMembers t={t} channel={one!} people={props.people} teams={teamsOf(one!)} onClose={() => setAsking(null)} onDone={() => (say(t("adminChAddedNow")), done())} />}
       {asking?.what === "managers" && <EditManagers t={t} channel={one!} onClose={() => setAsking(null)} onDone={() => (say(t("adminSaved")), done())} />}
       {asking?.what === "remove" && <RemoveMembers t={t} channel={one!} me={props.me} onClose={() => setAsking(null)} onDone={() => (say(t("adminChRemovedNow")), done())} />}
-      {asking?.what === "post" && <EditPosting t={t} channel={one!} people={props.people} onClose={() => setAsking(null)} />}
+      {asking?.what === "post" && <EditPosting t={t} channel={one!} people={props.people} teams={teamsOf(one!)} onClose={() => setAsking(null)} />}
       {asking?.what === "rename" && <RenameChannel t={t} channel={one!} onClose={() => setAsking(null)} onDone={() => (say(t("adminChRenamedNow")), done())} />}
       {asking?.what === "keep" && <Keep t={t} channel={one!} onClose={() => setAsking(null)} onSave={(days) => void run(days < 0 ? "admin.conversations.removeCustomRetention" : "admin.conversations.setCustomRetention", one!, "adminSaved", days < 0 ? {} : { duration_days: String(days) })} />}
     </>
@@ -221,9 +219,9 @@ export default function Channels(props: AdminShared) {
 /** For how long one channel keeps its messages. */
 function Keep({ t, channel, onClose, onSave }: { t: AdminShared["t"]; channel: Channel; onClose: () => void; onSave: (days: number) => void }) {
   const [days, setDays] = useState<number | null>(null);
-  const was = useRead<{ is_policy_enabled: boolean; duration_days: number }>(channel.id, async () => {
+  const was = useRead<AdminChannelRetentionAnswer>(channel.id, async () => {
     const answer = await callMethod("admin.conversations.getCustomRetention", { channel_id: channel.id });
-    return answer.ok ? { items: [answer as unknown as { is_policy_enabled: boolean; duration_days: number }], next: "" } : { why: answer.error };
+    return answer.ok ? { items: [answer], next: "" } : { why: answer.error };
   }).items[0];
   const now = days ?? (was ? (was.is_policy_enabled ? was.duration_days : -1) : -1);
   return (
@@ -234,9 +232,9 @@ function Keep({ t, channel, onClose, onSave }: { t: AdminShared["t"]; channel: C
           <button type="button" className="m-icon-button" aria-label={t("close")} onClick={onClose}><I.Close size={18} /></button>
         </div>
         <p className="m-dim">{t("adminKeepHelp")}</p>
-        <select aria-label={t("adminKeepMessages")} value={now} disabled={!was} onChange={(event) => setDays(Number(event.target.value))}>
+        <ListPick aria-label={t("adminKeepMessages")} value={now} disabled={!was} onChange={(event) => setDays(Number(event.target.value))}>
           {[...new Set([...KEEPS, now])].map((one) => <option key={one} value={one}>{one < 0 ? t("adminKeepAsWorkspace") : one === 0 ? t("ruleForGood") : t("ruleDays", { count: one })}</option>)}
-        </select>
+        </ListPick>
         <div className="m-modal-buttons">
           <button type="button" className="m-plain" onClick={onClose}>{t("cancel")}</button>
           <button type="button" className="m-green" disabled={days === null} onClick={() => onSave(now)}>{t("save")}</button>

@@ -45,7 +45,7 @@ func (off *accountsOff) run() {
 	}
 	ticker := time.NewTicker(accountsOffEvery)
 	defer ticker.Stop()
-	for {
+	for off.web.unheld() {
 		guard.Failed("accounts turned off followed", off.follow(off.web.loops.ctx()))
 		select {
 		case <-ticker.C:

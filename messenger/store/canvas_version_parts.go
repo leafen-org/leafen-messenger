@@ -140,11 +140,13 @@ func encodeVector(vector crdt.StateVector) []byte {
 }
 
 // CanvasVersionState is a kept version's document: as it was kept, or the
-// parts from the version kept whole before it put together.
+// parts from the version kept whole before it put together. The one version
+// of a canvas nobody has edited is the canvas (keepAsMade).
 func (store *Store) CanvasVersionState(ctx context.Context, file, version int64) ([]byte, error) {
 	var state []byte
 	var base sql.NullInt64
-	err := store.db.QueryRowContext(ctx, `SELECT state, base FROM canvas_versions WHERE canvas = ? AND version = ?`, file, version).Scan(&state, &base)
+	err := store.db.QueryRowContext(ctx, `SELECT state, base FROM canvas_versions WHERE canvas = ?1 AND version = ?2
+		UNION ALL SELECT c.state, NULL FROM canvases AS c WHERE c.file = ?1 AND ?2 = 1 AND `+neverEdited, file, version).Scan(&state, &base)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	} else if err != nil || !base.Valid {

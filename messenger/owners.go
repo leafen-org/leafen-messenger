@@ -2,6 +2,7 @@ package messenger
 
 import (
 	"context"
+	"errors"
 
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -34,13 +35,18 @@ func (w *web) ownerOf(ctx context.Context, call *slackapi.Call) (caller, error) 
 // orgOwnerOf is a call's caller as an owner of all their organization holds, as
 // what gathers, keeps and reads the conversations of every workspace of it asks,
 // or parts its people: the organization's owners, and of one that never had
-// another workspace that one's.
+// another workspace that one's. Whoever it isn't is told whose it is: owning
+// their workspace, or looking after it, wouldn't do in an organization of
+// several.
 func (w *web) orgOwnerOf(ctx context.Context, call *slackapi.Call) (caller, error) {
 	me, err := w.ownerOf(ctx, call)
-	if err != nil {
+	if refusal := (*slackapi.Error)(nil); err != nil && !(errors.As(err, &refusal) && (refusal.Code == "not_an_admin" || refusal.Code == "not_an_owner")) {
 		return me, err
 	}
-	return me, ownsAll(ctx, me)
+	if whole := ownsAll(ctx, me); whole != nil {
+		return me, whole
+	}
+	return me, err
 }
 
 // ownsAll refuses who owns a workspace of an organization of several, and not
@@ -67,12 +73,14 @@ func (w *web) ownerOnly(ctx context.Context, me caller) error {
 // (data retention's override for administrators).
 func (w *web) keepsChannel(do func(context.Context, caller, store.Channel, *slackapi.Call) error) func(context.Context, caller, store.Channel, *slackapi.Call) error {
 	return func(ctx context.Context, me caller, channel store.Channel, call *slackapi.Call) error {
-		self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
+		at, role, err := asIn(ctx, me, channel)
 		if err != nil {
 			return err
 		}
-		if !isOwner(self.Role) {
-			set, err := settingsOf(ctx, me.data, me.workspace.ID)
+		if org, err := me.data.OrgRole(ctx, me.workspace.Org, me.user.PK); err != nil {
+			return err
+		} else if !isOwner(role) && !isOwner(org) {
+			set, err := settingsOf(ctx, me.data, at.workspace.ID)
 			if err != nil {
 				return err
 			}

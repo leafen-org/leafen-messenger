@@ -305,7 +305,7 @@ function DayEditor({ column, item, onDone }: { column: Column; item: Item; onDon
   };
   return (
     <Under label={column.name} onClose={onDone} plain>
-      <MonthPicker t={list.t} language={list.language} value={year && month && date ? new Date(year, month - 1, date) : []} onPick={(at) => save(written(at))}
+      <MonthPicker t={list.t} language={list.language} value={year && month && date ? new Date(year, month - 1, date) : []} takesKeys onPick={(at) => save(written(at))}
         foot={day && <button type="button" onClick={() => save("")}>{list.t("clearValue")}</button>} />
     </Under>
   );

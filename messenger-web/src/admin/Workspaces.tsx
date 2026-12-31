@@ -14,9 +14,10 @@ import { ReadEnd } from "../ReadEnd";
 import { initials } from "../ui";
 import { useRead } from "../useRead";
 import { AdminHead, type AdminShared } from "./AdminPage";
+import { FindBox } from "./FindBox";
 import { ACCESSES, WorkspaceCreate } from "./WorkspaceCreate";
+import type { AdminTeam as Team } from "../adminWorkspaceWire.generated";
 
-type Team = { id: string; name: string; discoverability: string; icon?: { image_132?: string } };
 // What the workspace directory adds of the ones the reader may see: the domain and the count.
 type Card = { id: string; domain?: string; member_count?: number };
 
@@ -29,7 +30,7 @@ export default function Workspaces(props: AdminShared) {
   // where it couldn't be, with trying again.
   const teams = useRead<Team>("admin-workspaces", async () => {
     const answer = await callMethod("admin.teams.list");
-    return answer.ok ? { items: list<Team>(answer, "teams") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "teams") ?? [], next: "" } : { why: answer.error };
   });
   const cardsRead = useRead<Card>("admin-workspace-cards", async () => {
     const answer = await callMethod("workspaces.list");
@@ -48,7 +49,7 @@ export default function Workspaces(props: AdminShared) {
       </AdminHead>
       <div className="m-admin-bar m-ws-bar">
         <span>{teams.known && !teams.why && t("adminWorkspacesCount", { count })}</span>
-        <input value={find} placeholder={t("filterByName")} aria-label={t("filterByName")} onChange={(event) => setFind(event.target.value)} />
+        <FindBox said={t("filterByName")} value={find} onChange={setFind} />
       </div>
       <div className="m-admin-table">
         <table>

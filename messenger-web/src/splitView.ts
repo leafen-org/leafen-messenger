@@ -14,14 +14,19 @@ import type { Conversation } from "./Frame";
 import { keep, keptJSON, useKept } from "./kept";
 import { broadcast, useLive } from "./liveBus";
 import { simpleNow, useSimple } from "./oneAtATime";
+import { useKeysBack } from "./paneKeys";
 import type { GivenView } from "./useGivenFiles";
 
 export type SplitView =
   | { kind: "given"; view: GivenView }
   // A conversation; thread, one of its threads opened in the pane, ← back to
-  // it; at, a message it opened at (a to-do's); tab, the tab of it asked for.
-  | { kind: "conversation"; id: string; thread?: string; at?: string; tab?: "workflows" }
+  // it; at, a message it opened at (a to-do's); tab, the tab of it asked for;
+  // app, the agent it is with, opened from the top bar.
+  | { kind: "conversation"; id: string; thread?: string; at?: string; tab?: "workflows"; app?: string }
   | { kind: "thread"; id: string; ts: string };
+
+// A conversation by its row, and the agent it is with.
+type Asked = SplitView | { kind: "place"; place: Conversation; app?: string };
 
 const KEPT = "split-view";
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -30,7 +35,7 @@ const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator
  * conversation known by its row (a person's direct message opened for them
  * when there is none yet), or what the pane holds. back: a thread opened from
  * what stood in its place, what its ← goes back to. */
-export const openInSplit = (what: SplitView | { kind: "place"; place: Conversation }, back?: () => void) =>
+export const openInSplit = (what: Asked, back?: () => void) =>
   void (!simpleNow() && broadcast({ type: "split_open", what, back }));
 
 /** Takes a conversation out of the split view, opened in its own place from there instead. */
@@ -42,6 +47,15 @@ export const splitAsked = (event: { metaKey: boolean; ctrlKey: boolean; altKey: 
 
 /** Whether a menu offers the split view here: never in the simplified layout. */
 export const useSplitOffered = () => !useSimple();
+
+/** The agent open in the split view from the top bar, and its conversation. */
+export function useSplitAgent(): { app: string; id: string } | null {
+  const kept = useKept(KEPT);
+  return useMemo(() => {
+    const held = kept ? keptJSON<SplitView | null>(KEPT, null) : null;
+    return held?.kind === "conversation" && held.app ? { app: held.app, id: held.id } : null;
+  }, [kept]);
+}
 
 /** What a menu's line says of the press that does the same. */
 export const splitKeys = MAC ? "⌘ Opt" : "Ctrl Alt";
@@ -73,12 +87,15 @@ export function useSplitView(onOpen: () => void, known: (id: string) => boolean)
     if (event.type === "channel_id_changed" && held && held.kind !== "given" && held.id === event.old_channel_id) put({ ...held, id: String(event.new_channel_id) }, back);
     if (event.type !== "split_open") return;
     onOpen();
-    const what = event.what as SplitView | { kind: "place"; place: Conversation };
+    const what = event.what as Asked;
     // A person's conversation shows once it is known (opened for them); the focus goes into its box.
     if (what.kind !== "place") put(what, event.back as (() => void) | undefined);
-    else void idOf(what.place).then((id) => id && put({ kind: "conversation", id }));
+    else void idOf(what.place).then((id) => id && put({ kind: "conversation", id, app: what.app }));
     if (what.kind !== "given") focusBox("split");
   });
+  // Closed, the keys are back at what it was opened from: a thread's at its message, where its conversation is the one open.
+  const alone = view?.kind === "thread" ? view.ts : undefined;
+  useKeysBack(view ? alone ?? "split" : undefined, "split", alone ? { ts: alone, within: ".m-view" } : undefined);
   return {
     view,
     back: view?.kind === "thread" ? back : undefined,

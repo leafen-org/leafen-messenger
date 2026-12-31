@@ -11,7 +11,7 @@ import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
 import "./freshBlocks.css";
 import { keep, keptJSON } from "../kept";
-import { isOthers } from "./schema";
+import { isOthers } from "./remote";
 
 // How long one is lit that was put in as the reader looked, or that they went to.
 const LIT = 5_000;

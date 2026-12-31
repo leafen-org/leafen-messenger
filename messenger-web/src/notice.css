@@ -1,7 +1,7 @@
 /* What was just done, at the window's corner (Notice.tsx): 350 at most, 12 16
    about its words. It stands at one height, over the bands along the window's
-   foot, whose buttons are at the same end (earlyCard.ts), and over the early
-   access card in that corner while it shows (early.css). */
+   foot, whose buttons are at the same end (earlyCard.ts), and over a card in
+   that corner while one shows (early.css). */
 .m-toast {
   position: fixed;
   inset-inline-end: 20px;

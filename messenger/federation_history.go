@@ -260,8 +260,8 @@ type coming struct {
 	server       string
 }
 
-// to is how far they came, and how many that weren't here from a server that
-// gave way; false once they all did.
+// to is how far they came — nowhere yet for 0 and below —, and how many that
+// weren't here from a server that gave way; false once they all did.
 func (one coming) to(ctx context.Context, data *store.Store) (before int64, came int, still bool, err error) {
 	if one.server == "" {
 		before, still, err = data.FilledTo(ctx, one.conversation)
@@ -270,13 +270,14 @@ func (one coming) to(ctx context.Context, data *store.Store) (before int64, came
 	return data.Coming(ctx, one.conversation, one.server)
 }
 
-// through says how far, 0 for all of them, and how many of these weren't here.
-func (one coming) through(ctx context.Context, data *store.Store, before int64, came int) error {
+// through says how far from where they were, 0 for all of them, and how many of
+// these weren't here.
+func (one coming) through(ctx context.Context, data *store.Store, was, before int64, came int) error {
 	return data.Write(ctx, func(writer *store.Writer) error {
 		if one.server == "" {
-			return writer.Filled(one.conversation, before)
+			return writer.Filled(one.conversation, was, before)
 		}
-		return writer.CameTo(one.conversation, one.server, before, came)
+		return writer.CameTo(one.conversation, one.server, was, before, came)
 	})
 }
 
@@ -299,23 +300,27 @@ func (one coming) from(ctx context.Context, w *web, data *store.Store) (hostSays
 func (f *federation) fill(conversation int64) { f.comes(coming{conversation: conversation}) }
 
 // comes has a conversation's messages of before come, one asking for them,
-// until they all have.
+// until they all have. Asked for once more while they come, they are looked for
+// once more: what was said since the last page was read isn't in it.
 func (f *federation) comes(one coming) {
 	f.mu.Lock()
-	running := f.filling[one]
-	f.filling[one] = true
+	_, running := f.filling[one]
+	f.filling[one] = running
 	f.mu.Unlock()
 	if running {
 		return
 	}
 	guard.Go("shared channel's messages of before", func() {
+		over := false
 		defer func() {
-			f.mu.Lock()
-			delete(f.filling, one)
-			f.mu.Unlock()
+			if !over {
+				f.mu.Lock()
+				delete(f.filling, one)
+				f.mu.Unlock()
+			}
 		}()
 		wait := time.Second
-		for {
+		for f.web.unheld() {
 			more, err := f.fillPage(f.web.loops.ctx(), one)
 			switch {
 			case err != nil:
@@ -324,12 +329,27 @@ func (f *federation) comes(one coming) {
 				}
 				wait = min(wait*2, 5*time.Minute)
 			case !more:
-				return
+				if over = f.allCame(one); over {
+					return
+				}
 			default:
 				wait = time.Second
 			}
 		}
 	})
+}
+
+// allCame says that whoever has them come is done, unless they were asked for once
+// more since: it is true when it may be.
+func (f *federation) allCame(one coming) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.filling[one] {
+		f.filling[one] = false
+		return false
+	}
+	delete(f.filling, one)
+	return true
 }
 
 // fillPage asks for the next page of them and puts it in; false once there is
@@ -345,7 +365,7 @@ func (f *federation) fillPage(ctx context.Context, one coming) (bool, error) {
 	// come a few at a time, however many copies fill.
 	ctx, done := usingAnswers(ctx)
 	defer done()
-	before, since, filling, err := one.to(ctx, data)
+	was, since, filling, err := one.to(ctx, data)
 	if err != nil || !filling {
 		return false, err
 	}
@@ -354,9 +374,9 @@ func (f *federation) fillPage(ctx context.Context, one coming) (bool, error) {
 		return false, err
 	}
 	if !asks || host.channel.Archived {
-		return false, one.through(ctx, data, 0, 0)
+		return false, one.through(ctx, data, was, 0, 0)
 	}
-	job := map[string]any{}
+	job, before := map[string]any{}, max(was, 0)
 	if before != 0 {
 		job["before"] = store.TS(before)
 	}
@@ -367,7 +387,7 @@ func (f *federation) fillPage(ctx context.Context, one coming) (bool, error) {
 		if one.server == "" || refusal.Code != "channel_not_found" {
 			guard.Failed("shared channel's messages of before refused by "+host.server.ID, err)
 		}
-		return false, one.through(ctx, data, 0, 0)
+		return false, one.through(ctx, data, was, 0, 0)
 	}
 	if err != nil {
 		return false, err
@@ -382,7 +402,7 @@ func (f *federation) fillPage(ctx context.Context, one coming) (bool, error) {
 	if !ok || before != 0 && next >= before {
 		next = 0
 	}
-	if err := one.through(ctx, data, next, came); err != nil {
+	if err := one.through(ctx, data, was, next, came); err != nil {
 		return false, err
 	}
 	// Screens open on it hear as the first came and as the last did.

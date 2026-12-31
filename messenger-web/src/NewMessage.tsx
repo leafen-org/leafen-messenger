@@ -6,6 +6,8 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { randomUUID } from "@leafen/shared-web/browserCrypto";
 import { fieldEnter, fieldGivesUp, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
+import { nameHolds, soNamedFirst } from "@leafen/shared-web/soNamed";
+import { useActsIn } from "./adminPlaces";
 import { OutsideDM } from "./OutsideDM";
 
 import { act } from "./act";
@@ -53,7 +55,7 @@ import { useFrontline, useGuest } from "./guest";
 import { Welcome } from "./Welcome";
 import type { Words } from "./words";
 import { sought } from "./nameMatch";
-import { calledBy } from "./peopleNames";
+import { allNames, calledBy } from "./peopleNames";
 import { noted } from "./namesSaid";
 import "./newMessage.css";
 
@@ -106,7 +108,7 @@ export function NewMessage(props: {
   useEffect(() => {
     if (channelID && !raw) setChannelID("");
   }, [channelID, !raw]);
-  const brings = useChannelMay();
+  const brings = useChannelMay(useActsIn(channelID));
   const nobody = chosen.length === 0 && !channel;
   const cameBack = useRef(false);
   const kept = useNewMessageKept({
@@ -133,19 +135,20 @@ export function NewMessage(props: {
   );
   useLookedAtLive(preview, previewRef, props.me, shown);
 
-  const { wanted, sign } = sought(query);
+  const { wanted, sign, written } = sought(query);
   const profiles = useContext(PeopleContext);
   // Matched by name, or by their whole email.
   const people = sign === "#" ? [] : props.people.filter((person) =>
     calledBy(person, wanted) || (profiles.users[person.id]?.profile?.email ?? "").toLowerCase() === wanted);
-  const channels = chosen.length > 0 || sign === "@" ? [] : props.channels.filter((one) => one.id !== channelID && (!wanted || one.name.toLowerCase().includes(wanted)));
-  const groups = chosen.length > 0 || sign === "@" ? [] : props.groups.filter((group) => !group.hidden && (!wanted || (group.name || peopleNames(group.people)).toLowerCase().includes(wanted)));
+  const channels = chosen.length > 0 || sign === "@" ? [] : props.channels.filter((one) => one.id !== channelID && nameHolds(one.name, wanted));
+  const groups = chosen.length > 0 || sign === "@" ? [] : props.groups.filter((group) => !group.hidden && nameHolds(group.name || peopleNames(group.people), wanted));
   // Where the reader was last first, then where something was said last.
   const [lately] = useState(() => readRecent().flatMap((one) => (one.kind === "conversation" ? [one.id] : [])));
   const when = (row: Offered) => (lately.includes(idOf(row)) ? lately.indexOf(idOf(row)) : lately.length);
-  const rows = [...people.map((person): Offered => ({ person })), ...groups.map((group): Offered => ({ group })), ...channels.map((channel): Offered => ({ channel }))]
+  const all = [...people.map((person): Offered => ({ person })), ...groups.map((group): Offered => ({ group })), ...channels.map((channel): Offered => ({ channel }))]
     // Of those found by name, a group comes after its people.
-    .sort((a, b) => (wanted ? Number("group" in a) - Number("group" in b) : 0) || when(a) - when(b) || latestOf(b) - latestOf(a)).slice(0, MOST_OFFERED);
+    .sort((a, b) => (wanted ? Number("group" in a) - Number("group" in b) : 0) || when(a) - when(b) || latestOf(b) - latestOf(a));
+  const rows = soNamedFirst(all, written, (row) => ("person" in row ? allNames(row.person) : "group" in row ? row.group.name : row.channel.name)).slice(0, MOST_OFFERED);
   // An email no one here has: someone of another organization, asked to
   // direct messages, or a coworker, invited to the workspace.
   const email = rows.length === 0 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(query.trim()) ? query.trim() : "";
@@ -510,7 +513,7 @@ export function NewMessage(props: {
         draft={kept.left?.blocks ? JSON.parse(kept.left.blocks) : undefined}
         draftFiles={kept.left?.files}
         names={names}
-        onDraft={kept.onDraft}
+        onDraft={kept.onDraft} onTyped={kept.onTyped}
         onSend={(text, _also, blocks) => send(text, blocks)}
         onSendFiles={(text, blocks, files) => send(text, blocks, files)}
         onSchedule={schedule}

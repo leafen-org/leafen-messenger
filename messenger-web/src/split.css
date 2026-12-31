@@ -321,3 +321,15 @@
 .m-split-head.m-split-head {
   padding-inline: 12px 8px;
 }
+/* What a canvas says of its saving in a sentence is a line of its own under its name, as on a phone (given.css). */
+.m-split-head:has(> .m-canvas-state[data-sentence]) {
+  flex-wrap: wrap;
+  block-size: auto;
+}
+.m-split-head:has(> .m-canvas-state[data-sentence]) > .m-given-name {
+  flex: 1 1 0;
+}
+.m-split-head > .m-canvas-state[data-sentence] {
+  order: 1;
+  flex: 0 0 100%;
+}

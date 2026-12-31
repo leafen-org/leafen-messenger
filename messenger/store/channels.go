@@ -59,6 +59,13 @@ func (w *Writer) SetArchived(conversation int64, archived bool, at time.Time) er
 	return w.forgetArchivedThere(conversation)
 }
 
+// IsOpen says whether a channel is archived by none, as a write finds it.
+func (w *Writer) IsOpen(conversation int64) (bool, error) {
+	var open bool
+	err := w.row(`SELECT archived_at IS NULL FROM conversations WHERE pk = ?`, conversation).Scan(&open)
+	return open, err
+}
+
 // OpenAgain brings an ended conversation back; false for one that is there.
 func (w *Writer) OpenAgain(conversation int64) (bool, error) {
 	changed, err := w.exec(`UPDATE conversations SET archived_at = NULL WHERE pk = ? AND archived_at IS NOT NULL`, conversation)
@@ -140,11 +147,16 @@ type ManagerAssignment struct {
 }
 
 // ManagerAssignments are the channel managers of an organization's
-// channels — of the channels named, when any are —, by when they were made
+// channels — of the channels named, when any are, and of those some
+// workspaces have, when any are —, by when they were made
 // (the latest first, or the earliest when ascending), after a place (a time
 // and the keys; all zero for the start), at most limit.
-func (store *Store) ManagerAssignments(ctx context.Context, org string, channels []string, ascending bool, after ManagerAssignment, start bool, limit int) ([]ManagerAssignment, error) {
+func (store *Store) ManagerAssignments(ctx context.Context, org string, channels, workspaces []string, ascending bool, after ManagerAssignment, start bool, limit int) ([]ManagerAssignment, error) {
 	named, err := json.Marshal(channels)
+	if err != nil {
+		return nil, err
+	}
+	places, err := json.Marshal(append([]string{}, workspaces...))
 	if err != nil {
 		return nil, err
 	}
@@ -156,9 +168,9 @@ func (store *Store) ManagerAssignments(ctx context.Context, org string, channels
 		FROM conversation_members AS cm JOIN conversations AS c ON c.pk = cm.conversation JOIN users AS u ON u.pk = cm.user
 		WHERE cm.channel_manager = 1 AND c.org = ?1
 			AND (?6 OR since `+past+` ?2 OR since = ?2 AND (cm.conversation > ?3 OR cm.conversation = ?3 AND cm.user > ?4))
-			AND (json_array_length(?5) = 0 OR c.id IN (SELECT value FROM json_each(?5)))
+			AND (json_array_length(?5) = 0 OR c.id IN (SELECT value FROM json_each(?5))) AND `+placedInSome+`
 		ORDER BY since `+order+`, cm.conversation, cm.user LIMIT ?7`,
-		org, after.Since, after.Place[0], after.Place[1], string(named), start, limit)
+		org, after.Since, after.Place[0], after.Place[1], string(named), start, limit, string(places))
 	if err != nil {
 		return nil, err
 	}

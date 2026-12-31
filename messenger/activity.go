@@ -344,6 +344,7 @@ func (w *web) remindDue(ctx context.Context) {
 	if data == nil {
 		return
 	}
+	w.clockLooked(ctx, data)
 	w.channelRemindersDue(ctx, data)
 	w.repeatingDue(ctx, data)
 	due, err := data.DueReminders(ctx, w.now())

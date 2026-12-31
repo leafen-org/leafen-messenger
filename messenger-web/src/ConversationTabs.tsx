@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 
-import { act } from "./act";
+import { act, sayDone } from "./act";
 import { useAgentViews, useReplacedView, viewMark, viewPlace, viewWords } from "./AgentViews";
 import { useChannelLocked } from "./channelMark";
 import { EmojiWords } from "./EmojiFace";
@@ -18,10 +18,14 @@ import { FolderTabRemove } from "./FolderTabRemove";
 import type { FrameProps } from "./Frame";
 import { broadcast, useLive } from "./liveBus";
 import { Submenu, SubmenuRow } from "./Submenu";
+import { copyText } from "@leafen/shared-web/copyText";
+import { useLinksCalled } from "./linkNamed";
+import { LinkMark } from "./LinkMark";
 import { MenuParts } from "./MenuParts";
+import { openFileWindow } from "./mrkdwn";
 import { addsBefore, tabRows } from "./tabOrder";
 import { TabNameWindow } from "./TabNameWindow";
-import { AtPointer } from "./Under";
+import { AtPointer, Menu, Under } from "./Under";
 import { folderNamed, type Folder } from "./useFolders";
 import { openInSplit, type SplitView } from "./splitView";
 import { useTypedTitle } from "./canvas/typedTitle";
@@ -33,7 +37,6 @@ import type { Words } from "./words";
 import { useChannelWorkflowCount } from "./workflow/ChannelWorkflows";
 import { acts, useChannelRules } from "./channelRules";
 import { useFrontline } from "./guest";
-import { Under } from "./Under";
 
 export function ConversationTabs(props: {
   t: Words;
@@ -73,6 +76,7 @@ export function ConversationTabs(props: {
     props.onView?.(added ? viewPlace(added) : `agent:${String(event.view)}`);
   });
   const { tabs, own, hasFiles } = kept;
+  const linksCalled = useLinksCalled(kept.links.map(({ label, link }) => ({ title: label, link })));
   // A canvas's tab follows its title as it is typed.
   const typedTitle = useTypedTitle();
   // What is open under a tab's menu: a canvas's options, or the folders it may go in.
@@ -86,13 +90,11 @@ export function ConversationTabs(props: {
   const [filing, setFiling] = useState<{ what: "file" | "link" | "rename" | "remove"; folder: Folder } | null>(null);
   // A frontline member makes no canvas here (guest.ts).
   const frontline = useFrontline();
-  const [renaming, setRenaming] = useState<Tab | null>(null);
-  // What its folders hold is everyone's there; its tabs, as its rule says.
+  const [renaming, setRenaming] = useState<(Pick<Tab, "id" | "label" | "title"> & { link?: string }) | null>(null);
   const inside = props.member && !archived;
   const rules = useChannelRules(channel);
-  const { mayTab, mayPost } = rules;
-  // One kept from posting there begins none.
-  const changes = mayTab && mayPost && inside;
+  // Its rules say who; one kept from posting there begins none.
+  const changes = rules.mayTab && inside;
   const folders: Folder[] = kept.folders.map((one) => ({ id: one.folder, title: one.title, bookmarks: [] }));
   const locked = useChannelLocked(channel);
   const where = props.ruled && !props.coded && !locked ? `#${props.where}` : props.where;
@@ -116,14 +118,11 @@ export function ConversationTabs(props: {
 
   // "캔버스 추가": three canvas rows (none drafts one by AI: the messenger has none of its own).
   const canvases = (
-    <>
-      <div className="m-menu-catch" role="presentation" onClick={() => setMenu("")} />
-      <div className="m-menu m-tabs-menu" role="menu">
-        {!frontline && <button type="button" role="menuitem" onClick={() => (setMenu(""), adding.canvas("new"))}><I.Plus size={16} /><span>{t("newBlankCanvas")}</span></button>}
-        <button type="button" role="menuitem" onClick={() => (setMenu(""), adding.canvas("there"))}><I.Canvas size={16} /><span>{t("addExistingCanvas")}</span></button>
-        {!frontline && <button type="button" role="menuitem" onClick={() => (setMenu(""), adding.canvas("template"))}><I.Copy size={16} /><span>{t("startFromTemplate")}</span></button>}
-      </div>
-    </>
+    <Menu className="m-tabs-menu" onClose={() => setMenu("")}>{() => <>
+      {!frontline && <button type="button" role="menuitem" onClick={() => (setMenu(""), adding.canvas("new"))}><I.Plus size={16} /><span>{t("newBlankCanvas")}</span></button>}
+      <button type="button" role="menuitem" onClick={() => (setMenu(""), adding.canvas("there"))}><I.Canvas size={16} /><span>{t("addExistingCanvas")}</span></button>
+      {!frontline && <button type="button" role="menuitem" onClick={() => (setMenu(""), adding.canvas("template"))}><I.Copy size={16} /><span>{t("startFromTemplate")}</span></button>}
+    </>}</Menu>
   );
   const canvased = tabs.some((one) => one.type === "canvas");
   // The row's +: what it adds, then "탭 편집".
@@ -139,9 +138,9 @@ export function ConversationTabs(props: {
     </Under>
   );
   // Every tab, in its order: shown as far as the row has room, the rest
-  // under "더 보기" at its end. (One that opens a menu, not a view — "캔버스
-  // 추가" — runs it from "더 보기".)
-  const entries: { key: string; of: FrameProps["view"]; Icon: typeof I.Thread; words: string; node: ReactNode; run?: () => void }[] = [];
+  // under "더 보기" at its end. (One that opens a menu or a page elsewhere, not
+  // a view — "캔버스 추가", a link — runs it from "더 보기".)
+  const entries: { key: string; of: FrameProps["view"]; Icon: typeof I.Thread; mark?: ReactNode; words: string; node: ReactNode; run?: () => void }[] = [];
   const atPointer = (key: string) => (event: MouseEvent) => {
     if (!inside) return;
     event.preventDefault();
@@ -236,6 +235,37 @@ export function ConversationTabs(props: {
                 <button type="button" role="menuitem" onClick={() => ask("rename")}><span>{t("folderRename")}</span></button>
                 <div className="m-menu-line" role="separator" />
                 <button type="button" role="menuitem" className="m-danger-item" onClick={() => ask("remove")}><span>{t("folderRemove")}</span></button>
+              </AtPointer>
+            )}
+          </span>
+        ),
+      });
+      continue;
+    }
+    if ("link" in row) {
+      const { id, link, label, icon } = row.link;
+      const words = linksCalled[kept.links.indexOf(row.link)]!;
+      const shut = () => (setMenu(""), setUnder(""));
+      entries.push({
+        key: id, of: "messages", Icon: I.LinkIcon, mark: <LinkMark small link={link} icon={icon} size={16} />, words, run: () => openFileWindow(link),
+        node: (
+          <span className="m-menu-holder">
+            <a className="m-tab" href={link} target="_blank" rel="noreferrer noopener" title={words === link ? link : `${words}\n${link}`} onContextMenu={atPointer(id)}>
+              <LinkMark small link={link} icon={icon} size={14} />
+              <span className="m-tab-words"><EmojiWords text={words} /></span>
+            </a>
+            {menu === id && (
+              <AtPointer at={pointed} label={words} className="m-tab-menu" onClose={shut}>
+                <MenuParts t={t} menu="tab" rows={{
+                  "copy-link": <button type="button" role="menuitem" onClick={() => (shut(), void copyText(link).then(() => sayDone(t("linkCopied"))))}><span>{t("copyLink")}</span></button>,
+                  "add-to-folder": changes && (
+                    <SubmenuRow open={under === "folders"} onOpen={() => setUnder("folders")} onClose={() => setUnder("")} row={<><span>{t("addToFolder")}</span><I.CaretRight size={14} /></>}>
+                      <Submenu>{filed.lines(row.link, shut)}</Submenu>
+                    </SubmenuRow>
+                  ),
+                  rename: changes && <button type="button" role="menuitem" onClick={() => (shut(), setRenaming({ id, label, title: label ? "" : words, link }))}><span>{t("renameTab")}</span></button>,
+                  remove: changes && <button type="button" role="menuitem" className="m-danger-item" onClick={() => (shut(), void act("conversations.tabs.remove", { channel, tab_id: id }))}><span>{t("removeTab")}</span></button>,
+                }} />
               </AtPointer>
             )}
           </span>
@@ -347,7 +377,7 @@ export function ConversationTabs(props: {
               {past.map((one) => (
                 <button key={one.key} type="button" role="menuitemradio" aria-checked={!one.run && one.of === view} title={one.words}
                   onClick={() => (setMenu(""), one.run ? one.run() : onView?.(one.of))}>
-                  <one.Icon size={16} />
+                  {one.mark ?? <one.Icon size={16} />}
                   <span className="m-menu-name"><EmojiWords text={one.words} /></span>
                   {!one.run && one.of === view && <I.Check size={16} />}
                 </button>

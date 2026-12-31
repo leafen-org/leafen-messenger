@@ -305,7 +305,7 @@ func (w *web) chatStartStream(ctx context.Context, call *slackapi.Call) (slackap
 		w.live.Send(accounts, event)
 	}
 	w.tellCaught(ctx, me, seen)
-	return slackapi.Result{"channel": channel.ID, "ts": store.TS(ts)}, nil
+	return slackapi.Answer(chatStreamAnswer{Channel: channel.ID, TS: store.TS(ts)}), nil
 }
 
 // streaming is a message's metadata saying how far its writing has come.
@@ -386,7 +386,7 @@ func (w *web) chatAppendStream(ctx context.Context, call *slackapi.Call) (slacka
 		return nil, err
 	}
 	next.heard(seen)
-	answer := slackapi.Result{"channel": one.channel.ID, "ts": store.TS(message.TS)}
+	answer := slackapi.Answer(chatStreamAnswer{Channel: one.channel.ID, TS: store.TS(message.TS)})
 	if seen.hidden || !more || w.now().Sub(one.kept) >= keepStream {
 		// Written down, it is said whole: whoever came to it in between
 		// reads on from there.
@@ -413,7 +413,8 @@ func (w *web) chatAppendStream(ctx context.Context, call *slackapi.Call) (slacka
 		added += word
 	}
 	if accounts, err := me.data.MemberAccounts(ctx, one.channel.PK); err == nil {
-		w.live.Send(accounts, realtime.Event{"type": "message_stream", "channel": one.channel.ID, "ts": store.TS(message.TS), "thread_ts": store.TS(one.thread), "block": len(blocks) - 1, "from": after, "text": added})
+		w.live.Send(accounts, realtime.Event(slackapi.Fields(messageStreamEventWire{Type: messageStreamEvent, Channel: one.channel.ID, TS: store.TS(message.TS),
+			ThreadTS: store.TS(one.thread), Block: len(blocks) - 1, From: after, Text: added})))
 	}
 	return answer, nil
 }
@@ -481,5 +482,5 @@ func (w *web) chatStopStream(ctx context.Context, call *slackapi.Call) (slackapi
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"channel": one.channel.ID, "ts": store.TS(message.TS), "message": object}, nil
+	return slackapi.Answer(chatPostMessageAnswer{Channel: one.channel.ID, TS: store.TS(message.TS), Message: object}), nil
 }

@@ -22,7 +22,7 @@ import { DropBand } from "./DropBand";
 import { ReadFailed } from "./FailedLine";
 import { GIVEN_KINDS } from "./fileKinds";
 import { isWords, onlyKept, openFile, openingOf, PICTURES } from "./fileOpening";
-import { PictureOrWhy } from "./FilePicture";
+import { PictureOrWhy, StaysLine } from "./FilePicture";
 import { useFileSectionWindow } from "./FileSections";
 import { useFileTools } from "./FileTools";
 import { FileViewer } from "./FileViewer";
@@ -152,9 +152,11 @@ export function useFileOpening(o: {
       onClose={onClose}
       pane={Boolean(onClose)}
       onBack={onBack}
-      preview={file.url && isWords(file) ? <FileWords t={t} id={file.id} />
+      preview={file.stays === "all" ? <StaysLine t={t} file={file} />
+        : file.url && isWords(file) ? <FileWords t={t} id={file.id} />
         : file.url && PICTURES.has(file.mimetype) ? <PictureOrWhy file={file}>{(missed) => <img className="m-details-picture" src={file.url} alt={file.alt || file.title} onError={missed} />}</PictureOrWhy>
-        : file.url && (onlyKept(file) || openingOf(file) === "document") ? <DetailsFileCard t={t} language={o.language} file={file} sender={opened.sender} at={opened.at} /> : undefined}
+        : file.url && (onlyKept(file) || openingOf(file) === "document") ? <DetailsFileCard t={t} language={o.language} file={file} sender={opened.sender} at={opened.at} />
+        : file.stays && <StaysLine t={t} file={file} />}
       onShare={file.url ? () => broadcast({ type: "share_file", file, sender: opened.sender, at: opened.at?.getTime() }) : undefined}
       menu={file.url ? foot(file, opened) : GIVEN_KINDS[file.mimetype] && (
         <GivenMenu t={t} me={o.me} names={o.names} team={o.team} workspace={o.workspace} channelName={o.channelName} kind={GIVEN_KINDS[file.mimetype]!}

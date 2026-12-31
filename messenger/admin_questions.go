@@ -1,9 +1,7 @@
 package messenger
 
 import (
-	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 
@@ -27,13 +25,13 @@ var adminQuestions = map[string]asking{
 	"admin.users.restore":                            {ko: "멤버 다시 활성화", en: "Activate a member again", about: (*question).member},
 	"admin.users.access.pause":                       {ko: "프런트라인 멤버의 액세스 일시 중지", en: "Pause frontline members’ access", about: (*question).signedOut},
 	"admin.users.access.resume":                      {ko: "프런트라인 멤버의 액세스 재개", en: "Resume frontline members’ access", about: (*question).signedOut},
-	"admin.users.setFrontline":                       {ko: "프런트라인 멤버로 바꾸거나 되돌리기", en: "Make someone a frontline member, or one no longer", about: (*question).member},
-	"admin.frontline.set":                            {ko: "프런트라인 액세스 관리 켜거나 끄기", en: "Turn frontline access on or off", once: true},
+	"admin.users.setFrontline":                       {ko: "프런트라인 멤버로 바꾸기", en: "Make someone a frontline member", about: (*question).member},
+	"admin.frontline.set":                            {ko: "프런트라인 액세스 관리 켜거나 끄기", en: "Turn frontline access on or off", once: true, about: (*question).frontlineSwitched},
 	"admin.users.invite":                             {ko: "워크스페이스에 초대", en: "Invite someone to the workspace", about: (*question).inviting},
 	"admin.users.assign":                             {ko: "워크스페이스에 사람 넣기", en: "Put someone in a workspace", about: (*question).member},
 	"admin.users.session.reset":                      {ko: "로그인 끝내기", en: "Log someone out", about: (*question).signedOut},
 	"admin.users.session.resetBulk":                  {ko: "여러 사람의 로그인 끝내기", en: "Log several people out", about: (*question).signedOut},
-	"admin.users.session.invalidate":                 {ko: "기기 하나의 로그인 끝내기", en: "Log someone out on one device", about: (*question).signedOut},
+	"admin.users.session.invalidate":                 {ko: "기기 하나의 로그인 끝내기", en: "Log someone out on one device", about: (*question).signedOutThere},
 	"admin.inviteRequests.approve":                   {ko: "초대 요청 승인", en: "Approve a request to invite someone", about: (*question).inviteRequest},
 	"admin.roles.addAssignments":                     {ko: "채널 관리자로 만들기", en: "Make people channel managers", about: (*question).managers},
 	"admin.roles.removeAssignments":                  {ko: "채널 관리자에서 빼기", en: "Make people channel managers no longer", about: (*question).managers},
@@ -60,20 +58,21 @@ var adminQuestions = map[string]asking{
 	"admin.conversations.convertToPublic":      {ko: "비공개 채널을 공개로 바꾸기", en: "Make a private channel public", once: true, about: (*question).privacy},
 	"admin.conversations.convertToPrivate":     {ko: "공개 채널을 비공개로 바꾸기", en: "Make a public channel private", about: (*question).privacy},
 	"admin.conversations.setTeams":             {ko: "채널을 다른 워크스페이스와 공유", en: "Share a channel with other workspaces", once: true, about: (*question).opened},
-	"admin.conversations.bulkMove":             {ko: "채널을 다른 워크스페이스로 옮기기", en: "Move channels to another workspace", about: (*question).anyChannels},
-	"admin.conversations.setConversationPrefs": {ko: "채널 권한 바꾸기", en: "Change who may post in a channel", about: (*question).channelPrefs},
+	"admin.conversations.bulkMove":             {ko: "채널을 다른 워크스페이스로 옮기기", en: "Move channels to another workspace", about: (*question).moved},
+	"admin.conversations.setConversationPrefs": {ko: "채널 설정 바꾸기", en: "Change a channel’s settings", about: (*question).channelPrefs},
 	"admin.conversations.setCustomRetention":   {ko: "채널 메시지 보존 기간 바꾸기", en: "Change how long a channel keeps messages", once: true, about: (*question).retention},
 
 	"admin.rules.set":                         {ko: "워크스페이스 설정 바꾸기", en: "Change the workspace’s settings", once: true, about: (*question).workspaceRules},
 	"admin.settings.set":                      {ko: "워크스페이스의 이름·이메일 표시와 기본 설정 바꾸기", en: "Change how the workspace shows names and emails, and its defaults", once: true, about: (*question).workspaceSettings},
 	"admin.settings.setDomain":                {ko: "워크스페이스 URL 바꾸기", en: "Change the workspace’s URL", once: true, about: (*question).workspaceDomain},
-	"admin.accountTypes.set":                  {ko: "계정 유형이 할 수 있는 일 바꾸기", en: "Change what an account type may do", once: true},
-	"admin.teams.settings.setDiscoverability": {ko: "워크스페이스를 찾아 참여할 수 있는 사람 바꾸기", en: "Change who finds a workspace to join", once: true},
+	"admin.accountTypes.set":                  {ko: "계정 유형이 할 수 있는 일 바꾸기", en: "Change what an account type may do", once: true, about: (*question).accountType},
+	"admin.teams.settings.setDiscoverability": {ko: "워크스페이스를 찾아 참여할 수 있는 사람 바꾸기", en: "Change who finds a workspace to join", once: true, about: (*question).foundBy},
 	"admin.workspace.delete":                  {ko: "워크스페이스 영구 삭제", en: "Delete the workspace for good", final: true, once: true, always: true, about: (*question).wholeWorkspace},
 	"admin.workspace.transferOwnership":       {ko: "워크스페이스 소유권 이전", en: "Transfer the workspace’s ownership", once: true, always: true, about: (*question).ownership},
+	"admin.organization.transferOwnership":    {ko: "조직 소유권 이전", en: "Transfer the organization’s ownership", once: true, always: true, about: (*question).orgOwnership},
 	"admin.emoji.remove":                      {ko: "사용자 지정 이모티콘 제거", en: "Delete a custom emoji", final: true, about: (*question).emoji},
 	"admin.apps.approve":                      {ko: "앱 승인", en: "Approve an app", about: (*question).appPolicy},
-	"admin.apps.uninstall":                    {ko: "앱 제거", en: "Take an app out", about: (*question).appPolicy},
+	"admin.apps.uninstall":                    {ko: "앱 제거", en: "Take an app out", about: (*question).appLeaves},
 	"admin.workflows.unpublish":               {ko: "워크플로 게시 취소", en: "Unpublish workflows", about: (*question).anyWorkflows},
 	"admin.workflows.collaborators.add":       {ko: "워크플로에 관리자 추가", en: "Have people manage workflows", about: (*question).anyWorkflows},
 	"admin.workflows.collaborators.remove":    {ko: "워크플로에서 관리자 빼기", en: "Have people manage workflows no longer", about: (*question).anyWorkflows},
@@ -85,25 +84,33 @@ var adminQuestions = map[string]asking{
 	"admin.dlp.rules.remove":   {ko: "데이터 손실 방지 규칙 삭제", en: "Delete a DLP rule", final: true, about: (*question).dlpRule},
 	"admin.barriers.delete":    {ko: "정보 차단 삭제", en: "Take an information barrier away", once: true, about: (*question).barrier},
 
-	"apps.install":           {ko: "앱 설치", en: "Install an app", about: (*question).ownApp},
-	"apps.remove":            {ko: "앱 제거", en: "Take an app out", about: (*question).ownApp},
+	"apps.install":           {ko: "앱 설치", en: "Install an app", about: (*question).appInstalled},
+	"apps.remove":            {ko: "앱 제거", en: "Take an app out", about: (*question).appLeaves},
 	"apps.manifest.delete":   {ko: "앱 영구 삭제", en: "Delete an app for good", final: true, once: true, about: (*question).ownApp},
 	"apps.collaborators.add": {ko: "앱을 돌보는 사람 추가", en: "Have someone look after an app", about: (*question).ownApp},
 	"apps.collaborators.set": {ko: "앱을 돌보는 사람 바꾸기", en: "Change who looks after an app", about: (*question).ownApp},
-	"apps.secrets.renew":     {ko: "앱의 비밀 새로 만들기", en: "Replace an app’s secret", final: true, once: true, about: (*question).ownApp},
+	"apps.secrets.renew":     {ko: "앱의 비밀 새로 만들기", en: "Replace an app’s secret", final: true, once: true, about: (*question).appSecret},
 	"apps.tokens.create":     {ko: "앱 토큰 만들기", en: "Make an app’s token", once: true, about: (*question).ownApp},
-	"apps.tokens.revoke":     {ko: "앱 수준 토큰 철회", en: "Revoke an app-level token", final: true, about: (*question).ownApp},
-	"apps.tokens.revokeAll":  {ko: "앱의 OAuth 토큰 모두 철회", en: "Revoke all of an app’s OAuth tokens", final: true, once: true, about: (*question).ownApp},
-	"apps.webhooks.create":   {ko: "들어오는 웹훅 만들기", en: "Make an incoming webhook", about: (*question).ownApp},
+	"apps.tokens.revoke":     {ko: "앱 수준 토큰 철회", en: "Revoke an app-level token", final: true, about: (*question).appToken},
+	"apps.tokens.revokeAll":  {ko: "앱의 OAuth 토큰 모두 철회", en: "Revoke all of an app’s OAuth tokens", final: true, once: true, about: (*question).appTokens},
+	"apps.webhooks.create":   {ko: "들어오는 웹훅 만들기", en: "Make an incoming webhook", about: (*question).webhookMade},
 	"bridges.connect":        {ko: "Slack 워크스페이스 연결", en: "Connect a Slack workspace", once: true},
 	"bridges.add":            {ko: "채널을 Slack 채널과 연결", en: "Join a channel to one on Slack", once: true, about: (*question).bridged},
 	"bridges.resume":         {ko: "멈춘 채널을 Slack 채널과 다시 연결", en: "Reconnect a channel to one on Slack", once: true, about: (*question).resumed},
 	"imports.people.claim":   {ko: "가져온 사람이 누구인지 정하기", en: "Say who an imported person is", final: true, about: (*question).claimed},
-	"imports.remove":         {ko: "가져온 항목 제거", en: "Reverse an import", final: true, once: true},
+	"imports.remove":         {ko: "가져온 항목 제거", en: "Reverse an import", final: true, once: true, about: (*question).reversed},
 	"team.profile.set":       {ko: "프로필 칸 바꾸기", en: "Change the profile’s fields", about: (*question).profileFields},
 }
 
 func (asked *question) member() error {
+	to := map[string]string{"admin.users.setOwner": "owner", "admin.users.setAdmin": "admin", "admin.users.setRegular": "member"}[asked.call.Method]
+	if to != "" {
+		if whole, err := asked.web.overWhole(asked.ctx, asked.call); err != nil {
+			return err
+		} else if whole {
+			return asked.orgRole(to)
+		}
+	}
 	person, err := asked.me.data.PersonByID(asked.ctx, asked.me.workspace, arg(asked.call, "user_id"))
 	if err != nil {
 		return found(err, "user_not_found")
@@ -111,28 +118,84 @@ func (asked *question) member() error {
 	if err := asked.toward(person); err != nil {
 		return err
 	}
+	if nothing, err := asked.alreadySo(person, to); err != nil {
+		return err
+	} else if nothing {
+		return errNothingToAsk
+	}
 	switch asked.call.Method {
-	case "admin.users.setAdmin", "admin.users.setRegular":
+	case "admin.users.setAdmin", "admin.users.setRegular", "admin.users.setGuest":
 		// One it wouldn't give isn't asked for.
-		role := map[string]string{"admin.users.setAdmin": "admin"}[asked.call.Method]
-		if stands, err := asked.me.data.RoleStands(asked.ctx, asked.me.workspace, person.PK, role); err != nil {
+		if stands, err := asked.me.data.RoleStands(asked.ctx, asked.me.workspace, person.PK, to); err != nil {
 			return err
 		} else if stands {
 			return roleRefusal(store.ErrOrganizationRole)
 		}
+	case "admin.users.assign":
+		if !flag(asked.call, "is_restricted") && !flag(asked.call, "is_ultra_restricted") {
+			break
+		}
+		if looks, err := asked.me.data.NoGuest(asked.ctx, asked.me.workspace.ID, person.PK); err != nil {
+			return err
+		} else if looks {
+			return roleRefusal(store.ErrOrganizationRole)
+		}
+	case "admin.users.remove", "admin.users.deactivate":
+		if held, err := asked.me.data.OnlyPlaceHeld(asked.ctx, asked.me.workspace, person.PK); err != nil {
+			return err
+		} else if err := asked.web.staysHeld(asked.ctx, asked.me, held); err != nil {
+			return err
+		}
+	}
+	switch asked.call.Method {
 	case "admin.users.setGuest":
 		places, err := asked.places("channel_ids")
 		if err != nil {
 			return err
 		}
-		asked.add("이 채널만 보게 됩니다: %s", "They then read these channels alone: %s", places)
+		asked.add("이 워크스페이스에서는 이 채널만 보게 됩니다: %s", "In this workspace they then read these channels alone: %s", places)
 		if err := asked.channelsLeft(person); err != nil {
 			return err
+		}
+	case "admin.users.assign":
+		if team := arg(asked.call, "team_id"); team != "" {
+			return asked.inPlaces([]string{team})
+		}
+	case "admin.users.setExpiration":
+		until, err := number(asked.call, "expiration_ts", 0)
+		if err != nil {
+			return slackapi.Refuse("invalid_expiration")
+		}
+		if until == 0 {
+			asked.add("기한 없이 게스트로 있게 됩니다.", "They are a guest with no end.")
+		} else {
+			asked.add("게스트로 있는 기한: %s", "A guest until: %s", asked.when(int64(until)))
+		}
+	case "admin.users.setFrontline":
+		if !flag(asked.call, "frontline") {
+			asked.does("프런트라인 멤버에서 해제", "Make someone a regular member again")
 		}
 	case "admin.users.remove", "admin.users.deactivate":
 		asked.add("더 들어올 수 없고, 쓴 글은 남습니다.", "They can’t come in any more; what they wrote stays.")
 	}
 	return nil
+}
+
+// alreadySo says whether a call has someone be what they are: given the role that
+// is their own there (to), put out though they are, or let in again.
+func (asked *question) alreadySo(person store.Person, to string) (bool, error) {
+	switch asked.call.Method {
+	case "admin.users.remove", "admin.users.deactivate":
+		return person.Deactivated, nil
+	case "admin.users.restore":
+		return !person.Deactivated, nil
+	}
+	if to == "" || person.Role != to {
+		return false, nil
+	}
+	// One theirs in the organization may be less there by itself.
+	whole, err := asked.me.data.OrgRole(asked.ctx, asked.me.workspace.Org, person.PK)
+	return !isAdmin(whole), err
 }
 
 // signedOut names whose sign-ins a call ends, and where.
@@ -149,6 +212,10 @@ func (asked *question) signedOut() error {
 		return err
 	}
 	switch {
+	case asked.call.Method == adminUsersAccessPauseMethod:
+		asked.add("메신저를 열거나 알림을 받을 수 없지만, 로그인과 메시지는 그대로 남습니다.", "They can’t open the messenger or get its notifications, but keep their login and messages.")
+	case asked.call.Method == adminUsersAccessResumeMethod:
+		asked.add("다시 메신저를 열고 알림을 받을 수 있습니다.", "They can open the messenger and get its notifications again.")
 	case asked.call.Method == "admin.users.session.invalidate":
 		asked.add("그 기기에서 다시 로그인해야 합니다.", "They log in again on that device.")
 	case arg(asked.call, "mobile_only") == "true":
@@ -189,7 +256,7 @@ func (asked *question) places(field string) (string, error) {
 		}
 		places = append(places, "#"+short(channel.Name, 80))
 	}
-	return short(strings.Join(places, ", "), 400), nil
+	return every(places), nil
 }
 
 func (asked *question) inviting() (err error) {
@@ -209,7 +276,10 @@ func (asked *question) inviteRequest() (err error) {
 	if err != nil {
 		return err
 	}
-	asked.to = quoted(cmpOr(one.Email, one.name))
+	asked.to = quoted(one.name)
+	if one.Email != "" {
+		asked.to = "‘" + one.Email + "’"
+	}
 	if one.itself {
 		asked.add("스스로 참여를 요청했습니다.", "They asked to join themselves.")
 	} else {
@@ -255,12 +325,14 @@ func (asked *question) anyChannels() error {
 		return err
 	}
 	asked.to = places
-	if people, err := asked.people("user_ids"); err != nil {
-		return err
-	} else if people != "" {
+	switch asked.call.Method {
+	case "admin.conversations.invite", "admin.conversations.kick":
+		people, err := asked.people("user_ids")
+		if err != nil {
+			return err
+		}
 		asked.add("사람: %s", "People: %s", people)
-	}
-	if asked.call.Method == "admin.conversations.rename" {
+	case "admin.conversations.rename":
 		asked.add("새 이름: #%s", "New name: #%s", short(arg(asked.call, "name"), 80))
 	}
 	return nil
@@ -268,18 +340,6 @@ func (asked *question) anyChannels() error {
 
 func (asked *question) erased() error {
 	asked.add("안의 메시지가 모든 사람에게서 영구 삭제됩니다.", "Every message in it is deleted for everyone, for good.")
-	return asked.anyChannels()
-}
-
-func (asked *question) opened() error {
-	asked.add("지난 메시지까지 모든 멤버가 읽을 수 있게 됩니다.", "Every member can then read it, its earlier messages too.")
-	return asked.anyChannels()
-}
-
-func (asked *question) channelPrefs() error {
-	if prefs := arg(asked.call, "prefs"); prefs != "" {
-		asked.sent = append(asked.sent, short(prefs, 500))
-	}
 	return asked.anyChannels()
 }
 
@@ -298,60 +358,18 @@ func (asked *question) retention() error {
 }
 
 func (asked *question) wholeWorkspace() error {
+	if _, err := asked.web.deleter(asked.ctx, asked.call); err != nil {
+		return err
+	}
 	asked.to = quoted(asked.me.workspace.Name)
 	asked.add("메시지와 파일, 앱이 모두 삭제되고 되돌릴 수 없습니다.", "Its messages, files and apps are all deleted, and nothing brings them back.")
-	return nil
-}
-
-func (asked *question) workspaceRules() error {
-	given := map[string]any{}
-	if _, err := structured(asked.call, "rules", &given); err != nil {
-		return slackapi.Refuse("invalid_arguments")
-	}
-	asked.to = quoted(asked.me.workspace.Name)
-	for _, name := range slices.Sorted(maps.Keys(given)) {
-		days, _ := given[name].(float64)
-		switch {
-		case name == "keep_messages" && days > 0:
-			asked.final = true
-			asked.addDays("%d일이 지난 메시지는 영구 삭제됩니다.", "Messages older than %s are deleted for good.", int(days))
-		case name == "keep_files" && days > 0:
-			asked.final = true
-			asked.addDays("%d일이 지난 파일은 영구 삭제됩니다.", "Files older than %s are deleted for good.", int(days))
-		default:
-			value, _ := json.Marshal(given[name])
-			asked.sent = append(asked.sent, short(name+": "+string(value), 120))
-		}
-	}
-	if given["invites"] == "admins" {
-		return asked.linksEnding()
-	}
-	return nil
-}
-
-// linksEnding says how many of the members' links having the administrators
-// approve each invitation turns off: none where they do already.
-func (asked *question) linksEnding() error {
-	set, err := rulesOf(asked.ctx, asked.me.data, asked.me.workspace.ID)
-	if err != nil || set.Invites == "admins" {
-		return err
-	}
-	links, err := membersLinks(asked.ctx, asked.me.data, asked.me.workspace, asked.web.now())
-	switch count := len(links); {
-	case err != nil:
-		return err
-	case count == 1:
-		asked.add("멤버가 만든 링크 1개가 꺼집니다.", "1 link a member made will be turned off.")
-	case count > 1:
-		asked.add("멤버가 만든 링크 %d개가 꺼집니다.", "%d links members made will be turned off.", count)
-	}
 	return nil
 }
 
 func (asked *question) scoped(app store.App, manifest appdoc.Manifest) {
 	asked.to = quoted(app.Name)
 	if scopes := askedScopes(manifest); len(scopes) > 0 {
-		asked.add("앱이 쓰는 권한: %s", "What it may use: %s", short(strings.Join(scopes, ", "), 400))
+		asked.add("앱이 쓰는 권한: %s", "What it may use: %s", every(scopes))
 		asked.administersNot(scopes)
 	}
 }
@@ -388,7 +406,7 @@ func (asked *question) ownApp() error {
 		named = asked.web.appLeaving
 	case appsManifestDeleteMethod:
 		named = asked.web.appDeleting
-	case appsTokensRevokeMethod, appsTokensRevokeAllMethod:
+	case appsTokensRevokeAllMethod:
 		named = asked.web.appOverseen
 	}
 	_, app, manifest, err := named(asked.ctx, asked.call)
@@ -396,14 +414,17 @@ func (asked *question) ownApp() error {
 		return err
 	}
 	asked.scoped(app, manifest)
-	for _, field := range []string{"user_id", "users"} {
-		if people, err := asked.people(field); err != nil {
-			return err
-		} else if people != "" {
-			asked.add("이 앱을 편집하고 앱의 비밀을 볼 수 있게 되는 사람: %s", "Who can then change the app and see its secrets: %s", people)
-		}
+	// Whom it is given to is told of the methods that give it, by the field
+	// each reads.
+	field := map[string]string{appsCollaboratorsAddMethod: "user_id", appsCollaboratorsSetMethod: "users"}[asked.call.Method]
+	if field == "" {
+		return nil
 	}
-	return nil
+	people, err := asked.people(field)
+	if err == nil && people != "" {
+		asked.add("이 앱을 편집하고 앱의 비밀을 볼 수 있게 되는 사람: %s", "Who can then change the app and see its secrets: %s", people)
+	}
+	return err
 }
 
 func (asked *question) dlpRule() error {
@@ -450,13 +471,15 @@ func (asked *question) anyWorkflows() error {
 		}
 		titles = append(titles, quoted(one.Title))
 	}
-	asked.to = short(strings.Join(titles, ", "), 400)
-	if people, err := asked.people("collaborator_ids"); err != nil {
-		return err
-	} else if people != "" {
+	asked.to = every(titles)
+	if asked.call.Method == "admin.workflows.unpublish" {
+		return nil
+	}
+	people, err := asked.people("collaborator_ids")
+	if err == nil && people != "" {
 		asked.add("사람: %s", "People: %s", people)
 	}
-	return nil
+	return err
 }
 
 func (asked *question) hold() error {
@@ -495,19 +518,5 @@ func (asked *question) discovery() error {
 func (asked *question) exported() error {
 	asked.to = quoted(asked.me.workspace.Name)
 	asked.add("공개 채널의 모든 메시지를 받는 링크를 만듭니다.", "It makes a link to every message of the public channels.")
-	return nil
-}
-
-func (asked *question) claimed() error {
-	person, err := asked.me.data.PersonByID(asked.ctx, asked.me.workspace, arg(asked.call, "user"))
-	if errors.Is(err, store.ErrNotFound) {
-		return slackapi.Refuse("user_not_found")
-	} else if err != nil {
-		return err
-	}
-	if err := asked.toward(person); err != nil {
-		return err
-	}
-	asked.add("가져온 사람의 글과 다이렉트 메시지가 이 사람의 것이 됩니다.", "What the imported person wrote, and their direct messages, become this person’s.")
 	return nil
 }

@@ -114,13 +114,10 @@ func (w *web) messageMatches(ctx context.Context, me caller, call *slackapi.Call
 		} else if id, name := writtenBy(message, person); id == slackbotID {
 			object["username"] = name
 		}
-		link := messageLink(channel.ID, message.TS)
-		if message.ThreadTS != 0 && message.ThreadTS != message.TS && message.Subtype != "thread_broadcast" && !message.Broadcast {
-			link += "?thread_ts=" + store.TS(message.ThreadTS) + "&cid=" + channel.ID
-		}
 		maps.Copy(object, slackapi.Fields(searchMessageMatchWire{Channel: matchChannel(channel), IID: matchID(channel.ID, message.TS),
-			InOwnWords: found.Kept[message.ID] && query.Lines != (store.LineWords{}), Score: matchScore(query.Offset + len(matches)), Permalink: link}))
+			InOwnWords: found.Kept[message.ID] && query.Lines != (store.LineWords{}), Score: matchScore(query.Offset + len(matches)), Permalink: messagePermalink(channel.ID, message)}))
 		if brief {
+			withCards(ctx, me, object, mayAssist(call, "search:read.files") == nil)
 			object = briefed(object, nil)
 		}
 		matches = append(matches, object)
@@ -179,7 +176,8 @@ func fileQuery(me caller, read typed) (query store.FileQuery, some bool) {
 	}
 	query = ofFiles(asked)
 	query.Viewer, query.Org = me.user.PK, me.workspace.Org
-	query.Words, query.Phrases, query.Clauses, query.Without = asked.Words, asked.Phrases, asked.Clauses, asked.Without
+	query.Words, query.Phrases, query.Clauses = asked.Words, asked.Phrases, asked.Clauses
+	query.Without, query.WithoutPhrases = asked.Without, asked.WithoutPhrases
 	query.Kept = store.Kept{NoBots: asked.NoBots, Joined: asked.Joined, Live: asked.Live, Places: asked.Places}
 	for _, one := range asked.Except {
 		switch {
@@ -270,6 +268,7 @@ func keptTo(call *slackapi.Call, read *typed) error {
 	read.query.NoBots, read.query.Joined = flag(call, "exclude_bots"), flag(call, "only_my_channels")
 	if flag(call, "exact") {
 		read.query.Phrases, read.query.Words = append(read.query.Phrases, read.query.Words...), nil
+		read.query.WithoutPhrases, read.query.Without = append(read.query.WithoutPhrases, read.query.Without...), nil
 	}
 	if lines := arg(call, "lines"); lines != "" && (len(lines) > mostLineWords || json.Unmarshal([]byte(lines), &read.query.Lines) != nil) {
 		return slackapi.Refuse("invalid_arguments")

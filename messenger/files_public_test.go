@@ -92,3 +92,42 @@ func TestPublicFileLinks(t *testing.T) {
 		t.Fatalf("the workspace's pref: %v", prefs)
 	}
 }
+
+// A workspace that turns the links off takes those of the files in it, and no
+// other's; a file with one put in it later opens by it no more.
+func TestPublicLinksGoWithTheirWorkspace(t *testing.T) {
+	routes, service := serverWith(t)
+	filesFor(service)
+	const admin = "admin00000000001"
+	teams, channels := map[string]string{}, map[string]string{}
+	for _, team := range []string{"first", "second"} {
+		teams[team] = ok(t, call(t, routes, admin, "admin.teams.create", map[string]string{"team_name": team, "team_domain": team}), team)["team"].(string)
+		channels[team] = ok(t, call(t, routes, admin, "conversations.create", map[string]string{"name": "plans", "team_id": teams[team]}), "a channel")["channel"].(map[string]any)["id"].(string)
+	}
+	put := func(file, channel string) {
+		t.Helper()
+		ok(t, call(t, routes, admin, "files.completeUploadExternal", map[string]string{"files": `[{"id":"` + file + `"}]`, "channel_id": channel}), "sent")
+	}
+	links, files := map[string]string{}, map[string]string{}
+	for what, team := range map[string]string{"in the first": "first", "in the second": "second", "put in the second later": "first"} {
+		files[what] = uploadFor(t, routes, "notes.txt", func(method string, args map[string]string) map[string]any {
+			return call(t, routes, admin, method, args)
+		})
+		put(files[what], channels[team])
+		link := ok(t, call(t, routes, admin, "files.sharedPublicURL", map[string]string{"file": files[what]}), what)["file"].(map[string]any)["permalink_public"].(string)
+		links[what] = link[strings.Index(link, Prefix):]
+	}
+	opens := func(when string, wanted map[string]int) {
+		t.Helper()
+		for what, status := range wanted {
+			if got, _, _ := raw(t, routes, http.MethodGet, links[what], ""); got != status {
+				t.Errorf("%s, the link of one %s: %d, not %d", when, what, got, status)
+			}
+		}
+	}
+	opens("while both let them", map[string]int{"in the first": 200, "in the second": 200, "put in the second later": 200})
+	ok(t, call(t, routes, admin, "admin.rules.set", map[string]string{"team_id": teams["second"], "rules": `{"public_file_sharing":false}`}), "rules")
+	opens("as the second lets none", map[string]int{"in the first": 200, "in the second": 404, "put in the second later": 200})
+	ok(t, call(t, routes, admin, "files.share", map[string]string{"channel": channels["second"], "file": files["put in the second later"]}), "put in the second")
+	opens("once it is in the second too", map[string]int{"in the first": 200, "put in the second later": 404})
+}

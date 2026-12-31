@@ -426,7 +426,7 @@
   gap: 4px;
   font-size: 13px;
 }
-.m-huddle-devices select {
+.m-huddle-devices .leafen-list-pick {
   max-width: 320px;
 }
 .m-huddle-ask {
@@ -443,9 +443,6 @@
 .m-lobby .m-huddle-devices {
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   padding: 12px 0 0;
-}
-.m-lobby .m-huddle-devices select {
-  width: 100%;
 }
 .m-lobby-me {
   height: 240px;
@@ -562,7 +559,7 @@
 /* Playing media held at the corner while its place is out of sight. */
 .m-media-pinned {
   position: fixed;
-  inset-inline-end: 16px;
+  inset-inline-end: clamp(8px, 100vw - 328px, 16px);
   bottom: 16px;
   z-index: 40;
   width: 320px;

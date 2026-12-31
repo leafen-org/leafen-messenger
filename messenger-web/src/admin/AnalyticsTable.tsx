@@ -14,6 +14,7 @@ import { formatNumber, type Word, type Words } from "../words";
 import { Avatar } from "../ui";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { DataLine } from "./Analytics";
+import { FindBox } from "./FindBox";
 import { PeriodField, periodArgs, usePeriod } from "./Period";
 import { FilterGroup, TableFilter } from "./TableTools";
 
@@ -76,7 +77,7 @@ function ColumnEditor({ t, columns, chosen, first, onDone }: { t: Words; columns
           <button type="button" className="m-marker-link" onClick={() => setPicked(columns.map((one) => one.id))}>{t("anSelectAll")}</button>
           <span aria-hidden="true">|</span>
           <button type="button" className="m-marker-link" onClick={() => setPicked(first)}>{t("anResetColumns")}</button>
-          <input value={find} placeholder={t("anFilterColumns")} aria-label={t("anFilterColumns")} onChange={(event) => setFind(event.target.value)} />
+          <FindBox said={t("anFilterColumns")} value={find} onChange={setFind} />
         </div>
         <div className="m-analytics-columns-list">
           {GROUPS.filter(([group]) => columns.some((one) => one.group === group)).map(([group, title]) => (
@@ -188,7 +189,7 @@ export function AnalyticsTable(props: AdminShared & { spec: TableSpec }) {
               ))}
             </TableFilter>
           )}
-          <input value={find} placeholder={t(spec.find)} aria-label={t(spec.find)} onChange={(event) => setFind(event.target.value)} />
+          <FindBox said={t(spec.find)} value={find} onChange={setFind} />
         </span>
       </div>
       {why && <p className="m-field-error" role="alert">{why}</p>}

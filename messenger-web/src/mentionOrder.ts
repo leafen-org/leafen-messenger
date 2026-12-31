@@ -1,10 +1,13 @@
 // The order "@" lists those it may call on: the ones in the channel the reader
 // was last with first, then the rest of it, then those outside it, the last
 // they were with before the others. @here and @channel stand among the first
-// few, where the eye is, never before the people most likely meant; a call
-// typed whole comes first.
+// few, where the eye is, never before the people most likely meant; a call, a
+// person or a group typed whole comes first.
+import { foldedWords, soNamedFirst } from "@leafen/shared-web/soNamed";
+
 import type { Person } from "./Frame";
 import { keep, keptJSON } from "./kept";
+import { allNames } from "./peopleNames";
 import type { Suggestion } from "./SuggestList";
 
 const CALLED = "mentioned";
@@ -40,11 +43,13 @@ const FIRST_GROUPS = 3;
 
 /** The whole list: its people, @here and @channel, and the groups, at most so many. */
 export function withCalls(people: Suggestion[], calls: Suggestion[], groups: Suggestion[], typed: string, most: number): Suggestion[] {
-  const whole = calls.filter((one) => one.call?.word === typed);
+  const whole = calls.filter((one) => one.call?.word === foldedWords(typed));
+  // Whoever is called just so, one of the people or a group, stands before the rest of them.
+  const namesOf = ({ person, group, name }: Suggestion) => (person ? allNames(person) : group ? [group.handle, group.name] : name);
   const [here, channel] = (["here", "channel"] as const).map((word) => calls.filter((one) => one.call?.word === word && !whole.includes(one)));
   const second = BEFORE_HERE + BEFORE_CHANNEL;
-  return [
+  return soNamedFirst([
     ...whole, ...people.slice(0, BEFORE_HERE), ...here!, ...people.slice(BEFORE_HERE, second), ...channel!,
     ...groups.slice(0, FIRST_GROUPS), ...people.slice(second), ...groups.slice(FIRST_GROUPS),
-  ].slice(0, most);
+  ], typed, namesOf).slice(0, most);
 }

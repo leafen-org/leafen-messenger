@@ -183,6 +183,13 @@ func (w *Writer) ImportedUser(org, wanted, name, email, title string, bot bool, 
 	return user, err
 }
 
+// BroughtWorkflow says a bot brought over was a workflow's where it came from.
+// Nobody else is one by it: neither a person nor a bot of this messenger's own.
+func (w *Writer) BroughtWorkflow(user int64) error {
+	_, err := w.exec(`UPDATE users SET workflow = 1 WHERE pk = ? AND kind = 'bot' AND tomb_name IS NOT NULL AND workflow = 0`, user)
+	return err
+}
+
 // ImportedConversation makes a conversation as it was on Slack, by its ID
 // there where nothing here has it.
 func (w *Writer) ImportedConversation(wanted string, conversation Conversation) (Made, error) {
@@ -336,7 +343,9 @@ type OldFile struct {
 	User, Size, CreatedAt                    int64
 	// A picture's size, 0 where it isn't told.
 	Wide, High int64
-	URL        string
+	// How many lines a file of words has, 0 where it isn't told.
+	Lines int64
+	URL   string
 	// Job is the import that brings it ("" for none).
 	Job string
 }
@@ -377,10 +386,10 @@ func (w *Writer) addOldFile(file OldFile) (int64, error) {
 	if title == "" {
 		title = file.Name
 	}
-	result, err := w.exec(`INSERT INTO files (id, user, org, name, title, mimetype, filetype, size, external_url, search_terms, created_at, updated_at, import_job, picture_w, picture_h)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, nullif(?, ''), ?, ?)`,
+	result, err := w.exec(`INSERT INTO files (id, user, org, name, title, mimetype, filetype, size, external_url, search_terms, created_at, updated_at, import_job, picture_w, picture_h, word_lines)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, nullif(?, ''), ?, ?, ?, nullif(?, ''), ?, ?, ?)`,
 		file.ID, user, file.Org, file.Name, title, file.Mimetype, file.Filetype, file.Size, file.URL, searchTerms(file.Name+" "+title), file.CreatedAt, file.CreatedAt, file.Job,
-		file.Wide, file.High)
+		file.Wide, file.High, file.Lines)
 	if err != nil {
 		return 0, err
 	}

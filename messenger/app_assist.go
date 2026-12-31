@@ -35,10 +35,11 @@ func (w *web) registerAssist(api *slackapi.API) {
 	api.Handle(assistantThreadsSetSuggestedPromptsMethod, changing(w.assistSetPrompts))
 	api.Handle(appsThreadsStartMethod, changing(w.assistStart))
 	api.Handle(appsThreadsListMethod, reading(w.assistList))
-	api.Handle("chat.startStream", changing(w.chatStartStream))
-	api.Handle("chat.appendStream", changing(w.chatAppendStream))
-	api.Handle("chat.stopStream", changing(w.chatStopStream))
-	api.Handle("chat.unfurl", changing(w.chatUnfurl))
+	api.Handle(appsContextSetMethod, changing(w.contextSet))
+	api.Handle(chatStartStreamMethod, changing(w.chatStartStream))
+	api.Handle(chatAppendStreamMethod, changing(w.chatAppendStream))
+	api.Handle(chatStopStreamMethod, changing(w.chatStopStream))
+	api.Handle(chatUnfurlMethod, changing(w.chatUnfurl))
 }
 
 // assistThread is the thread an app's call is about: in a conversation its
@@ -251,24 +252,64 @@ func (w *web) assistStart(ctx context.Context, call *slackapi.Call) (slackapi.Re
 		return nil, err
 	}
 	object := messageObject(parent, people, me.workspace.ID)
-	about := map[string]any{}
-	if from := arg(call, "context_channel_id"); from != "" {
-		// Only a conversation the app may read is told of.
-		if place, err := me.data.ConversationByID(ctx, one.bot.PK, me.workspace, from); err == nil && readable(caller{bot: one.installation.Bot}, place) {
-			about = map[string]any{"channel_id": place.ID, "team_id": me.workspace.ID, "enterprise_id": me.workspace.Org}
-		}
-	}
 	kind := "assistant_thread_started"
 	if !fresh {
 		kind = "assistant_thread_context_changed"
 	}
 	// The app hears that the conversation began before what is in it.
-	w.tellApp(ctx, one.installation, realtime.Event{"type": kind,
-		"assistant_thread": map[string]any{"user_id": me.user.ID, "context": about, "channel_id": channel.ID, "thread_ts": store.TS(parent.TS)}})
+	w.tellAssistant(ctx, me, one, kind, channel, parent.TS, arg(call, "context_channel_id"))
 	if fresh {
 		w.live.Send([]string{me.account.UserID}, withChannel(object, channel))
 	}
 	return slackapi.Answer(assistantThreadStarted{Channel: channel.ID, ThreadTS: store.TS(parent.TS), Message: object}), nil
+}
+
+// tellAssistant tells an app one talks with of a conversation with it, and of
+// the one the person is looking at beside it (from), where the app may read it.
+func (w *web) tellAssistant(ctx context.Context, me caller, one heardBy, kind string, channel store.Channel, thread int64, from string) {
+	about := map[string]any{}
+	if from != "" {
+		if place, err := me.data.ConversationByID(ctx, one.bot.PK, me.workspace, from); err == nil && readable(caller{bot: one.installation.Bot}, place) {
+			about = map[string]any{"channel_id": place.ID, "team_id": me.workspace.ID, "enterprise_id": me.workspace.Org}
+		}
+	}
+	w.tellApp(ctx, one.installation, realtime.Event{"type": kind,
+		"assistant_thread": map[string]any{"user_id": me.user.ID, "context": about, "channel_id": channel.ID, "thread_ts": store.TS(thread)}})
+}
+
+// contextSet tells an agent open beside the conversations that its person has
+// gone on to another: an agent as app_context_changed, an app one talks with
+// in the conversation they have open with it.
+func (w *web) contextSet(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
+	me, err := w.people.member(ctx, call)
+	if err != nil {
+		return nil, err
+	}
+	one, err := w.used(ctx, me, arg(call, "app_id"))
+	if err != nil {
+		return nil, err
+	}
+	switch from := arg(call, "context_channel_id"); {
+	case one.manifest.Features.Agent != nil:
+		w.agentContext(ctx, me, one, from)
+	case one.manifest.Features.Assistant != nil:
+		channel, err := w.directBetween(ctx, me, one.bot.PK)
+		if err != nil {
+			return nil, err
+		}
+		at, ok := store.ParseTS(arg(call, "thread_ts"))
+		if !ok {
+			return nil, slackapi.Refuse("invalid_thread_ts")
+		}
+		parent, err := me.data.Message(ctx, channel.PK, at)
+		if err != nil {
+			return nil, found(err, "thread_not_found")
+		}
+		w.tellAssistant(ctx, me, one, "assistant_thread_context_changed", channel, parent.TS, from)
+	default:
+		return nil, slackapi.Refuse("app_not_assistant")
+	}
+	return slackapi.Result{}, nil
 }
 
 func withChannel(message map[string]any, channel store.Channel) realtime.Event {

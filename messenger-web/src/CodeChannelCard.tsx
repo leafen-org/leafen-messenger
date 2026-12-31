@@ -198,8 +198,8 @@ export function useCodeHover(o: { t: Words; language: string; id: string; name: 
   if (!at) return { on, card: null };
   const { start, end } = sidesOf(at);
   const place: CSSProperties = o.where === "after"
-    ? { insetInlineStart: Math.min(end, window.innerWidth - 436), ...(at.top > window.innerHeight / 2 ? { bottom: Math.max(8, window.innerHeight - at.bottom - 60) } : { top: at.top }) }
-    : { insetInlineStart: Math.max(8, Math.min((start + end) / 2 - 170, window.innerWidth - 348)), ...(at.top > 240 ? { bottom: window.innerHeight - at.top + 4 } : { top: at.bottom + 4 }) };
+    ? { insetInlineStart: Math.max(8, Math.min(end, window.innerWidth - 438)), ...(at.top > window.innerHeight / 2 ? { bottom: Math.max(8, window.innerHeight - at.bottom - 60) } : { top: at.top }) }
+    : { insetInlineStart: Math.max(8, Math.min((start + end) / 2 - 170, window.innerWidth - 350)), ...(at.top > 240 ? { bottom: window.innerHeight - at.top + 4 } : { top: at.bottom + 4 }) };
   return {
     on,
     card: createPortal(<div className={`m-code-card m-code-hover${o.where === "after" ? " m-code-hover-after" : ""}`} role="tooltip" style={place}><CodeCard t={o.t} language={o.language} id={o.id} name={o.name} names={o.names} /></div>, document.body),

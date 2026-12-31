@@ -5,6 +5,7 @@
 // together), Shift+Enter for a new line or list item, and @ to call on someone
 // — a list under the caret, ↑↓ to move, Enter or Tab to pick, Esc to close. It
 // sends Block Kit's rich text with its text beside it (richtext.ts).
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { keyboardAnew } from "@leafen/shared-web/keyboardAnew";
 import { useContext, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MutableRefObject, type ReactNode } from "react";
@@ -14,7 +15,8 @@ import { useBoxMentions } from "./boxMentions";
 import { overLimit } from "./boxLimit";
 import { useBoxLink } from "./boxLink";
 import { pasted, typedIn } from "./boxPaste";
-import { blankPressed, boxTaken, caretToEnd, giveBack, useComposing } from "./boxWords";
+import { blankPressed, boxTaken, cardTaken, caretToEnd, giveBack, useComposing } from "./boxWords";
+import { useChannelPlaced } from "./channelNames";
 import type { Conversation, Person } from "./Frame";
 import { ClipRecorder } from "./ClipRecorder";
 import * as I from "./icons";
@@ -32,7 +34,7 @@ import { upFromBox } from "./focusPlaces";
 import { FailedLine } from "./FailedLine";
 import { MostFiles } from "./MostFiles";
 import { UploadPill } from "./UploadPill";
-import { richBlocks, toEditor } from "./richtext";
+import { fromEditor, richBlocks, toEditor, toText } from "./richtext";
 import { ComposerSend } from "./ComposerSend";
 import type { Said } from "./scheduled";
 import { ScheduledBar } from "./ScheduledBar";
@@ -54,13 +56,14 @@ import { PeopleContext } from "./usePeople";
 import { phoneKeys, useNarrow } from "./phone";
 import { useLine } from "./reach";
 import type { Words } from "./words";
+import type { Left } from "./wordsLeft";
 import { useAlsoChannel } from "./useAlsoChannel";
 import { useBoxDraft } from "./useBoxDraft";
 import { failedAt, useBoxSend, type Failed, type MessageEdits, type ScheduledEdits, type Taken } from "./useBoxSend";
 import { snippetKey } from "./snippetKeys";
 import { prefNow, useMyPref } from "./myPrefs";
 import { NewLineHint } from "./NewLineHint";
-import { copyWhole } from "./simpleLink";
+import { chipPressed, copyWhole } from "./simpleLink";
 import { ShareGreeting } from "./ShareLink";
 import { useBoxPlaceholder } from "./boxPlaceholder";
 
@@ -98,6 +101,8 @@ export function Composer(props: {
   place?: string;
   names?: Record<string, string>;
   onDraft?: (text: string, blocks: string, files: WaitingFile[]) => Promise<boolean> | void;
+  /** Where this device keeps the words of a box that isn't a conversation's or a thread's, as they are typed. */
+  onTyped?: (text: string, blocks: string, files: WaitingFile[]) => void;
   /** It writes a to-do its window saves: no headings or divider among its tools, and one that wasn't kept is said as that. */
   todo?: boolean;
   /** It is a window's field: onDraft is told as its words change, for the window's button to take. */
@@ -128,8 +133,9 @@ export function Composer(props: {
   // A sent message edited in place: the caret at its end, Cancel and Save
   // (Enter) on the right, its files in the box (draftFiles); a reply's, the
   // words that offer to send it to its channel too. wordsOnly: it is words
-  // alone, and takes no files.
-  inlineEdit?: { onSave: MessageEdits; onCancel: () => void; also?: ReactNode; wordsOnly?: boolean };
+  // alone, and takes no files. onWords hears what it holds as that changes;
+  // again: come back with what was left in it, it leaves the caret where it is.
+  inlineEdit?: { onSave: MessageEdits; onCancel: () => void; also?: ReactNode; wordsOnly?: boolean; onWords?: (what: Left) => void; again?: boolean };
 }) {
   const { t, current, people, onSend, onSchedule, scheduled, thread } = props;
   const language = props.language ?? "en";
@@ -168,7 +174,8 @@ export function Composer(props: {
   const spelled = useMyPref("spellcheck") !== "false";
   const editsFiles = Boolean(props.inlineEdit && !props.inlineEdit.wordsOnly);
   const attach = useAttachments({
-    t, enabled: Boolean(props.onSendFiles || props.editing || editsFiles), place: props.place, draft: props.draftFiles, onKept: keepDraft,
+    t, enabled: Boolean(props.onSendFiles || props.editing || editsFiles), place: props.place, draft: props.draftFiles, draftsKnown: props.draftsKnown, onKept: keepDraft,
+    where: useChannelPlaced(current?.id ?? "") || undefined,
     onMost: () => setMost((times) => times + 1), onLeft: leftHere, onAtOnce: (files) => void shareNow(files),
   });
   // More files than a message takes were put in: said over Send for a moment, those before them in the box.
@@ -184,7 +191,7 @@ export function Composer(props: {
     composing,
     draft: props.draft,
     draftsKnown: props.draftsKnown,
-    onDraft: props.onDraft, atOnce: props.field,
+    onDraft: props.onDraft, onTyped: props.onTyped, atOnce: props.field,
     place: props.place,
     names: props.names ?? {},
     picked: pickedRef,
@@ -201,6 +208,12 @@ export function Composer(props: {
   // Said by name where the box's other hooks, made before this one, call it.
   function keepDraft() {
     kept.keep();
+    saysWords();
+  }
+  function saysWords() {
+    if (!props.inlineEdit?.onWords || !editor.current) return;
+    const elements = fromEditor(editor.current, pickedRef.current), text = toText(elements);
+    props.inlineEdit.onWords({ text, blocks: text.trim() ? JSON.stringify([{ type: "rich_text", elements }]) : "", files: filesRef.current(), also: also.on });
   }
   // The words of a message that waited for its files as the page closed, above what is written since.
   function leftHere(blocks: string) {
@@ -228,7 +241,7 @@ export function Composer(props: {
   // The box as it opens: a message edited in place, or one opened to write in, takes the caret at its end.
   useEffect(() => {
     const box = editor.current;
-    if (!box || !(props.inlineEdit || props.opensToWrite)) return;
+    if (!box || !(props.inlineEdit || props.opensToWrite) || props.inlineEdit?.again) return;
     box.focus();
     ensureLines(box);
     caretToEnd(box);
@@ -350,8 +363,9 @@ export function Composer(props: {
     // its letters stay where the input method has them, and the screen
     // around it stays as it is — moved, styled or redrawn, the word would end
     // half made (안녕 coming out as ㅇ ㅏ녕). All of it catches up once the
-    // word is done (compositionend).
-    if (composing.now() || imeComposing(typed)) return setBegun(hasContent());
+    // word is done (compositionend). This device alone has it as it is,
+    // for a browser killed in the middle of it.
+    if (composing.now() || imeComposing(typed)) return (kept.making(), saysWords(), setBegun(hasContent()));
     setBegun(false);
     if (event) composing.settled();
     ensureLines(box);
@@ -409,16 +423,18 @@ export function Composer(props: {
       }}
     >
       {failed && <FailedLine t={t} {...failed} todo={Boolean(props.addLabel || props.todo)} onClose={() => setFailed(null)} />}
-      {suggest.list}
-      <FormatTools
-        t={t}
-        hidden={!showTools} plain={Boolean(props.addLabel || props.todo || props.lean)} lean={props.lean}
-        kind={() => (editor.current ? blockAt(editor.current) : "p")}
-        format={format} setKind={setKind}
-        inlineCode={inlineCode}
-        divider={divider}
-        link={link.open}
-      />
+      <Boxes>
+        {suggest.list}
+        <FormatTools
+          t={t}
+          hidden={!showTools} plain={Boolean(props.addLabel || props.todo || props.lean)} lean={props.lean}
+          kind={() => (editor.current ? blockAt(editor.current) : "p")}
+          format={format} setKind={setKind}
+          inlineCode={inlineCode}
+          divider={divider}
+          link={link.open}
+        />
+      </Boxes>
       {current?.kind === "channel" && !thread && !ready && !props.editing && !props.inlineEdit && (
         <ShareGreeting t={t} channel={current.id} box={editor} onFilled={() => (setReady(true), keepDraft())} />
       )}
@@ -433,6 +449,7 @@ export function Composer(props: {
         aria-label={placeholder}
         data-placeholder={blank.drawn ? undefined : placeholder}
         onKeyDown={onKeyDown}
+        onMouseDown={(event) => chipPressed(event.nativeEvent, event.currentTarget)} onClick={(event) => chipPressed(event.nativeEvent, event.currentTarget)}
         onFocus={() => editor.current && ensureLines(editor.current)}
         onInput={lookForMention}
         onCompositionStart={() => ((wordLines.current = linesAtWord(editor.current)), composing.begun())}
@@ -461,7 +478,7 @@ export function Composer(props: {
       )}
       <UploadPill t={t} place={attach.place} box={editor} />
       {most > 0 && <MostFiles key={most} t={t} box={editor} onGone={() => setMost(0)} />}
-      <div className="m-box-cards">
+      <div className="m-box-cards" {...cardTaken(editor)}>
         {attach.cards}
         <LinksInBox t={t} box={editor} current={givesHere || undefined} names={props.names ?? {}} me={me?.id ?? ""} put={attach.given} giveRef={giveRef} onChanged={keepDraft} />
       </div>
@@ -517,18 +534,20 @@ export function Composer(props: {
       {!props.editing && !props.inlineEdit && <TypingLine t={t} place={props.place} names={props.names ?? {}} />}
       {talks && <CutLine t={t} written={ready || begun || attach.has} />}
       {(ready || props.editing) && !thread && talks && <NewLineHint t={t} />}
-      {emoji.picker}
-      {link.dialog}
-      {clipping && <ClipRecorder t={t} me={{ name: me?.profile?.real_name ?? "", photo: me?.profile?.image_512 }} onClose={() => setClipping(false)} onDone={attach.addClip} />}
-      {custom && (
-        <CustomTime
-          t={t}
-          language={language}
-          maxDays={120}
-          onClose={() => setCustom(false)}
-          onPick={(at) => schedule(at)}
-        />
-      )}
+      <Boxes>
+        {emoji.picker}
+        {link.dialog}
+        {clipping && <ClipRecorder t={t} me={{ name: me?.profile?.real_name ?? "", photo: me?.profile?.image_512 }} onClose={() => setClipping(false)} onDone={attach.addClip} />}
+        {custom && (
+          <CustomTime
+            t={t}
+            language={language}
+            maxDays={120}
+            onClose={() => setCustom(false)}
+            onPick={(at) => schedule(at)}
+          />
+        )}
+      </Boxes>
     </div>
     </>
   );

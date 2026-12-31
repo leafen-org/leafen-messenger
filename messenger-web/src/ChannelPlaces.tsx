@@ -1,12 +1,15 @@
 // A channel's workspaces in its details: the card naming the workspaces it is
 // in and, for an administrator, changing them — which workspaces (some, or all
 // of the organization's), a new name first when one is taken where it goes,
-// then a review before it is saved.
+// then a review of what changes before it is saved: whom it comes to, who can't
+// come into it any more, and that those in it stay.
 import { fieldEnter, fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { useState } from "react";
 
 import { callMethod } from "./api";
 import { AT, channelTextOf, ChannelWordsOf } from "./channelMark";
+import type { AdminTeam } from "./adminWorkspaceWire.generated";
 import type { ConversationObject } from "./conversationsWire.generated";
 import { EditRow } from "./DetailsRow";
 import { readEvery } from "./every";
@@ -15,6 +18,7 @@ import { GuideLink } from "./guide";
 import { useChipPick } from "./chipPick";
 import * as I from "./icons";
 import type { Place } from "./sidebar";
+import { useRead } from "./useRead";
 
 export type { Place };
 import { namedPlaces } from "./particles";
@@ -42,9 +46,17 @@ export function ChannelPlaces({ t, info, places, org, admin, onSaved }: {
   onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const shown = placedIn(info, places)
-    .map((id) => places.find((one) => one.id === id))
-    .filter((one): one is Place => Boolean(one));
+  // An administrator looks after a channel that is also in workspaces they aren't in: those are the organization's list's to
+  // name, and stay with it as others are chosen. One it couldn't be read for is still there, by no name.
+  const theirs = useRead<AdminTeam>(admin ? "places" : "", async () => {
+    if (!admin) return { items: [], next: "" };
+    const answer = await callMethod("admin.teams.list");
+    return answer.ok ? { items: answer.teams, next: "" } : { why: answer.error };
+  });
+  const others = theirs.items.filter((team) => !places.some((one) => one.id === team.id));
+  const every = [...places, ...others.map((team): Place => ({ id: team.id, name: team.name, icon: team.icon?.image_132 }))];
+  const known = placedIn(info, every).map((id) => every.find((one) => one.id === id) ?? { id, name: "" });
+  const shown = known.filter((one) => one.name);
   return (
     <>
       <EditRow t={t} label={t("editWorkspaceAccess")} onEdit={admin && (() => setEditing(true))}>
@@ -59,17 +71,22 @@ export function ChannelPlaces({ t, info, places, org, admin, onSaved }: {
         </p>
         <p><GuideLink to="channels-in-several-workspaces">{t("learnMore")}</GuideLink></p>
       </EditRow>
-      {editing && <PlacesEditor t={t} info={info} places={places} org={org} now={shown.map((one) => one.id)} onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onSaved())} />}
+      {editing && (
+        <PlacesEditor t={t} info={info} places={every} own={places.map((one) => one.id)} org={org} now={known.map((one) => one.id)}
+          onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onSaved())} />
+      )}
     </>
   );
 }
 
 type Stage = "which" | "rename" | "review";
 
-function PlacesEditor({ t, info, places, org, now, onClose, onSaved }: {
+function PlacesEditor({ t, info, places, own, org, now, onClose, onSaved }: {
   t: Words;
   info: PlacedInfo;
   places: Place[];
+  /** Those the reader is in. */
+  own: string[];
   org: string;
   now: string[];
   onClose: () => void;
@@ -77,7 +94,8 @@ function PlacesEditor({ t, info, places, org, now, onClose, onSaved }: {
 }) {
   const wasAll = Boolean(info.is_org_shared && !info.internal_team_ids?.length);
   const [all, setAll] = useState(wasAll);
-  const [chosen, setChosen] = useState<string[]>(now);
+  // Of one in every workspace, which are to keep it is chosen from none.
+  const [chosen, setChosen] = useState<string[]>(wasAll ? [] : now);
   const [typed, setTyped] = useState("");
   const chips = useChipPick(chosen.length, (at) => setChosen((list) => list.filter((_, other) => other !== at)));
   const [stage, setStage] = useState<Stage>("which");
@@ -85,9 +103,9 @@ function PlacesEditor({ t, info, places, org, now, onClose, onSaved }: {
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState("");
   const changed = all !== wasAll || (!all && (chosen.length !== now.length || chosen.some((id) => !now.includes(id))));
-  const added = chosen.filter((id) => !now.includes(id));
-  const offered = places.filter((one) => !chosen.includes(one.id) && one.name.toLowerCase().includes(typed.trim().toLowerCase()));
-  const nameOf = (id: string) => places.find((one) => one.id === id)?.name ?? id;
+  const added = chosen.filter((id) => !now.includes(id)), gone = now.filter((id) => !chosen.includes(id)), kept = chosen.filter((id) => now.includes(id));
+  const offered = foundByName(places.filter((one) => !chosen.includes(one.id) && (own.includes(one.id) || now.includes(one.id))), typed, (one) => one.name);
+  const nameOf = (id: string) => places.find((one) => one.id === id)?.name || t("otherWorkspaces");
 
   // Renamed first when asked to, then placed; a name taken where it goes
   // asks for another before anything changes.
@@ -223,10 +241,27 @@ function PlacesEditor({ t, info, places, org, now, onClose, onSaved }: {
               </>
             ) : (
               <>
-                <p>{namedPlaces({ channel }, (at) => t("shareWithMembersOf", { ...at, workspace: listed(added.map(nameOf)) }))}</p>
-                <ul>
-                  <li>{t(info.is_private ? "shareMembersCanClosed" : "shareMembersCan")}</li>
-                </ul>
+                {(added.length > 0 || gone.length === 0) && (
+                  <>
+                    <p>{namedPlaces({ channel }, (at) => t("shareWithMembersOf", { ...at, workspace: listed((added.length ? added : kept).map(nameOf)) }))}</p>
+                    <ul>
+                      <li>{t(info.is_private ? "shareMembersCanClosed" : "shareMembersCan")}</li>
+                      {gone.length === 0 && wasAll && <li>{t("shareFutureNot")}</li>}
+                    </ul>
+                  </>
+                )}
+                {added.length > 0 && gone.length > 0 && <hr />}
+                {gone.length > 0 && (
+                  <>
+                    <p>{namedPlaces({ channel }, (at) => t("shareStops", { ...at, workspace: listed(gone.map(nameOf)) }))}</p>
+                    <ul>
+                      <li>{t(info.is_private ? "shareStopsClosed" : "shareStopsOpen")}</li>
+                      <li>{t("shareStopsStay")}</li>
+                      {added.length === 0 && <li>{t(info.is_private ? "shareKeepsClosed" : "shareKeeps", { workspace: listed(kept.map(nameOf)) })}</li>}
+                      {wasAll && <li>{t("shareFutureNot")}</li>}
+                    </ul>
+                  </>
+                )}
               </>
             )}
             <p>{t("shareNotified")} <GuideLink to="channels-in-several-workspaces">{t("learnMore")}</GuideLink></p>

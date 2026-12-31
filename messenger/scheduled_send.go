@@ -151,6 +151,7 @@ func (w *web) sendDue(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	theirs := map[string][]func(){}
 	for _, item := range due {
 		if !w.sending.begin(item.ID, w.now()) {
 			continue
@@ -165,16 +166,24 @@ func (w *web) sendDue(ctx context.Context) {
 			w.scheduledTried(ctx, data, item, w.sendScheduled(ctx, data, channel, item, false))
 			continue
 		}
-		if !w.sending.reach(host.ID, w.now()) {
-			w.scheduledTried(ctx, data, item, false)
-			continue
-		}
-		// What another server keeps goes on its own, its waits all with an
-		// end, so a server out of reach keeps none of the rest waiting.
-		guard.Go("scheduled message to another server", func() {
+		theirs[host.ID] = append(theirs[host.ID], func() {
+			if !w.sending.reach(host.ID, w.now()) {
+				w.scheduledTried(ctx, data, item, false)
+				return
+			}
 			went := w.sendScheduled(ctx, data, channel, item, true)
 			w.sending.reached(host.ID, went, w.now())
 			w.scheduledTried(ctx, data, item, went)
+		})
+	}
+	// What another server keeps goes on its own, its waits all with an end, so a
+	// server out of reach keeps none of the rest waiting: one after another, as
+	// they were written, those behind one that couldn't go not tried in vain.
+	for _, sends := range theirs {
+		guard.Go("scheduled messages to another server", func() {
+			for _, send := range sends {
+				guard.Run("scheduled message to another server", send)
+			}
 		})
 	}
 }
@@ -239,7 +248,7 @@ func (w *web) sayScheduled(ctx context.Context, me caller, channel store.Channel
 		return store.Stored{}, slackapi.Refuse("no_text")
 	}
 	said := saying{text: text, blocks: blocks, attachments: item.Attachments, thread: item.ThreadTS, broadcast: item.Broadcast, files: files}
-	if err := said.putBy(item.Metadata); err != nil {
+	if me.behind, err = said.putBy(item.Metadata); err != nil {
 		return store.Stored{}, err
 	}
 	if len(files) > 0 {

@@ -1,10 +1,13 @@
 // An item in a window of its own at the list's right: its name, its task done
 // or not, "코멘트 추가" (its thread, ItemTalk), every field of it, its
 // subtasks, and the items before and after it.
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { useComments } from "../Comments";
+import { hasKeys } from "../focusPlaces";
+import { giveBack } from "../focusRing";
 import * as I from "../icons";
+import { byKeys } from "../menuKeys";
 import { Avatar } from "../ui";
 import { CellEditor, CellView, editable, pressed, useList } from "./Cell";
 import { FieldDialog } from "./FieldDialog";
@@ -49,6 +52,9 @@ export function ItemPane(props: {
   const { item, columns, edits } = props;
   const [menu, setMenu] = useState<"" | "head" | "talk">("");
   const [talking, setTalking] = useState(() => takeTalk(props.item.id));
+  // Gone back from its thread, the keys are on what that was opened by.
+  const opensTalk = useRef<HTMLButtonElement>(null);
+  const toItem = () => (setTalking(false), requestAnimationFrame(() => hasKeys() || giveBack(opensTalk.current, byKeys())));
   const [editing, setEditing] = useState(() => (props.naming ? primaryOf(props.columns).id : ""));
   const [adding, setAdding] = useState(false);
   const name = primaryOf(columns);
@@ -84,7 +90,7 @@ export function ItemPane(props: {
     );
   };
   if (talking)
-    return <ItemTalk item={item} columns={columns} file={props.file} owner={props.owner} comments={props.comments} onBack={() => setTalking(false)} onClose={props.onClose} />;
+    return <ItemTalk item={item} columns={columns} file={props.file} owner={props.owner} comments={props.comments} onBack={toItem} onClose={props.onClose} />;
   const talk = props.comments.at(item.id)[0];
   const said = talk ? [talk.first, ...talk.replies] : [];
   return (
@@ -116,7 +122,7 @@ export function ItemPane(props: {
           </button>
         )}
         <div className="m-item-talk-row">
-          <button type="button" className="m-item-wide m-outline" onClick={() => setTalking(true)}>
+          <button ref={opensTalk} type="button" className="m-item-wide m-outline" onClick={() => setTalking(true)}>
             {said.length === 0 ? <><I.Thread size={16} /> {t("addComment")}</> : (
               <>
                 {[...new Set(said.map((one) => one.user))].slice(0, FACES).map((user) => <Avatar key={user} name={list.named.users[user] ?? user} size={20} id={user} />)}

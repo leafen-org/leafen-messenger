@@ -37,8 +37,8 @@ export type GivenCard =
 // How many of a list's items a card draws; those read for them, some being others' subtasks.
 const ITEMS = 3;
 const READ = 12;
-// How long a card waits for more changes of its list before it is read again.
-const SOON = 500;
+// How long a card waits for more changes before it is read again: of its list's items, of its canvas's words.
+const SOON = { list: 500, canvas: 2000 };
 
 async function readCard(one: GivenLink): Promise<GivenCard | null> {
   // A shared section's is each reader's own, kept as it is now (sharedSections.ts).
@@ -106,20 +106,22 @@ export function useGivenCard(one: GivenLink): GivenCard | null | undefined {
     void cardOf(one).then((now) => here && setCard(now));
     return () => void (here = false);
   }, [one.id]);
-  // A list's items are followed while its card shows; many changed at once are read together.
-  useEffect(() => (one.kind === "list" ? watch(one.id, true) : undefined), [one.kind, one.id]);
+  // A list's items and how a canvas begins are followed while a card shows them; many changed at once are read together.
+  const followed = one.kind === "list" || one.kind === "canvas" ? one.kind : undefined;
+  useEffect(() => (followed ? watch(one.id, true) : undefined), [followed, one.id]);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const soon = () => {
+  const soon = (wait: number) => {
     timer.current ||= window.setTimeout(() => {
       timer.current = 0;
       // After one being read already, which may have missed the last change.
       void Promise.resolve(asking.get(one.id)).then(() => cardOf(one)).then(setCard);
-    }, SOON);
+    }, wait);
   };
   useLive((event) => {
     if ((event.type === "file_change" || event.type === "file_deleted") && event.file_id === one.id) void cardOf(one).then(setCard);
-    else if (one.kind === "list" && ((event.type === "list_items_changed" || event.type === "list_changed") && event.list_id === one.id || event.type === "hello")) soon();
+    else if (followed && (event.type === "hello" || (event.type === "canvas_changed" && event.file_id === one.id)
+      || ((event.type === "list_items_changed" || event.type === "list_changed") && event.list_id === one.id))) soon(SOON[followed]);
   });
   return card;
 }

@@ -26,7 +26,7 @@ func (w *web) registerStatuses(api *slackapi.API) {
 	api.Handle(usersScheduledStatusListMethod, reading(w.scheduledStatusList))
 	api.Handle(usersScheduledStatusDeleteMethod, changing(w.scheduledStatusDelete))
 	api.Handle(teamPrefsGetMethod, reading(w.teamPrefsGet))
-	api.Handle("admin.customize.set", changing(w.customizeSet))
+	api.Handle(adminCustomizeSetMethod, changing(w.customizeSet))
 }
 
 // statusPresets are the statuses a new workspace suggests: the emoji, the

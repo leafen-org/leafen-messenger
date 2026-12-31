@@ -89,14 +89,21 @@ type OrgPerson struct {
 	// Role is theirs in the organization.
 	Role             string
 	JoinedAt, LeftAt int64
-	Roles            map[string]string
+	// Frontline says they are one of its frontline members now.
+	Frontline bool
+	Roles     map[string]string
+}
+
+// Name is the name they go by, as a Person's.
+func (one OrgPerson) Name() string {
+	return Person{DisplayName: one.DisplayName, RealName: one.RealName}.Name()
 }
 
 // OrgPeople are an organization's people — never bots, nor names an import
 // brought — by their number, those deactivated too.
 func (store *Store) OrgPeople(ctx context.Context, org string) (map[int64]*OrgPerson, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT u.pk, u.id, ifnull(u.account_id, ''), coalesce(nullif(p.real_name, ''), u.tomb_name, ''), ifnull(p.display_name, ''),
-		ifnull(p.email, ''), om.role, om.joined_at, coalesce(om.deactivated_at, u.deactivated_at, 0)
+		ifnull(p.email, ''), om.role, om.joined_at, coalesce(om.deactivated_at, u.deactivated_at, 0), `+frontlineNow("u.pk", "om.org")+`
 		FROM org_members AS om JOIN users AS u ON u.pk = om.user LEFT JOIN profiles AS p ON p.user = u.pk AND p.org = om.org
 		WHERE om.org = ? AND u.kind = 'person'`, org)
 	if err != nil {
@@ -106,7 +113,7 @@ func (store *Store) OrgPeople(ctx context.Context, org string) (map[int64]*OrgPe
 	found := map[int64]*OrgPerson{}
 	for rows.Next() {
 		one := &OrgPerson{Roles: map[string]string{}}
-		if err := rows.Scan(&one.PK, &one.ID, &one.AccountID, &one.RealName, &one.DisplayName, &one.Email, &one.Role, &one.JoinedAt, &one.LeftAt); err != nil {
+		if err := rows.Scan(&one.PK, &one.ID, &one.AccountID, &one.RealName, &one.DisplayName, &one.Email, &one.Role, &one.JoinedAt, &one.LeftAt, &one.Frontline); err != nil {
 			return nil, err
 		}
 		found[one.PK] = one

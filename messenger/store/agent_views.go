@@ -39,6 +39,8 @@ type AgentView struct {
 	AddedAt      int64
 }
 
+// AgentViews are a code channel's tabs, its Code tab first and the rest as they
+// were made: those of one second by their IDs, which begin with when.
 func (store *Store) AgentViews(ctx context.Context, conversation int64) ([]AgentView, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT conversation, id, view_key, type, name, owner, owner_bot, body, version, added_at FROM agent_views
 		WHERE conversation = ? ORDER BY id != 'code', added_at, id`, conversation)

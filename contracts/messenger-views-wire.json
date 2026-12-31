@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-views",
+  "methods": [
+    { "goName": "viewsOpen", "tsName": "open", "name": "views.open", "answer": "ViewAnswer" },
+    { "goName": "viewsPush", "tsName": "push", "name": "views.push", "answer": "ViewAnswer" },
+    { "goName": "viewsUpdate", "tsName": "update", "name": "views.update", "answer": "ViewAnswer" },
+    { "goName": "viewsPublish", "tsName": "publish", "name": "views.publish", "answer": "ViewAnswer" }
+  ],
+  "events": [
+    { "goName": "viewOpened", "type": "view_opened", "record": "ViewEvent" },
+    { "goName": "viewUpdated", "type": "view_updated", "record": "ViewEvent" },
+    { "goName": "viewClosed", "type": "view_closed", "record": "ViewClosedEvent" }
+  ],
+  "records": [
+    {
+      "goName": "appViewWire",
+      "tsName": "AppView",
+      "about": "What an app draws for one person — a window or its home — as the app and the\nperson's screen read it: what the app wrote, and what the server says of it.\nWhat else the app wrote in it goes along as it is.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "any", "tsType": "\"modal\" | \"home\"" },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string" },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "AppInstalledTeamID", "jsonName": "app_installed_team_id", "goType": "string", "tsType": "string" },
+        { "goName": "BotID", "jsonName": "bot_id", "goType": "string", "tsType": "string" },
+        { "goName": "Hash", "jsonName": "hash", "goType": "string", "tsType": "string", "about": "Another each time it is drawn: what an app names to draw over this one alone." },
+        { "goName": "RootViewID", "jsonName": "root_view_id", "goType": "string", "tsType": "string", "about": "The lowest of the windows it stands over, itself where it is that one." },
+        { "goName": "PreviousViewID", "jsonName": "previous_view_id", "goType": "*string", "tsType": "string | null", "about": "The window right under it." },
+        { "goName": "Blocks", "jsonName": "blocks", "goType": "any", "tsType": "{ type?: string; block_id?: string }[]", "optional": true },
+        { "goName": "Title", "jsonName": "title", "goType": "any", "tsType": "{ type?: string; text?: string; emoji?: boolean; verbatim?: boolean }", "optional": true },
+        { "goName": "Submit", "jsonName": "submit", "goType": "any", "tsType": "{ type?: string; text?: string; emoji?: boolean; verbatim?: boolean } | null", "optional": true },
+        { "goName": "Close", "jsonName": "close", "goType": "any", "tsType": "{ type?: string; text?: string; emoji?: boolean; verbatim?: boolean } | null", "optional": true },
+        { "goName": "SubmitDisabled", "jsonName": "submit_disabled", "goType": "any", "tsType": "boolean", "optional": true },
+        { "goName": "State", "jsonName": "state", "goType": "any", "tsType": "{ values: Record<string, Record<string, unknown>> }" },
+        { "goName": "CallbackID", "jsonName": "callback_id", "goType": "any", "tsType": "string" },
+        { "goName": "ExternalID", "jsonName": "external_id", "goType": "any", "tsType": "string" },
+        { "goName": "PrivateMetadata", "jsonName": "private_metadata", "goType": "any", "tsType": "string" },
+        { "goName": "ClearOnClose", "jsonName": "clear_on_close", "goType": "any", "tsType": "boolean" },
+        { "goName": "NotifyOnClose", "jsonName": "notify_on_close", "goType": "any", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "viewAnswer",
+      "tsName": "ViewAnswer",
+      "about": "The view as it was drawn; null beside a refusal to draw it.",
+      "fields": [
+        { "goName": "View", "jsonName": "view", "goType": "map[string]any", "tsType": "AppView" }
+      ]
+    },
+    {
+      "goName": "viewEventWire",
+      "tsName": "ViewEvent",
+      "about": "A window an app opened for the person, or one of theirs or its home drawn\nanew.",
+      "fields": [
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"view_opened\" | \"view_updated\"" },
+        { "goName": "View", "jsonName": "view", "goType": "map[string]any", "tsType": "AppView" },
+        { "goName": "Screen", "jsonName": "screen", "goType": "string", "tsType": "string", "about": "The one of the person's screens a window opens on, \"\" for one drawn anew." }
+      ]
+    },
+    {
+      "goName": "viewClosedEventWire",
+      "tsName": "ViewClosedEvent",
+      "about": "A window closed, or all of those that stand over each other.",
+      "fields": [
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"view_closed\"" },
+        { "goName": "ViewID", "jsonName": "view_id", "goType": "string", "tsType": "string" },
+        { "goName": "RootViewID", "jsonName": "root_view_id", "goType": "string", "tsType": "string" },
+        { "goName": "Whole", "jsonName": "whole", "goType": "bool", "tsType": "boolean" }
+      ]
+    }
+  ]
+}

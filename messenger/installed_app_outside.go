@@ -16,7 +16,8 @@ import (
 // who let it, has nothing read from an address outside that the administrator
 // didn't let the app reach: what it wrote into the address would leave with
 // it, and an app that may send nothing out would have a way out. A link stays
-// a link, with no preview read of it (keepsLinks); a picture at an address
+// a link, with no preview read of it (keepsLinks), nor its site's icon where it
+// stands at a conversation's top (leavesIcon); a picture at an address
 // outside — in a block or a card, in a canvas, in a workflow's canvas — is
 // refused, with why, unless the app may go there itself
 // (account.Checks.AppPictures). What a person writes, and an app of the
@@ -52,15 +53,37 @@ func (w *web) maySend(ctx context.Context, api *slackapi.API, call *slackapi.Cal
 	if len(outside) == 0 {
 		return nil
 	}
-	why := "The server lets no app go outside."
-	if w.checks.AppPictures != nil {
-		var err error
-		if why, err = w.checks.AppPictures(ctx, call.Person, outside); err != nil || why == "" {
-			return err
-		}
+	why, err := w.outsideClosedTo(ctx, call, outside)
+	if err != nil || why == "" {
+		return err
 	}
 	return &slackapi.Error{Code: "picture_outside", Messages: []string{"[ERROR] " + why +
 		" Upload the picture (files.getUploadURLExternal) and name it by slack_file, or have the app's manifest ask for the address."}}
+}
+
+// outsideClosedTo is why the app that makes a call may have none of these
+// addresses outside read, "" where it may.
+func (w *web) outsideClosedTo(ctx context.Context, call *slackapi.Call, outside []string) (string, error) {
+	if w.checks.AppPictures == nil {
+		return "The server lets no app go outside.", nil
+	}
+	return w.checks.AppPictures(ctx, call.Person, outside)
+}
+
+// leavesIcon says whether the icon of the site a link leads to is left unread,
+// the link put at a conversation's top by an installed app that may not go
+// there itself: whoever opened the conversation had it read, and what the app
+// wrote into the address left with it.
+func (w *web) leavesIcon(ctx context.Context, call *slackapi.Call, link string) (bool, error) {
+	if !fromInstalledApp(call) {
+		return false, nil
+	}
+	from := w.pictureFrom(ctx, link)
+	if from == "" {
+		return false, nil
+	}
+	why, err := w.outsideClosedTo(ctx, call, []string{from})
+	return why != "", err
 }
 
 // asBrowsersRead is an address as a browser reads it: without what it passes
@@ -211,21 +234,27 @@ func picturesOfWorkflow(written string, places canvasdoc.Places) []string {
 }
 
 // canvasWords is what a step writes in a canvas, as Markdown. Where an
-// installed app set the run going, what it gave the run may stand in an
+// installed app or an agent set the run going, what it gave the run may stand in an
 // address: a picture outside that the workflow doesn't name as it is written
-// is a link there, as the links of its messages stay links.
+// is a link there, as the links of its messages stay links. Of a workflow that
+// came in, so is each it isn't told to send to (bring_in_addresses.go).
 func (turn *turn) canvasWords(ctx context.Context, step workflowdoc.Step, places canvasdoc.Places) string {
 	content := turn.drawn(ctx, step, "content")
-	if !turn.state.ByApp {
+	if !turn.state.quiet() && turn.workflow.Brought == "" {
 		return content
 	}
 	blocks, err := canvasdoc.FromMarkdown(content, places)
 	if err != nil {
 		return content // whoever reads it says what is wrong
 	}
-	its := picturesInCanvas(map[string]any{"markdown": step.Word("content")}, places)
+	its, said := []string{}, addressesSaid{}
+	if turn.workflow.Brought == "" {
+		its = picturesInCanvas(map[string]any{"markdown": step.Word("content")}, places)
+	} else if !turn.state.quiet() {
+		said = saidIn(turn.state.Definition)
+	}
 	if stays := func(address string) bool {
-		return slices.Contains(its, address) || turn.web.pictureFrom(ctx, address) == ""
+		return slices.Contains(its, address) || turn.web.pictureFrom(ctx, address) == "" || said.has(address)
 	}; slices.ContainsFunc(canvasdoc.Pictures(blocks), func(address string) bool { return !stays(address) }) {
 		return canvasdoc.Markdown(canvasdoc.Linked(blocks, stays))
 	}

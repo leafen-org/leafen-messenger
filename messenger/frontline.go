@@ -19,13 +19,13 @@ import (
 const mostFrontline = 1000
 
 func (w *web) registerFrontline(api *slackapi.API) {
-	api.Handle("admin.users.access.pause", changing(w.accessPaused(false)))
-	api.Handle("admin.users.access.resume", changing(w.accessPaused(true)))
+	api.Handle(adminUsersAccessPauseMethod, changing(w.accessPaused(false)))
+	api.Handle(adminUsersAccessResumeMethod, changing(w.accessPaused(true)))
 	// The messenger's own, for its administration: whether the organization
 	// manages frontline access, and who is a frontline member.
-	api.Handle("admin.frontline.get", reading(w.frontlineGet))
-	api.Handle("admin.frontline.set", changing(w.frontlineSet))
-	api.Handle("admin.users.setFrontline", changing(w.frontlineMember))
+	api.Handle(adminFrontlineGetMethod, reading(w.frontlineGet))
+	api.Handle(adminFrontlineSetMethod, changing(w.frontlineSet))
+	api.Handle(adminUsersSetFrontlineMethod, changing(w.frontlineMember))
 }
 
 // orgAdmin is the caller as an administrator of their whole organization.
@@ -51,7 +51,7 @@ func (w *web) frontlineGet(ctx context.Context, call *slackapi.Call) (slackapi.R
 		return nil, err
 	}
 	role, err := me.data.OrgRole(ctx, me.workspace.Org, me.user.PK)
-	return slackapi.Result{"enabled": on, "can_set": isAdmin(role)}, err
+	return slackapi.Answer(frontlineAnswer{Enabled: on, CanSet: isAdmin(role)}), err
 }
 
 func (w *web) frontlineSet(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -77,7 +77,7 @@ func (w *web) frontlineSet(ctx context.Context, call *slackapi.Call) (slackapi.R
 		w.accessChanged(ctx, me, user)
 		w.frontlineTold(ctx, me, user)
 	}
-	return slackapi.Result{"enabled": on}, nil
+	return slackapi.Answer(frontlineSetAnswer{Enabled: on}), nil
 }
 
 // frontlineMember makes a member a frontline member, or one no longer. An
@@ -135,7 +135,7 @@ func (w *web) accessPaused(back bool) func(context.Context, *slackapi.Call) (sla
 		if err != nil {
 			return nil, err
 		}
-		taken, invalid := []store.Person{}, []map[string]any{}
+		taken, invalid := []store.Person{}, []adminUserRefusedWire{}
 		for _, id := range given {
 			person, err := me.data.PersonByID(ctx, me.workspace, id)
 			why := ""
@@ -147,13 +147,13 @@ func (w *web) accessPaused(back bool) func(context.Context, *slackapi.Call) (sla
 				why = "user_not_frontline_member"
 			}
 			if why != "" {
-				invalid = append(invalid, map[string]any{"user_id": id, "reason": why})
+				invalid = append(invalid, adminUserRefusedWire{UserID: id, Reason: why})
 				continue
 			}
 			taken = append(taken, person)
 		}
 		if len(taken) == 0 {
-			return slackapi.Result{"invalid_users": invalid}, slackapi.Refuse("failed_for_all_users")
+			return slackapi.Answer(adminAccessAnswer{InvalidUsers: invalid}), slackapi.Refuse("failed_for_all_users")
 		}
 		action := "user_access_paused"
 		if back {
@@ -177,9 +177,9 @@ func (w *web) accessPaused(back bool) func(context.Context, *slackapi.Call) (sla
 			w.accessChanged(ctx, me, person.PK)
 		}
 		if len(invalid) > 0 {
-			return slackapi.Result{"invalid_users": invalid}, slackapi.Refuse("failed_for_some_users")
+			return slackapi.Answer(adminAccessAnswer{InvalidUsers: invalid}), slackapi.Refuse("failed_for_some_users")
 		}
-		return slackapi.Result{"invalid_users": invalid}, nil
+		return slackapi.Answer(adminAccessAnswer{InvalidUsers: invalid}), nil
 	}
 }
 

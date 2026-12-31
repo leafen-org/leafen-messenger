@@ -1,8 +1,9 @@
 // The directory: the workspace's people, and its channels to find, sort, join
 // and leave. It reads and changes the channels itself and tells the App what to
 // open.
-import { useContext, useState } from "react";
+import { useState } from "react";
 
+import { useLooksAfterHere } from "./adminPlaces";
 import { ChannelRow, SORTS, useChannelFilters, useListedChannels, type ChannelSort } from "./ChannelRows";
 import { ReadFailed, whyWords } from "./FailedLine";
 import * as I from "./icons";
@@ -15,9 +16,9 @@ import { Pick } from "./Pick";
 import type { Place } from "./sidebar";
 import type { Words } from "./words";
 import { keep, useKept } from "./kept";
-import { PeopleContext } from "./usePeople";
 import { useMemberMay } from "./accountMay";
-import { useChannelMaking, useGuest } from "./guest";
+import { useMakesChannels, useGuest } from "./guest";
+import { HOME } from "./workspaceRules";
 
 export type DirectoryTab = "people" | "channels" | "groups" | "outside" | "invites";
 
@@ -45,14 +46,14 @@ export function Directory(props: {
   onCompose?: () => void;
 }) {
   const { t, language } = props;
-  const admin = Boolean(useContext(PeopleContext).users[props.me]?.is_admin);
+  const admin = useLooksAfterHere(props.me);
   // A guest makes no group and invites nobody, and makes a private channel at
   // most (guest.ts).
   const guest = useGuest();
   // Nor is the workspace's list of groups theirs, or those outside it.
   const tab = guest && props.tab !== "channels" ? "people" : props.tab;
-  const making = useChannelMaking();
-  const may = useMemberMay();
+  const making = useMakesChannels()();
+  const may = useMemberMay(HOME);
   const [query, setQuery] = useState("");
   const band = useKept(BAND) !== "closed";
   const groupBand = useKept(GROUP_BAND) !== "closed";

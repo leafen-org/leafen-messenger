@@ -15,6 +15,8 @@ import { FolderTabRemove } from "./FolderTabRemove";
 import { FolderNameWindow } from "./FolderWindows";
 import * as I from "./icons";
 import { broadcast } from "./liveBus";
+import { useLinksCalled } from "./linkNamed";
+import { LinkMark } from "./LinkMark";
 import { TabNameWindow } from "./TabNameWindow";
 import { addsBefore, tabRows, type TabRow } from "./tabOrder";
 import { Under } from "./Under";
@@ -41,8 +43,9 @@ export function TabsManager(o: {
   const { t, channel } = o;
   // Read alone by who may not change them.
   const rules = useChannelRules(channel);
-  const { mayTab, mayPost } = rules;
+  const { mayTab } = rules;
   const kept = useTabs(channel);
+  const linksCalled = useLinksCalled(kept.links.map(({ label, link }) => ({ title: label, link })));
   const workflows = useChannelWorkflowCount(channel);
   const pinned = useRead<unknown>(`pins ${channel}`, async () => {
     const answer = await callMethod("pins.list", { channel });
@@ -79,24 +82,27 @@ export function TabsManager(o: {
   const tool = (word: string, Icon: typeof I.Eye, off: boolean, run: () => void) => (
     <button type="button" className="m-icon-button" aria-label={word} title={word} disabled={off} onClick={run}><Icon size={16} /></button>
   );
+  const calledOf = (row: TabRow & { link: unknown }) => linksCalled[kept.links.findIndex((one) => one.id === row.key)] ?? "";
+  // A link goes at once; a canvas or a list may be asked about first, and a folder is.
+  const remove = (row: TabRow) => ("tab" in row ? void removing.remove(row.tab) : "link" in row ? void act("conversations.tabs.remove", { channel, tab_id: row.key }) : setAsked({ what: "remove", row }));
   const line = (row: TabRow, at: number) => {
     const builtIn = "builtIn" in row ? row : null;
     const Icon = builtIn ? words[builtIn.builtIn][0] : "folder" in row ? I.Folder : "tab" in row && row.tab.type === "list" ? I.ListTable : I.Canvas;
-    const name = builtIn ? words[builtIn.builtIn][1] : "folder" in row ? folderNamed(t, row.folder.title) : "tab" in row ? row.tab.label || row.tab.title || t("untitled") : "";
+    const name = builtIn ? words[builtIn.builtIn][1] : "folder" in row ? folderNamed(t, row.folder.title) : "link" in row ? calledOf(row) : "tab" in row ? row.tab.label || row.tab.title || t("untitled") : "";
     const hidden = builtIn !== null && !builtIn.shown;
     return (
       <div key={row.key} className={`m-tabs-manager-row${hidden ? " m-tabs-manager-off" : ""}${dragging === row.key ? " m-nav-dragging" : ""}`} draggable={mayTab}
         onDragStart={(event) => (event.dataTransfer.setData("text/plain", name), setDragging(row.key))} onDragEnd={() => setDragging("")}
         onDragOver={(event) => dragging && event.preventDefault()} onDrop={(event) => dragging && (event.preventDefault(), drop(at))}>
         {mayTab && <span className="m-tabs-manager-grip" aria-hidden="true">⠿</span>}
-        <Icon size={16} />
+        {"link" in row ? <LinkMark small link={row.link.link} icon={row.link.icon} size={16} /> : <Icon size={16} />}
         <span className="m-tabs-manager-name"><EmojiWords text={name} /></span>
         {hidden && <span className="m-tabs-manager-said">{t("tabHiddenNote")}</span>}
         {mayTab && <span className="m-tabs-manager-tools">
           {builtIn && tool(t(hidden ? "tabShow" : "tabHide"), hidden ? I.EyeClosed : I.Eye, false,
             () => void act("conversations.tabs.setHidden", { channel, type: builtIn.builtIn, hidden: String(!hidden) }))}
           {!builtIn && tool(t("renameTab"), I.Edit, false, () => setAsked({ what: "name", row }))}
-          {!builtIn && tool(t("removeTab"), I.Trash, removing.going === row.key, () => ("tab" in row ? void removing.remove(row.tab) : setAsked({ what: "remove", row })))}
+          {!builtIn && tool(t("removeTab"), I.Trash, removing.going === row.key, () => remove(row))}
           {tool(t("tabsMoveUp"), I.ArrowUp, at === 0, () => move(at, -1))}
           {tool(t("tabsMoveDown"), I.ArrowDown, at === rows.length - 1, () => move(at, 1))}
         </span>}
@@ -114,7 +120,7 @@ export function TabsManager(o: {
       {rows.slice(0, adds).map(line)}
       {!canvases && <div className="m-tabs-manager-row"><I.Canvas size={16} /><span className="m-tabs-manager-name">{t("tabAddCanvas")}</span></div>}
       {rows.slice(adds).map((one, at) => line(one, adds + at))}
-      {mayTab && mayPost && (
+      {mayTab && (
         <span className="m-menu-holder m-tabs-manager-new">
           <button type="button" className="m-plain" aria-expanded={open} onClick={() => setOpen(!open)}><I.Plus size={16} />{t("tabsNew")}</button>
           {open && (
@@ -129,6 +135,7 @@ export function TabsManager(o: {
       {asked?.what === "name" && row && (
         <div className="m-tabs-manager-naming">
           {"tab" in row && <TabNameWindow t={t} channel={channel} tab={row.tab} onClose={o.onClose} />}
+          {"link" in row && <TabNameWindow t={t} channel={channel} tab={{ ...row.link, title: row.link.label ? "" : calledOf(row) }} onClose={o.onClose} />}
           {"folder" in row && <FolderNameWindow t={t} channel={channel} folder={{ id: row.folder.folder, title: row.folder.title }} onClose={o.onClose} />}
         </div>
       )}

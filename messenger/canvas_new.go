@@ -30,13 +30,13 @@ func (w *web) newCanvas(ctx context.Context, me caller, call *slackapi.Call, pla
 		return store.File{}, badContent("canvas_creation_failed", err)
 	}
 	made.Title = title
-	return w.keepCanvas(ctx, me, made, channel, own, flag(call, "template"))
+	return w.keepCanvas(ctx, me, made, channel, own, flag(call, "template"), store.File{})
 }
 
 // keepCanvas keeps a new canvas of the caller's, a template from the first
 // where it is to be one, and puts it at a conversation's top when one is
 // given.
-func (w *web) keepCanvas(ctx context.Context, me caller, made canvasdoc.Canvas, channel *store.Channel, own, template bool) (store.File, error) {
+func (w *web) keepCanvas(ctx context.Context, me caller, made canvasdoc.Canvas, channel *store.Channel, own, template bool, copied store.File) (store.File, error) {
 	state, err := canvasdoc.New(made)
 	if err != nil {
 		return store.File{}, err
@@ -63,6 +63,9 @@ func (w *web) keepCanvas(ctx context.Context, me caller, made canvasdoc.Canvas, 
 		}
 		if err == nil {
 			err = writer.HoldInCanvas(file.PK, standing)
+		}
+		if err == nil && copied.PK != 0 {
+			err = writer.CarryBroughtThing(file.ID, copied.ID)
 		}
 		if err == nil && template {
 			err = writer.SetTemplate(file.PK, true)

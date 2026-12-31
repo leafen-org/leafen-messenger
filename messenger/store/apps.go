@@ -397,6 +397,20 @@ func (store *Store) Webhooks(ctx context.Context, installation string) ([]Webhoo
 	if err != nil {
 		return nil, err
 	}
+	return scanWebhooks(rows)
+}
+
+// WebhooksInto are those that post in a conversation, of every app's.
+func (store *Store) WebhooksInto(ctx context.Context, conversation int64) ([]Webhook, error) {
+	rows, err := store.db.QueryContext(ctx, `SELECT id, installation, conversation, ifnull(created_by, 0), created_at FROM incoming_webhooks
+		WHERE conversation = ? AND revoked_at IS NULL ORDER BY created_at, rowid`, conversation)
+	if err != nil {
+		return nil, err
+	}
+	return scanWebhooks(rows)
+}
+
+func scanWebhooks(rows *sql.Rows) ([]Webhook, error) {
 	defer rows.Close()
 	webhooks := []Webhook{}
 	for rows.Next() {

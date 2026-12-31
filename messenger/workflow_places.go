@@ -34,7 +34,10 @@ func (turn *turn) channel(ctx context.Context, step workflowdoc.Step) error {
 		return err
 	case "channel_topic":
 		_, err := turn.call(ctx, conversationsSetTopicMethod, map[string]any{"channel": id, "topic": turn.drawn(ctx, step, "topic")})
-		return err
+		if err != nil {
+			return err
+		}
+		return turn.wrote(ctx, id)
 	case "channel_add":
 		return turn.add(ctx, id, turn.people(step, "users"))
 	case "channel_info":
@@ -105,6 +108,9 @@ func (turn *turn) add(ctx context.Context, channel string, people []string) erro
 		return slackapi.Refuse("method_not_supported_for_channel_type")
 	}
 	if err := turn.may(ctx, conversationsInviteMethod, map[string]any{"channel": into.ID, "users": strings.Join(people, ",")}); err != nil {
+		return err
+	}
+	if err := turn.reachesFor(ctx, into.ID, people...); err != nil {
 		return err
 	}
 	adds, err := turn.web.adding(ctx, turn.me, into)
@@ -189,6 +195,9 @@ func (turn *turn) canvas(ctx context.Context, step workflowdoc.Step) error {
 		if err != nil {
 			return err
 		}
+		if err := turn.wrote(ctx, made.ID); err != nil {
+			return err
+		}
 		turn.give(step, "canvas", workflowdoc.Canvas, turn.given(workflowdoc.Canvas, made.ID, made.Title))
 		return turn.shareGiven(ctx, "canvases.access.set", "canvas_id", made.ID, turn.people(step, "users"), "", "write")
 	}
@@ -210,7 +219,7 @@ func (turn *turn) canvas(ctx context.Context, step workflowdoc.Step) error {
 		}
 		copied, _ := made["canvas_id"].(string)
 		turn.give(step, "canvas", workflowdoc.Canvas, turn.given(workflowdoc.Canvas, copied, title))
-		return nil
+		return turn.wrote(ctx, copied)
 	case "canvas_update":
 		where := step.Word("where")
 		if where == "" {
@@ -220,11 +229,17 @@ func (turn *turn) canvas(ctx context.Context, step workflowdoc.Step) error {
 		if err != nil {
 			return err
 		}
+		if err := turn.reaches(ctx, file.ID); err != nil {
+			return err
+		}
 		blocks, err := canvasdoc.FromMarkdown(turn.canvasWords(ctx, step, places), places)
 		if err != nil {
 			return badContent("canvas_editing_failed", err)
 		}
-		return turn.web.canvases.change(ctx, me, file, []canvasdoc.Change{{Operation: where, Blocks: blocks, Markdown: true}})
+		if err := turn.web.canvases.change(ctx, me, file, []canvasdoc.Change{{Operation: where, Blocks: blocks, Markdown: true}}); err != nil {
+			return err
+		}
+		return turn.wrote(ctx, file.ID)
 	case "canvas_share":
 		return turn.shareGiven(ctx, "canvases.access.set", "canvas_id", id, turn.people(step, "users"), turn.id(step, "channel"), step.Word("access"))
 	case "canvas_tab":

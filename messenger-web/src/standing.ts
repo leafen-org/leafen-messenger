@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { callMethod } from "./api";
 import { useLive } from "./liveBus";
-import { useNameRules } from "./quick";
+import { HOME, useRules } from "./workspaceRules";
 
 export type Standing = { is_admin?: boolean; is_owner?: boolean };
 
@@ -40,7 +40,7 @@ export function useStanding(me: string, place: string, home: string, self?: Stan
 /** Whether the reader looks after a workspace's apps: said among the rules of
  * their own (home), asked of another — undefined until it is known. */
 export function useApprovesApps(place: string, home: string): boolean | undefined {
-  const { approvesApps } = useNameRules();
+  const { approvesApps } = useRules(HOME);
   const [there, setThere] = useState<{ place: string; approves: boolean } | null>(null);
   const away = place !== home;
   useEffect(() => {

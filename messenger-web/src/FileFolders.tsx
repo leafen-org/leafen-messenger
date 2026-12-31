@@ -6,8 +6,10 @@ import { useState } from "react";
 import { fileNameInLine } from "@leafen/shared-web/fileNames";
 
 import { acted, sayDone } from "./act";
+import { useChannelRules } from "./channelRules";
 import { FolderNameWindow } from "./FolderWindows";
 import * as I from "./icons";
+import { linkToKeep } from "./linkNamed";
 import type { ShownFile } from "./MessageFiles";
 import type { ShareLevel } from "./ShareWithAsk";
 import { folderNamed, useFolders, type Folder } from "./useFolders";
@@ -31,14 +33,16 @@ export async function intoFolder(t: Words, file: { id: string; title: string }, 
 /** Puts a link in a folder, and says so by its title, kept with it unless own: the name of a thing of this server's, which
  * isn't told to whoever can't open it (linkNamed.ts). */
 export async function linkIntoFolder(t: Words, link: { url: string; title: string; own?: boolean }, channel: string, folder: Into) {
-  const answer = await acted("bookmarks.add", { channel_id: channel, type: "link", title: link.own ? link.url : link.title, link: link.url, parent_id: folder.id });
-  if (answer.ok) sayDone(t("linkFolderAdded", { name: fileNameInLine(link.title), folder: folderNamed(t, folder.title) }));
+  const { link: address, title } = await linkToKeep(link);
+  const answer = await acted("bookmarks.add", { channel_id: channel, type: "link", title: title || address, link: address, parent_id: folder.id });
+  if (answer.ok) sayDone(t("linkFolderAdded", { name: fileNameInLine(link.title || title || address), folder: folderNamed(t, folder.title) }));
 }
 
-/** The lines of "폴더에 추가 ›": the conversation's folders, then "새 폴더". */
+/** The lines of "폴더에 추가 ›": the conversation's folders, then "새 폴더", a tab of its own, for whoever adds one. */
 export function FolderLines(o: { t: Words; channel: string; onPut: (folder: Into) => void; onDone: () => void; onNew: () => void }) {
   const { t } = o;
   const folders = useFolders(o.channel);
+  const { mayTab } = useChannelRules(o.channel);
   return (
     <>
       {folders.known && folders.items.length === 0 && <div className="m-menu-group">{t("folderNone")}</div>}
@@ -47,8 +51,12 @@ export function FolderLines(o: { t: Words; channel: string; onPut: (folder: Into
           <I.Folder size={16} /><span className="m-menu-name">{folderNamed(t, folder.title)}</span>
         </button>
       ))}
-      <div className="m-menu-line" role="separator" />
-      <button type="button" role="menuitem" onClick={() => (o.onDone(), o.onNew())}><I.Plus size={16} /><span>{t("folderNew")}</span></button>
+      {mayTab && (
+        <>
+          <div className="m-menu-line" role="separator" />
+          <button type="button" role="menuitem" onClick={() => (o.onDone(), o.onNew())}><I.Plus size={16} /><span>{t("folderNew")}</span></button>
+        </>
+      )}
     </>
   );
 }

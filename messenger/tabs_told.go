@@ -13,18 +13,15 @@ import (
 
 // Whom a conversation's tabs are told to. A canvas, a list or a file at its top
 // is told of to whoever may open it, as one in a folder there is
-// (fileInFolder): to anybody else it isn't there, nor what it is called. One
+// (fileInFolder): to anybody else it isn't there, nor what it is called. A link
+// is everyone's there, as one in a message is. One
 // another server keeps opens as that server says, which tells this one
 // whether the channel has it (store.ShutTabs): one it hasn't is told to that
 // server's people alone, with no title, and that server puts it on for those
 // who may open it and leaves it out for the others (ownTabs).
 
-// tabsFor are a conversation's tabs as the caller sees them, in their order.
-func (w *web) tabsFor(ctx context.Context, me caller, channel store.Channel) ([]store.Tab, error) {
-	tabs, err := me.data.Tabs(ctx, channel.PK)
-	if err != nil {
-		return nil, err
-	}
+// tabsSeen are, of all of a conversation's tabs, those the caller sees, in their order.
+func tabsSeen(ctx context.Context, me caller, tabs []store.Tab) ([]store.Tab, error) {
 	seen := []store.Tab{}
 	for _, tab := range tabs {
 		keeper, sees, err := seesTab(ctx, me, tab)
@@ -48,7 +45,7 @@ func isShut(tab store.Tab) bool { return tab.Hidden != nil && *tab.Hidden }
 // seesTab says whether a tab is told to the caller, and which other server
 // keeps what it is, "" for none.
 func seesTab(ctx context.Context, me caller, tab store.Tab) (keeper string, sees bool, err error) {
-	if tab.Kind == store.FolderTab || slices.Contains(store.BuiltInTabs, tab.Kind) {
+	if tab.Kind == store.FolderTab || tab.Link() != "" || slices.Contains(store.BuiltInTabs, tab.Kind) {
 		return "", true, nil
 	}
 	if keeper = fileKeeper(store.File{URL: tab.Address}); keeper != "" {

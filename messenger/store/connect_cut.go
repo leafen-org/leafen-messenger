@@ -53,6 +53,19 @@ func (w *Writer) MadeBeforeCut(server string, made int64) error {
 	return nil
 }
 
+// TeamCut is a server's word to another that an administrator there cut its
+// organization off.
+const TeamCut = "team.disconnected"
+
+// CutUntold says whether a server cut off here has yet to hear so. What is being
+// sent to it waits still, until it answers.
+func (store *Store) CutUntold(ctx context.Context, server string) (bool, error) {
+	var waits bool
+	err := store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM outbound WHERE target = 'server:' || ?1
+		AND iif(json_valid(job), json_extract(job, '$.op'), '') = ?2)`, server, TeamCut).Scan(&waits)
+	return waits, err
+}
+
 // EndTeam marks an organization disconnected: the invitations of its
 // server's people here, and those it took that wait on an administrator,
 // are revoked with it.

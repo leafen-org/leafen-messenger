@@ -9,6 +9,7 @@ import { callMethod } from "./api";
 import { GivenPick } from "./GivenPick";
 import { broadcast } from "./liveBus";
 import type { Words } from "./words";
+import { madeHere } from "./workspaceRules";
 
 export function AddToList(props: {
   t: Words; me: string; names: Record<string, string>; onClose: () => void;
@@ -39,6 +40,7 @@ export function AddToList(props: {
   async function makeNew() {
     props.onClose();
     const made = await callMethod("slackLists.create", {
+      ...madeHere(),
       name: t("untitledList"),
       schema: JSON.stringify([
         { key: "name", name: t("nameWord"), type: "text", is_primary_column: true },

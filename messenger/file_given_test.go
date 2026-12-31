@@ -132,7 +132,8 @@ func TestFileAddressIsOneBrowsers(t *testing.T) {
 	filesFor(service)
 	const admin = "admin00000000001"
 	plans := channelOf(t, routes, admin, "plans")
-	textFile(t, routes, admin, plans, "plan.txt", "SYNTHETIC WORDS")
+	// A film, as a browser's player is given no words.
+	textFile(t, routes, admin, plans, "plan.mp4", "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom")
 	address := theirFile(t, call(t, routes, admin, "conversations.history", map[string]string{"channel": plans}))
 	plain, _, _ := strings.Cut(address, "?")
 	const page = "text/html,application/xhtml+xml,*/*;q=0.8"

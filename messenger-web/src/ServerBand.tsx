@@ -2,8 +2,10 @@
 // (@leafen/shared-web/serverStanding): moved to another server that took its
 // data over, paused, or a standby — in a band along the bottom of the
 // panel, in the documents' words, with the way to the other server when its
-// address is known.
+// address is known; or that another server is at its address for now, with
+// the way to use that one.
 import { useEffect, useState } from "react";
+import { goOnWithServerHere } from "@leafen/shared-web/commonSignIn";
 import { followServerStanding, type ServerBand as Band } from "@leafen/shared-web/serverStanding";
 
 import { bandClearOfCard } from "./earlyCard";
@@ -21,7 +23,15 @@ export function ServerBand({ t, band }: { t: Words; band: Band }) {
   if (band.kind === "paused") {
     return (
       <div className="m-server-band" role="alert" ref={bandClearOfCard} data-server-paused="">
-        <span>{t("serverPaused")}</span>
+        <span>{t(band.handingOver ? "serverHandingOver" : "serverPaused")}</span>
+      </div>
+    );
+  }
+  if (band.kind === "another") {
+    return (
+      <div className="m-server-band" role="alert" ref={bandClearOfCard} data-another-server="">
+        <span>{t("serverAnother")}</span>
+        <button type="button" className="m-outline m-small" onClick={goOnWithServerHere}>{t("serverAnotherGo")}</button>
       </div>
     );
   }

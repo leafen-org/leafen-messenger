@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -14,7 +15,7 @@ func (w *Writer) KeepRemote(one File, words string, at time.Time) (File, error) 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return one, err
 	}
-	terms := searchTerms(one.Title + " " + words)
+	terms := strings.TrimSpace(searchTerms(one.Title) + " " + textTerms(words))
 	if err == nil {
 		_, err := w.exec(`UPDATE files SET name = ?1, title = ?1, filetype = ?2, external_url = ?3, thumb_key = ifnull(nullif(?4, ''), thumb_key),
 			search_terms = iif(?5 = '', search_terms, ?6), updated_at = ?7 WHERE pk = ?8`, one.Title, one.Filetype, one.URL, one.ThumbKey, words, terms, at.Unix(), one.PK)
@@ -40,11 +41,11 @@ func (store *Store) RemoteFile(ctx context.Context, app, external string) (File,
 	return file, err
 }
 
-// RemoteFiles are those an app keeps, the latest first: shared in one
+// RemoteFiles are those an app keeps, the latest first: on a message of one
 // conversation (0 for all) and told of between two times (0 for any).
 func (store *Store) RemoteFiles(ctx context.Context, app string, conversation, from, to int64, after, limit int) ([]File, error) {
 	rows, err := store.db.QueryContext(ctx, `SELECT `+fileColumns+` FROM files AS f WHERE f.remote_app = ?1 AND f.deleted_at IS NULL
-		AND (?2 = 0 OR EXISTS (SELECT 1 FROM file_shares s WHERE s.file = f.pk AND s.conversation = ?2))
+		AND (?2 = 0 OR EXISTS (SELECT 1 FROM `+shownOn+` WHERE s.file = f.pk AND s.conversation = ?2))
 		AND (?3 = 0 OR f.created_at >= ?3) AND (?4 = 0 OR f.created_at <= ?4)
 		ORDER BY f.created_at DESC, f.pk DESC LIMIT ?5 OFFSET ?6`, app, conversation, from, to, limit, after)
 	if err != nil {

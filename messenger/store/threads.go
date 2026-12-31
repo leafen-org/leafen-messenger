@@ -145,6 +145,46 @@ func (store *Store) ThreadsWaiting(ctx context.Context, user, conversation int64
 	return waiting, rows.Err()
 }
 
+// ThreadRepliedTo is a thread answered in a time that began before it: how many
+// of its replies came in that time, and the last of them.
+type ThreadRepliedTo struct {
+	Thread, Latest int64
+	Replies        int
+}
+
+// ThreadsRepliedTo are a conversation's threads begun before a time and answered
+// in it (bounds.After to bounds.Before), the last answered first: at most limit,
+// and whether there are more. A reply also sent to the conversation is one of its
+// messages, and read among them.
+func (store *Store) ThreadsRepliedTo(ctx context.Context, conversation int64, bounds Range, limit int) ([]ThreadRepliedTo, bool, error) {
+	before, after := bounds.Before, bounds.After
+	if before <= 0 {
+		before = 1 << 62
+	} else if bounds.BeforeIn {
+		before++
+	}
+	if bounds.AfterIn {
+		after--
+	}
+	rows, err := store.db.QueryContext(ctx, `SELECT m.thread_ts, count(*), max(m.ts) FROM messages AS m INDEXED BY messages_channel
+		WHERE m.conversation = ?1 AND m.lane = 1 AND m.ts > ?2 AND m.ts < ?3 AND m.deleted_at IS NULL AND m.thread_ts <= ?2
+		GROUP BY m.thread_ts ORDER BY max(m.ts) DESC LIMIT ?4`, conversation, after, before, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	threads := []ThreadRepliedTo{}
+	for rows.Next() {
+		one := ThreadRepliedTo{}
+		if err := rows.Scan(&one.Thread, &one.Replies, &one.Latest); err != nil {
+			return nil, false, err
+		}
+		threads = append(threads, one)
+	}
+	more := len(threads) > limit
+	return threads[:min(len(threads), limit)], more, rows.Err()
+}
+
 // FollowedThread is one of them: where it is, how far its person read it, and
 // whether something in it still waits for them, as their activity says.
 type FollowedThread struct {

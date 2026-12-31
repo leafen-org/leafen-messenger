@@ -1,0 +1,397 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-agents",
+  "methods": [
+    { "goName": "agentsConversationsCreate", "tsName": "create", "name": "agents.conversations.create", "answer": "CodeChannelMadeAnswer" },
+    { "goName": "agentsConversationsStart", "tsName": "start", "name": "agents.conversations.start", "answer": "CodeChannelMadeAnswer" },
+    { "goName": "agentsConversationsArchive", "tsName": "archive", "name": "agents.conversations.archive" },
+    { "goName": "agentsConversationsSetProperties", "tsName": "setProperties", "name": "agents.conversations.setProperties", "answer": "CodeChannelPropertiesAnswer" },
+    { "goName": "agentsConversationsSetCommands", "tsName": "setCommands", "name": "agents.conversations.setCommands", "answer": "CodeChannelCommandsAnswer" },
+    { "goName": "agentsConversationsInfo", "tsName": "info", "name": "agents.conversations.info", "answer": "CodeChannelInfoAnswer" },
+    { "goName": "agentsConversationsAct", "tsName": "act", "name": "agents.conversations.act" },
+    { "goName": "agentsConversationsSetView", "tsName": "setView", "name": "agents.conversations.setView", "answer": "AgentViewSetAnswer" },
+    { "goName": "agentsConversationsListViews", "tsName": "listViews", "name": "agents.conversations.listViews", "answer": "AgentViewsAnswer" },
+    { "goName": "agentsConversationsViews", "tsName": "views", "name": "agents.conversations.views", "answer": "AgentViewsAnswer" },
+    { "goName": "agentsConversationsRemoveView", "tsName": "removeView", "name": "agents.conversations.removeView", "answer": "AgentViewRemovedAnswer" },
+    { "goName": "agentsConversationsGetView", "tsName": "getView", "name": "agents.conversations.getView", "answer": "AgentViewAnswer" },
+    { "goName": "agentsConversationsGetCanvas", "tsName": "getCanvas", "name": "agents.conversations.getCanvas", "answer": "AgentCanvasAnswer" },
+    { "goName": "agentsConversationsSetCanvasContent", "tsName": "setCanvasContent", "name": "agents.conversations.setCanvasContent", "answer": "AgentCanvasSetAnswer" },
+    { "goName": "agentsSessionsSetStatus", "tsName": "setStatus", "name": "agents.sessions.setStatus", "answer": "SessionStatusAnswer" },
+    { "goName": "agentsSessionsRename", "tsName": "rename", "name": "agents.sessions.rename", "answer": "SessionTitleAnswer" },
+    { "goName": "agentsSessionsSetTitle", "tsName": "setTitle", "name": "agents.sessions.setTitle", "answer": "SessionTitleAnswer" },
+    { "goName": "agentsSessionsInfo", "tsName": "sessionInfo", "name": "agents.sessions.info", "answer": "SessionInfoAnswer" },
+    { "goName": "agentsSessionsList", "tsName": "sessionsList", "name": "agents.sessions.list", "answer": "SessionsListAnswer" },
+    { "goName": "agentsSessionsStop", "tsName": "stop", "name": "agents.sessions.stop" }
+  ],
+  "events": [
+    { "goName": "agentChannelChanged", "type": "agent_channel_changed", "record": "AgentChannelChangedEvent" },
+    { "goName": "agentViewsChanged", "type": "agent_views_changed", "record": "AgentViewsChangedEvent" },
+    { "goName": "agentSession", "type": "agent_session", "record": "AgentSessionEvent" }
+  ],
+  "records": [
+    {
+      "goName": "codeChannelMadeAnswer",
+      "tsName": "CodeChannelMadeAnswer",
+      "about": "The code channel made for a session, or the one it had.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "codeChannelPropertiesAnswer",
+      "tsName": "CodeChannelPropertiesAnswer",
+      "about": "What a code channel shows was set, with what of it wasn't taken as given.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "Warning", "jsonName": "warning", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "codeChannelCommandsAnswer",
+      "tsName": "CodeChannelCommandsAnswer",
+      "about": "An agent's own commands in a code channel, and how many it has there now.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "CommandCount", "jsonName": "command_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "codeCommandWire",
+      "tsName": "CodeCommand",
+      "about": "One of the agents' own commands in a code channel. The fields of the records\nhere that stand within an answer are in the order their names sort.",
+      "fields": [
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "AppName", "jsonName": "app_name", "goType": "string", "tsType": "string" },
+        { "goName": "BotUserID", "jsonName": "bot_user_id", "goType": "string", "tsType": "string", "about": "\"\" for an app that is installed no more." },
+        { "goName": "Command", "jsonName": "command", "goType": "string", "tsType": "string" },
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "UsageHint", "jsonName": "usage_hint", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "contextBarItemWire",
+      "tsName": "ContextBarItem",
+      "about": "One of a code channel's bar: a link, or an action its agent hears of when\npressed.",
+      "fields": [
+        { "goName": "BotUserID", "jsonName": "bot_user_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Icon", "jsonName": "icon", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ItemType", "jsonName": "item_type", "goType": "string", "tsType": "\"info\" | \"action\"", "optional": true },
+        { "goName": "Key", "jsonName": "key", "goType": "string", "tsType": "string" },
+        { "goName": "Label", "jsonName": "label", "goType": "string", "tsType": "string" },
+        { "goName": "URL", "jsonName": "url", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "codeOriginWire",
+      "tsName": "CodeOrigin",
+      "about": "The message a code channel was made from.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "codeChannelWire",
+      "tsName": "CodeChannelShown",
+      "about": "What a code channel shows of itself.",
+      "fields": [
+        { "goName": "AgentUserID", "jsonName": "agent_user_id", "goType": "*string", "tsType": "string", "optional": true, "about": "Its agent." },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "Commands", "jsonName": "commands", "goType": "[]codeCommandWire", "tsType": "CodeCommand[]", "about": "Its agents' own commands, in the order their names sort." },
+        { "goName": "ContextBarItems", "jsonName": "context_bar_items", "goType": "[]contextBarItemWire", "tsType": "ContextBarItem[]", "about": "What stands above the composer." },
+        { "goName": "OriginLink", "jsonName": "origin_link", "goType": "*codeOriginWire", "tsType": "CodeOrigin", "optional": true, "about": "The message it was made from, to whoever reads it." },
+        { "goName": "PRStatus", "jsonName": "pr_status", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "codeChannelInfoAnswer",
+      "tsName": "CodeChannelInfoAnswer",
+      "fields": [
+        { "goName": "AgentChannel", "jsonName": "agent_channel", "goType": "codeChannelWire", "tsType": "CodeChannelShown" }
+      ]
+    },
+    {
+      "goName": "agentChannelChangedEventWire",
+      "tsName": "AgentChannelChangedEvent",
+      "about": "What a code channel shows, told as it changes to everyone who sees its state:\nthe message it was made from is asked for.",
+      "fields": [
+        { "goName": "AgentUserID", "jsonName": "agent_user_id", "goType": "*string", "tsType": "string", "optional": true, "about": "Its agent." },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "Commands", "jsonName": "commands", "goType": "[]codeCommandWire", "tsType": "CodeCommand[]", "about": "Its agents' own commands, in the order their names sort." },
+        { "goName": "ContextBarItems", "jsonName": "context_bar_items", "goType": "[]contextBarItemWire", "tsType": "ContextBarItem[]", "about": "What stands above the composer." },
+        { "goName": "PRStatus", "jsonName": "pr_status", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"agent_channel_changed\"" }
+      ]
+    },
+    {
+      "goName": "agentViewWire",
+      "tsName": "AgentView",
+      "about": "A tab an agent set in its code channel: a page, a diff, blocks, a canvas, a\nlist or a pull request.",
+      "fields": [
+        { "goName": "CanvasID", "jsonName": "canvas_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ContentVersion", "jsonName": "content_version", "goType": "int64", "tsType": "number" },
+        { "goName": "DateAdded", "jsonName": "date_added", "goType": "int64", "tsType": "number" },
+        { "goName": "FileID", "jsonName": "file_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ListID", "jsonName": "list_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "OwnerBotUserID", "jsonName": "owner_bot_user_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "PRURL", "jsonName": "pr_url", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"html\" | \"diff\" | \"block_kit\" | \"canvas\" | \"list\" | \"pull_request\"" },
+        { "goName": "ViewID", "jsonName": "view_id", "goType": "string", "tsType": "string" },
+        { "goName": "ViewKey", "jsonName": "view_key", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "agentPageWire",
+      "tsName": "AgentPage",
+      "about": "A tab that is a page, as the list named only them.",
+      "fields": [
+        { "goName": "ContentVersion", "jsonName": "content_version", "goType": "int64", "tsType": "number" },
+        { "goName": "Label", "jsonName": "label", "goType": "string", "tsType": "string" },
+        { "goName": "ViewID", "jsonName": "view_id", "goType": "string", "tsType": "string" },
+        { "goName": "ViewKey", "jsonName": "view_key", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "agentViewsAnswer",
+      "tsName": "AgentViewsAnswer",
+      "about": "A code channel's tabs, and those of them that are pages.",
+      "fields": [
+        { "goName": "SessionViews", "jsonName": "session_views", "goType": "[]agentViewWire", "tsType": "AgentView[]" },
+        { "goName": "Views", "jsonName": "views", "goType": "[]agentPageWire", "tsType": "AgentPage[]" }
+      ]
+    },
+    {
+      "goName": "agentViewShownWire",
+      "tsName": "AgentViewShown",
+      "about": "A tab with what it shows.",
+      "fields": [
+        { "goName": "BaseBranch", "jsonName": "base_branch", "goType": "string", "tsType": "string", "about": "A diff's." },
+        { "goName": "Blocks", "jsonName": "blocks", "goType": "json.RawMessage", "tsType": "unknown", "optional": true },
+        { "goName": "CanvasID", "jsonName": "canvas_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Content", "jsonName": "content", "goType": "string", "tsType": "string", "about": "A page's HTML, or a diff." },
+        { "goName": "ContentVersion", "jsonName": "content_version", "goType": "int64", "tsType": "number" },
+        { "goName": "CSP", "jsonName": "csp", "goType": "[]string", "tsType": "string[]", "about": "The addresses its page may reach." },
+        { "goName": "DateAdded", "jsonName": "date_added", "goType": "int64", "tsType": "number" },
+        { "goName": "FileID", "jsonName": "file_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "HeadBranch", "jsonName": "head_branch", "goType": "string", "tsType": "string" },
+        { "goName": "ListID", "jsonName": "list_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "OwnerBotUserID", "jsonName": "owner_bot_user_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "PRURL", "jsonName": "pr_url", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"html\" | \"diff\" | \"block_kit\" | \"canvas\" | \"list\" | \"pull_request\"" },
+        { "goName": "ViewID", "jsonName": "view_id", "goType": "string", "tsType": "string" },
+        { "goName": "ViewKey", "jsonName": "view_key", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "agentViewAnswer",
+      "tsName": "AgentViewAnswer",
+      "fields": [
+        { "goName": "View", "jsonName": "view", "goType": "agentViewShownWire", "tsType": "AgentViewShown" }
+      ]
+    },
+    {
+      "goName": "agentViewSetAnswer",
+      "tsName": "AgentViewSetAnswer",
+      "about": "A tab set, and what of it wasn't taken as given.",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "ViewID", "jsonName": "view_id", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"html\" | \"diff\" | \"block_kit\" | \"canvas\" | \"list\" | \"pull_request\"" },
+        { "goName": "ContentVersion", "jsonName": "content_version", "goType": "int64", "tsType": "number" },
+        { "goName": "FileID", "jsonName": "file_id", "goType": "string", "tsType": "string", "optional": true, "about": "The page's file, or the canvas's, whose ID is the canvas's." },
+        { "goName": "CanvasID", "jsonName": "canvas_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Warning", "jsonName": "warning", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "agentViewRemovedAnswer",
+      "tsName": "AgentViewRemovedAnswer",
+      "fields": [
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" },
+        { "goName": "ViewID", "jsonName": "view_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "agentViewsChangedEventWire",
+      "tsName": "AgentViewsChangedEvent",
+      "about": "A code channel's tabs changed: they are read again.",
+      "fields": [
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"agent_views_changed\"" },
+        { "goName": "ChannelID", "jsonName": "channel_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "canvasCommentFileWire",
+      "tsName": "CanvasCommentFile",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Mimetype", "jsonName": "mimetype", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "canvasReplyWire",
+      "tsName": "CanvasReply",
+      "about": "What someone answered a comment on a canvas.",
+      "fields": [
+        { "goName": "Files", "jsonName": "files", "goType": "[]canvasCommentFileWire", "tsType": "CanvasCommentFile[]", "optional": true },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Text", "jsonName": "text", "goType": "string", "tsType": "string" },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "canvasThreadWire",
+      "tsName": "CanvasThread",
+      "about": "A comment on a canvas, with its replies.",
+      "fields": [
+        { "goName": "Files", "jsonName": "files", "goType": "[]canvasCommentFileWire", "tsType": "CanvasCommentFile[]", "optional": true },
+        { "goName": "HasMoreReplies", "jsonName": "has_more_replies", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "IsResolved", "jsonName": "is_resolved", "goType": "bool", "tsType": "boolean" },
+        { "goName": "QuotedText", "jsonName": "quoted_text", "goType": "string", "tsType": "string", "about": "What it is on." },
+        { "goName": "Replies", "jsonName": "replies", "goType": "[]canvasReplyWire", "tsType": "CanvasReply[]" },
+        { "goName": "Text", "jsonName": "text", "goType": "string", "tsType": "string" },
+        { "goName": "TS", "jsonName": "ts", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "agentCanvasAnswer",
+      "tsName": "AgentCanvasAnswer",
+      "about": "A canvas among a code channel's tabs, as its agent reads it.",
+      "fields": [
+        { "goName": "CanvasID", "jsonName": "canvas_id", "goType": "string", "tsType": "string" },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" },
+        { "goName": "Content", "jsonName": "content", "goType": "string", "tsType": "string", "about": "Its Markdown." },
+        { "goName": "Comments", "jsonName": "comments", "goType": "[]canvasThreadWire", "tsType": "CanvasThread[]" },
+        { "goName": "HasMoreComments", "jsonName": "has_more_comments", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "agentCanvasSetAnswer",
+      "tsName": "AgentCanvasSetAnswer",
+      "about": "It written back, and how many of its sections changed.",
+      "fields": [
+        { "goName": "CanvasID", "jsonName": "canvas_id", "goType": "string", "tsType": "string" },
+        { "goName": "SectionsChangedCount", "jsonName": "sections_changed_count", "goType": "int", "tsType": "number" }
+      ]
+    },
+    {
+      "goName": "sessionAgentWire",
+      "tsName": "SessionAgent",
+      "about": "An agent in a session, and how it stands there.",
+      "fields": [
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "IconEmoji", "jsonName": "icon_emoji", "goType": "string", "tsType": "string", "optional": true, "about": "What it goes by here, where it said so." },
+        { "goName": "IconURL", "jsonName": "icon_url", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "\"active\" | \"processing\" | \"suspended\" | \"closed\"" },
+        { "goName": "Until", "jsonName": "until", "goType": "int64", "tsType": "number", "optional": true, "about": "Until when it is at work, unless said again." },
+        { "goName": "User", "jsonName": "user", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Username", "jsonName": "username", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "sessionWire",
+      "tsName": "AgentSession",
+      "about": "A thread agents work in, or a whole code channel.",
+      "fields": [
+        { "goName": "Agents", "jsonName": "agents", "goType": "[]sessionAgentWire", "tsType": "SessionAgent[]" },
+        { "goName": "Channel", "jsonName": "channel", "goType": "string", "tsType": "string" },
+        { "goName": "DateStatusProcessingExpire", "jsonName": "date_status_processing_expire", "goType": "int64", "tsType": "number", "optional": true, "about": "Until when one of them is at work, unless said again." },
+        { "goName": "InitiatorUserID", "jsonName": "initiator_user_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "\"active\" | \"processing\" | \"suspended\" | \"closed\"", "about": "The weightiest of its agents'." },
+        { "goName": "Stoppable", "jsonName": "stoppable", "goType": "bool", "tsType": "boolean", "about": "Whether an agent at work hears a person's stop." },
+        { "goName": "ThreadTS", "jsonName": "thread_ts", "goType": "string", "tsType": "string", "optional": true, "about": "Its thread; none of a whole code channel's." },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "sessionInfoAnswer",
+      "tsName": "SessionInfoAnswer",
+      "fields": [
+        { "goName": "Session", "jsonName": "session", "goType": "sessionWire", "tsType": "AgentSession" }
+      ]
+    },
+    {
+      "goName": "sessionEventWire",
+      "tsName": "AgentSessionEvent",
+      "about": "A session as it is, told as it changes to everyone who sees it.",
+      "fields": [
+        { "goName": "Agents", "jsonName": "agents", "goType": "[]sessionAgentWire", "tsType": "SessionAgent[]" },
+        { "goName": "Channel", "jsonName": "channel", "goType": "string", "tsType": "string" },
+        { "goName": "DateStatusProcessingExpire", "jsonName": "date_status_processing_expire", "goType": "int64", "tsType": "number", "optional": true, "about": "Until when one of them is at work, unless said again." },
+        { "goName": "InitiatorUserID", "jsonName": "initiator_user_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "\"active\" | \"processing\" | \"suspended\" | \"closed\"", "about": "The weightiest of its agents'." },
+        { "goName": "Stoppable", "jsonName": "stoppable", "goType": "bool", "tsType": "boolean", "about": "Whether an agent at work hears a person's stop." },
+        { "goName": "ThreadTS", "jsonName": "thread_ts", "goType": "string", "tsType": "string", "optional": true, "about": "Its thread; none of a whole code channel's." },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"agent_session\"" }
+      ]
+    },
+    {
+      "goName": "sessionStatusAnswer",
+      "tsName": "SessionStatusAnswer",
+      "about": "How an agent said it stands, and the session with it.",
+      "fields": [
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "\"active\" | \"processing\" | \"suspended\" | \"closed\"", "about": "The session's." },
+        { "goName": "AgentStatus", "jsonName": "agent_status", "goType": "string", "tsType": "\"active\" | \"processing\" | \"suspended\" | \"closed\"" },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" },
+        { "goName": "Warning", "jsonName": "warning", "goType": "string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "sessionTitleAnswer",
+      "tsName": "SessionTitleAnswer",
+      "fields": [
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "sessionListedWire",
+      "tsName": "SessionListed",
+      "about": "A session in the page of them: a code channel, or a thread (thread_ts), which\nsays none of what is a channel's.",
+      "fields": [
+        { "goName": "AgentUserID", "jsonName": "agent_user_id", "goType": "string", "tsType": "string" },
+        { "goName": "Channel", "jsonName": "channel", "goType": "string", "tsType": "string" },
+        { "goName": "ChannelType", "jsonName": "channel_type", "goType": "string", "tsType": "string" },
+        { "goName": "DateStatusProcessingExpire", "jsonName": "date_status_processing_expire", "goType": "*int64", "tsType": "number", "optional": true, "about": "A channel's: 0 for one not at work." },
+        { "goName": "Faces", "jsonName": "faces", "goType": "[]string", "tsType": "string[]", "about": "Its first people, its agent and who began it before the rest." },
+        { "goName": "InitiatorUserID", "jsonName": "initiator_user_id", "goType": "string", "tsType": "string" },
+        { "goName": "IsArchived", "jsonName": "is_archived", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "A channel's." },
+        { "goName": "IsMember", "jsonName": "is_member", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsPrivate", "jsonName": "is_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Latest", "jsonName": "latest", "goType": "string", "tsType": "string" },
+        { "goName": "NumPeople", "jsonName": "num_people", "goType": "int", "tsType": "number" },
+        { "goName": "OriginChannel", "jsonName": "origin_channel", "goType": "*string", "tsType": "string", "optional": true, "about": "A channel's: where it was made from, \"\" for a reader who doesn't read it." },
+        { "goName": "PRStatus", "jsonName": "pr_status", "goType": "*string", "tsType": "string", "optional": true, "about": "A channel's." },
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "string" },
+        { "goName": "ThreadTS", "jsonName": "thread_ts", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "sessionsMetadataWire",
+      "tsName": "SessionsMetadata",
+      "fields": [
+        { "goName": "NextCursor", "jsonName": "next_cursor", "goType": "string", "tsType": "string", "about": "The page after this one, \"\" at the end." }
+      ]
+    },
+    {
+      "goName": "sessionsListAnswer",
+      "tsName": "SessionsListAnswer",
+      "about": "A page of agents' sessions, and whose there are to choose of: the agents and\nthe people who began them.",
+      "fields": [
+        { "goName": "Sessions", "jsonName": "sessions", "goType": "[]sessionListedWire", "tsType": "SessionListed[]" },
+        { "goName": "Agents", "jsonName": "agents", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Users", "jsonName": "users", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "sessionsMetadataWire", "tsType": "SessionsMetadata" }
+      ]
+    }
+  ]
+}

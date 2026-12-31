@@ -14,7 +14,7 @@ import * as I from "../icons";
 import { onLeaving } from "../leaving";
 import type { Words } from "../words";
 import { aboutWorkflow } from "./aboutWorkflow";
-import { keptWays, withWays } from "./buttonWays";
+import { keptWays, waysToMake, withEachWay, withWays } from "./buttonWays";
 import { chip } from "./chips";
 import { conditionsSaid, isRest, MOST_BRANCHES, whenSaid, withBranch } from "./Branches";
 import { KnownHere, useKnown } from "./context";
@@ -223,6 +223,7 @@ function Editor(props: Shared & { workflow: Workflow; onWorkflow: (workflow: Wor
           onCopy={() => change(id, (now) => [...now.slice(0, at + 1), copyStep(step), ...now.slice(at + 1)])}
           onRemove={() => setDialog({ kind: "remove", step })}
           onSuggest={at === steps.length - 1 && step.type === "form" ? (begin) => setDialog({ kind: "add", block: id, at: steps.length, begin }) : undefined}
+          onWays={waysToMake(definition.steps, step) ? () => define({ steps: withEachWay(definition.steps, step) }) : undefined}
         >
           {step.branches?.map((branch, index) => (
             <BranchBox key={branch.id} branch={branch} at={index} says={conditionsSaid(t, branch, named)} left={!whenSaid(step, branch.id)}

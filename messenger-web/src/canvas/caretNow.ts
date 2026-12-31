@@ -8,7 +8,7 @@ import type { EditorView } from "@tiptap/pm/view";
 
 import { imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { placeOf } from "./listLines";
-import { isOthers } from "./schema";
+import { isOthers } from "./remote";
 
 /** The editor hears now what it would at the next drawing. */
 export function caretNow(view: EditorView): void {

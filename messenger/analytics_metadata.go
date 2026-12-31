@@ -19,17 +19,9 @@ import (
 // their words (each one's length, reactions and files), a page at a time.
 
 func (w *web) registerAnalyticsMetadata(api *slackapi.API) {
-	api.Handle("admin.analytics.members.metadata", reading(w.membersMetadata))
-	api.Handle("admin.analytics.channels.metadata", reading(w.channelsMetadata))
-	api.Handle("admin.analytics.messages.metadata", reading(w.messagesMetadata))
-}
-
-func pageAnswer(name string, rows []map[string]any, total int, next string) slackapi.Result {
-	answer := slackapi.Result{name: rows, "total_count": total}
-	if next != "" {
-		answer["response_metadata"] = map[string]any{"next_cursor": next}
-	}
-	return answer
+	api.Handle(adminAnalyticsMembersMetadataMethod, reading(w.membersMetadata))
+	api.Handle(adminAnalyticsChannelsMetadataMethod, reading(w.channelsMetadata))
+	api.Handle(adminAnalyticsMessagesMetadataMethod, reading(w.messagesMetadata))
 }
 
 func (w *web) membersMetadata(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -68,7 +60,7 @@ func (w *web) membersMetadata(ctx context.Context, call *slackapi.Call) (slackap
 	if err != nil {
 		return nil, err
 	}
-	rows := []map[string]any{}
+	rows := []memberMetadataWire{}
 	for _, one := range members {
 		gone := one.LeftAt != 0 || one.Deactivated
 		if one.Kind != "person" || (len(kinds) > 0 && !roles[one.Role]) || (gone && (since < 0 || one.LeftAt < since)) {
@@ -77,12 +69,12 @@ func (w *web) membersMetadata(ctx context.Context, call *slackapi.Call) (slackap
 		if query != "" && !strings.Contains(strings.ToLower(one.RealName+" "+one.DisplayName+" "+one.Profile.Email), query) {
 			continue
 		}
-		rows = append(rows, map[string]any{"user_id": one.ID, "team_id": me.workspace.ID, "enterprise_id": me.workspace.Org, "date_created": one.JoinedAt,
-			"username": one.DisplayName, "real_name": one.RealName, "display_name": one.DisplayName, "user_title": one.Profile.Title, "email": one.Profile.Email})
+		rows = append(rows, memberMetadataWire{UserID: one.ID, TeamID: me.workspace.ID, EnterpriseID: me.workspace.Org, DateCreated: one.JoinedAt,
+			Username: one.DisplayName, RealName: one.RealName, DisplayName: one.DisplayName, UserTitle: one.Profile.Title, Email: one.Profile.Email})
 	}
-	sort.Slice(rows, func(a, b int) bool { return rows[a]["user_id"].(string) < rows[b]["user_id"].(string) })
-	shown, next := activityAfter(rows, "user_id", after, limit)
-	return pageAnswer("members", shown, len(rows), next), nil
+	sort.Slice(rows, func(a, b int) bool { return rows[a].UserID < rows[b].UserID })
+	shown, next := activityAfter(rows, func(one memberMetadataWire) string { return one.UserID }, after, limit)
+	return slackapi.Answer(membersMetadataAnswer{Members: shown, TotalCount: len(rows), ResponseMetadata: moreAfter(next)}), nil
 }
 
 func (w *web) channelsMetadata(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -116,7 +108,7 @@ func (w *web) channelsMetadata(ctx context.Context, call *slackapi.Call) (slacka
 	if len(page) > limit {
 		page, next = page[:limit], page[limit-1].ID
 	}
-	rows := []map[string]any{}
+	rows := []channelMetadataWire{}
 	for _, ref := range page {
 		channel, err := me.data.ChannelByPK(ctx, 0, ref.PK)
 		if errors.Is(err, store.ErrNotFound) {
@@ -124,22 +116,17 @@ func (w *web) channelsMetadata(ctx context.Context, call *slackapi.Call) (slacka
 		} else if err != nil {
 			return nil, err
 		}
-		row := map[string]any{"channel_id": channel.ID, "team_id": me.workspace.ID, "name": channel.Name, "topic": channel.Topic, "purpose": channel.Purpose,
-			"date_created": channel.CreatedAt, "is_private": channel.Kind == "private", "is_ext_shared": false,
-			"is_org_shared": len(w.channelPlaces(ctx, me, channel)) > 1}
+		row := channelMetadataWire{ChannelID: channel.ID, TeamID: me.workspace.ID, Name: channel.Name, Topic: channel.Topic, Purpose: channel.Purpose,
+			DateCreated: channel.CreatedAt, IsPrivate: channel.Kind == "private", IsOrgShared: len(w.channelPlaces(ctx, me, channel)) > 1}
 		members, guests, err := me.data.ChannelHolds(ctx, channel.PK, me.workspace.ID)
 		if err != nil {
 			return nil, err
 		}
-		row["total_member_count"], row["full_member_count"], row["guest_member_count"] = members, members-guests, guests
-		if channel.Latest != 0 {
-			row["date_last_message_posted"] = channel.Latest / 1_000_000
-		}
+		row.TotalMembers, row.FullMembers, row.GuestMembers = members, members-guests, guests
+		row.LastPosted = channel.Latest / 1_000_000
 		rows = append(rows, row)
 	}
-	answer := pageAnswer("channels", rows, len(wanted), next)
-	answer["date"] = dayText(w.lastWholeDay())
-	return answer, nil
+	return slackapi.Answer(channelsMetadataAnswer{Channels: rows, TotalCount: len(wanted), Date: dayText(w.lastWholeDay()), ResponseMetadata: moreAfter(next)}), nil
 }
 
 // messagesMetadata is a channel's messages without their words, the newest
@@ -191,37 +178,31 @@ func (w *web) messagesMetadata(ctx context.Context, call *slackapi.Call) (slacka
 	if err != nil {
 		return nil, err
 	}
-	messages := []map[string]any{}
+	messages := []messageMetadataWire{}
 	for _, one := range page {
 		if one.Deleted {
 			continue
 		}
-		row := map[string]any{"type": "message", "ts": store.TS(one.TS), "user_id": people[one.User].ID, "text_character_count": utf8.RuneCountInString(one.Text),
-			"display_as_bot": one.Bot != "", "reactions": []any{}, "files": []any{}}
-		if one.Subtype != "" {
-			row["subtype"] = one.Subtype
-		}
+		row := messageMetadataWire{Type: "message", TS: store.TS(one.TS), UserID: people[one.User].ID, CharacterCount: utf8.RuneCountInString(one.Text),
+			DisplayAsBot: one.Bot != "", Subtype: one.Subtype, ClientMsgID: one.ClientMsgID}
 		if one.ThreadTS != 0 {
-			row["thread_ts"] = store.TS(one.ThreadTS)
+			row.ThreadTS = store.TS(one.ThreadTS)
 		}
-		if one.ClientMsgID != "" {
-			row["client_msg_id"] = one.ClientMsgID
-		}
-		reactions := []any{}
+		reactions := []messageReactionCountWire{}
 		for _, reaction := range one.Reactions {
-			reactions = append(reactions, map[string]any{"name": reaction.Name, "count": len(reaction.Users)})
+			reactions = append(reactions, messageReactionCountWire{Name: reaction.Name, Count: len(reaction.Users)})
 		}
-		files := []any{}
+		files := []messageFileMetadataWire{}
 		for _, file := range one.Files {
-			files = append(files, map[string]any{"id": file.ID, "created": file.CreatedAt, "timestamp": file.CreatedAt, "mimetype": file.Mimetype,
-				"filetype": file.Filetype, "pretty_type": strings.ToUpper(file.Filetype)})
+			files = append(files, messageFileMetadataWire{ID: file.ID, Created: file.CreatedAt, Timestamp: file.CreatedAt, Mimetype: file.Mimetype,
+				Filetype: file.Filetype, PrettyType: strings.ToUpper(file.Filetype)})
 		}
-		row["reactions"], row["files"] = reactions, files
+		row.Reactions, row.Files = reactions, files
 		messages = append(messages, row)
 	}
-	answer := slackapi.Result{"messages": messages}
+	next := ""
 	if more && len(page) > 0 {
-		answer["response_metadata"] = map[string]any{"next_cursor": store.TS(page[len(page)-1].TS)}
+		next = store.TS(page[len(page)-1].TS)
 	}
-	return answer, nil
+	return slackapi.Answer(messagesMetadataAnswer{Messages: messages, ResponseMetadata: moreAfter(next)}), nil
 }

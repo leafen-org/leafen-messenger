@@ -72,32 +72,33 @@ func (w *web) allowed(ctx context.Context, me caller, admin bool, rule func(rule
 }
 
 func (w *web) registerAdmin(api *slackapi.API) {
-	api.Handle("admin.rules.get", reading(w.rulesGet))
-	api.Handle("admin.accountTypes.list", reading(w.accountTypesList))
-	api.Handle("admin.accountTypes.set", changing(w.accountTypesSet))
-	api.Handle("admin.rules.set", changing(w.rulesSet))
+	api.Handle(adminRulesGetMethod, reading(w.rulesGet))
+	api.Handle(adminAccountTypesListMethod, reading(w.accountTypesList))
+	api.Handle(adminAccountTypesSetMethod, changing(w.accountTypesSet))
+	api.Handle(adminRulesSetMethod, changing(w.rulesSet))
 	w.registerSettings(api)
 	w.registerConversationRetention(api)
 	w.registerGroupToChannel(api)
-	api.Handle("admin.teams.settings.info", reading(w.teamSettings))
-	api.Handle("admin.teams.settings.setName", changing(w.teamNamed))
-	api.Handle("admin.teams.settings.setDescription", changing(w.teamNamed))
+	api.Handle(adminTeamsSettingsInfoMethod, reading(w.teamSettings))
+	api.Handle(adminTeamsSettingsSetNameMethod, changing(w.teamNamed))
+	api.Handle(adminTeamsSettingsSetDescriptionMethod, changing(w.teamNamed))
 	api.Handle(adminTeamsSettingsSetIconMethod, slackapi.Method{Authed: true, Effect: slackapi.Changing, MaxBody: photoMost + 1<<20, Run: w.teamIconSet})
-	api.Handle("admin.users.list", reading(w.adminUsers))
-	api.Handle("admin.users.setAdmin", changing(w.roleSet("admin")))
-	api.Handle("admin.users.setOwner", changing(w.roleSet("owner")))
-	api.Handle("admin.users.setRegular", changing(w.roleSet("member")))
-	api.Handle("admin.users.setGuest", changing(w.guestSet))
-	api.Handle("admin.users.channels", reading(w.memberChannels))
-	api.Handle("admin.users.setExpiration", changing(w.guestUntil))
-	api.Handle("admin.users.remove", changing(w.memberEnds(false)))
-	api.Handle("admin.users.restore", changing(w.memberEnds(true)))
+	api.Handle(adminUsersListMethod, reading(w.adminUsers))
+	api.Handle(adminUsersSetAdminMethod, changing(w.roleSet("admin")))
+	api.Handle(adminUsersSetOwnerMethod, changing(w.roleSet("owner")))
+	api.Handle(adminUsersSetRegularMethod, changing(w.roleSet("member")))
+	api.Handle(adminUsersSetGuestMethod, changing(w.guestSet))
+	api.Handle(adminUsersChannelsMethod, reading(w.memberChannels))
+	api.Handle(adminUsersSetExpirationMethod, changing(w.guestUntil))
+	api.Handle(adminUsersRemoveMethod, changing(w.memberEnds(false)))
+	api.Handle(adminUsersRestoreMethod, changing(w.memberEnds(true)))
 	w.registerAdminLists(api)
 	w.registerAdminPlaces(api)
+	w.registerOrgMembers(api)
 	w.registerFrontline(api)
 	w.registerAdminGroups(api)
-	api.Handle("admin.users.deactivate", changing(w.memberEnds(false)))
-	api.Handle("admin.logs.list", reading(w.logsList))
+	api.Handle(adminUsersDeactivateMethod, changing(w.memberEnds(false)))
+	api.Handle(adminLogsListMethod, reading(w.logsList))
 	w.registerDownloads(api)
 }
 
@@ -115,7 +116,7 @@ func (w *web) rulesGet(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if err != nil {
 		return nil, err
 	}
-	answer := slackapi.Result{"rules": set}
+	answer := workspaceRulesAnswer{Rules: workspaceRulesWire(set)}
 	// Whoever may turn the approval of invitations on hears first how many of
 	// the members' links that turns off.
 	if admin, err := me.data.PersonByID(ctx, me.workspace, me.user.ID); err != nil {
@@ -125,9 +126,10 @@ func (w *web) rulesGet(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 		if err != nil {
 			return nil, err
 		}
-		answer["member_invite_links"] = len(links)
+		ending := len(links)
+		answer.MemberInviteLinks = &ending
 	}
-	return answer, nil
+	return slackapi.Answer(answer), nil
 }
 
 // rulesSet changes the rules a call names; the rest stay. Having the
@@ -192,7 +194,13 @@ func (w *web) rulesSet(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if was.KeepMessages != set.KeepMessages {
 		shown.Retention = nil
 	}
-	ended := 0
+	links := []int64{}
+	if was.PublicFiles && !set.PublicFiles {
+		if links, err = publicIn(ctx, me.data, me.workspace); err != nil {
+			return nil, err
+		}
+	}
+	ended := []int64{}
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
 		if err := writer.SetWorkspaceSetting(me.workspace.ID, rulesKey, string(kept)); err != nil {
 			return err
@@ -202,8 +210,8 @@ func (w *web) rulesSet(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 				return err
 			}
 		}
-		if was.PublicFiles && !set.PublicFiles {
-			if err := revokeOrgPublic(writer, me.workspace.Org); err != nil {
+		for _, file := range links {
+			if _, err := writer.RevokePublic(file); err != nil {
 				return err
 			}
 		}
@@ -217,24 +225,24 @@ func (w *web) rulesSet(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	}); err != nil {
 		return nil, err
 	}
-	w.sendToWorkspace(ctx, me, teamPrefChanged(rulesKey, set))
-	if ended > 0 {
-		w.invitesChanged(ctx, me)
+	w.tellTeamPref(ctx, me, rulesKey, set)
+	if len(ended) > 0 {
+		w.invitesChanged(ctx, me, ended...)
 	}
 	if set.SecondFactor && !was.SecondFactor {
 		w.dropWithoutSecondFactor(ctx, me)
 	}
 	if was.PublicFiles != set.PublicFiles {
-		w.sendToWorkspace(ctx, me, teamPrefChanged("disallow_public_file_urls", !set.PublicFiles))
+		w.tellTeamPref(ctx, me, "disallow_public_file_urls", !set.PublicFiles)
 	}
 	// What a message's menu offers its writer, for the screens open now.
 	if was.Edits != set.Edits {
-		w.sendToWorkspace(ctx, me, teamPrefChanged("msg_edit_window_mins", set.Edits))
+		w.tellTeamPref(ctx, me, "msg_edit_window_mins", set.Edits)
 	}
 	if was.Deletes != set.Deletes {
-		w.sendToWorkspace(ctx, me, teamPrefChanged("allow_message_deletion", set.Deletes != "admins"))
+		w.tellTeamPref(ctx, me, "allow_message_deletion", set.Deletes != "admins")
 	}
-	return slackapi.Result{"rules": set}, nil
+	return slackapi.Answer(workspaceRulesAnswer{Rules: workspaceRulesWire(set)}), nil
 }
 
 func (w *web) logsList(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -272,17 +280,17 @@ func (w *web) logsList(ctx context.Context, call *slackapi.Call) (slackapi.Resul
 	if ask.Place, err = auditReach(ctx, me, isOwner); err != nil {
 		return nil, err
 	}
-	list, next, err := me.data.AuditedLike(ctx, me.workspace.Org, ask)
-	entries := []map[string]any{}
+	list, next, err := auditedLike(ctx, me, ask)
+	entries := []auditLogWire{}
 	for _, one := range list {
-		entry := map[string]any{"id": one.ID, "date_create": one.At, "action": one.Action, "actor": json.RawMessage(one.Actor), "entity": json.RawMessage(one.Entity), "details": json.RawMessage(one.Details)}
+		entry := auditLogWire{ID: one.ID, At: one.At, Action: one.Action, Actor: json.RawMessage(one.Actor), Entity: json.RawMessage(one.Entity), Details: json.RawMessage(one.Details)}
 		if one.App != "" {
-			entry["app"] = json.RawMessage(one.App)
+			entry.App = json.RawMessage(one.App)
 		}
 		entries = append(entries, entry)
 	}
 	// One of several workspaces' alone says so (partial).
-	return slackapi.Result{"entries": entries, "partial": ask.Place != "", "has_more": next != 0, "response_metadata": map[string]any{"next_cursor": cursorWords(next)}}, err
+	return slackapi.Answer(auditLogsAnswer{Entries: entries, Partial: ask.Place != "", HasMore: next != 0, ResponseMetadata: conversationsCursorWire{NextCursor: cursorWords(next)}}), err
 }
 
 // The admin.teams.settings methods are about the workspace a call names
@@ -299,8 +307,8 @@ func (w *web) teamSettings(ctx context.Context, call *slackapi.Call) (slackapi.R
 		return nil, err
 	}
 	defaults, err := me.data.DefaultChannels(ctx, me.workspace.ID)
-	return slackapi.Result{"team": map[string]any{"id": me.workspace.ID, "name": me.workspace.Name, "domain": me.workspace.Domain, "icon": teamIcon(me.workspace), "description": description,
-		"enterprise_id": me.workspace.Org, "default_channels": defaults, "url": w.workspaceURL(me.workspace.Domain)}}, err
+	return slackapi.Answer(adminTeamSettingsAnswer{Team: adminTeamSettingsWire{ID: me.workspace.ID, Name: me.workspace.Name, Domain: me.workspace.Domain,
+		Icon: teamIcon(me.workspace), Description: description, EnterpriseID: me.workspace.Org, DefaultChannels: filled(defaults), URL: w.workspaceURL(me.workspace.Domain)}}), err
 }
 
 // teamIcon is a workspace's picture as the Web API says one: one size here.
@@ -359,7 +367,7 @@ func (w *web) teamNamed(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		return nil, err
 	}
 	name, about := me.workspace.Name, arg(call, "description")
-	if call.Method == "admin.teams.settings.setName" {
+	if call.Method == adminTeamsSettingsSetNameMethod {
 		if name = arg(call, "name"); name == "" || len([]rune(name)) > 80 {
 			return nil, slackapi.Refuse("invalid_name")
 		}

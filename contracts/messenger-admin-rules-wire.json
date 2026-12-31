@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-rules",
+  "methods": [
+    { "goName": "adminRulesGet", "tsName": "rules", "name": "admin.rules.get", "answer": "WorkspaceRulesAnswer" },
+    { "goName": "adminRulesSet", "tsName": "setRules", "name": "admin.rules.set", "answer": "WorkspaceRulesAnswer" },
+    { "goName": "adminSettingsGet", "tsName": "settings", "name": "admin.settings.get", "answer": "WorkspaceSettingsAnswer" },
+    { "goName": "adminSettingsSet", "tsName": "setSettings", "name": "admin.settings.set", "answer": "WorkspaceSettingsAnswer" },
+    { "goName": "adminSettingsSetDomain", "tsName": "setDomain", "name": "admin.settings.setDomain", "answer": "WorkspaceDomainAnswer" },
+    { "goName": "adminSettingsAddDefaultChannels", "tsName": "addDefaultChannels", "name": "admin.settings.addDefaultChannels" },
+    { "goName": "adminAccountTypesList", "tsName": "accountTypes", "name": "admin.accountTypes.list", "answer": "AccountTypesAnswer" },
+    { "goName": "adminAccountTypesSet", "tsName": "setAccountType", "name": "admin.accountTypes.set", "answer": "AccountTypeSetAnswer" }
+  ],
+  "records": [
+    {
+      "goName": "workspaceRulesWire",
+      "tsName": "WorkspaceRules",
+      "about": "A workspace's rules, field for field as they are kept (rules, in rules.go,\nwhich says what each is).",
+      "fields": [
+        { "goName": "Invites", "jsonName": "invites", "goType": "string", "tsType": "string" },
+        { "goName": "Emoji", "jsonName": "emoji", "goType": "string", "tsType": "string" },
+        { "goName": "Apps", "jsonName": "apps", "goType": "string", "tsType": "string" },
+        { "goName": "Groups", "jsonName": "groups", "goType": "string", "tsType": "string" },
+        { "goName": "Deletes", "jsonName": "deletes", "goType": "string", "tsType": "string" },
+        { "goName": "Everyone", "jsonName": "everyone", "goType": "string", "tsType": "string" },
+        { "goName": "Edits", "jsonName": "edits", "goType": "int", "tsType": "number" },
+        { "goName": "KeepMessages", "jsonName": "keep_messages", "goType": "int", "tsType": "number" },
+        { "goName": "KeepFiles", "jsonName": "keep_files", "goType": "int", "tsType": "number" },
+        { "goName": "AutoReplies", "jsonName": "auto_replies", "goType": "string", "tsType": "string" },
+        { "goName": "SecondFactor", "jsonName": "second_factor", "goType": "bool", "tsType": "boolean" },
+        { "goName": "PublicFiles", "jsonName": "public_file_sharing", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "workspaceRulesAnswer",
+      "tsName": "WorkspaceRulesAnswer",
+      "fields": [
+        { "goName": "MemberInviteLinks", "jsonName": "member_invite_links", "goType": "*int", "tsType": "number", "optional": true, "about": "How many of the members' links the approval of invitations would turn off; to administrators alone, as they read the rules while none is asked for." },
+        { "goName": "Rules", "jsonName": "rules", "goType": "workspaceRulesWire", "tsType": "WorkspaceRules" }
+      ]
+    },
+    {
+      "goName": "keepingWire",
+      "tsName": "MessageKeeping",
+      "about": "How long a kind of conversation keeps its messages: days, 0 for good;\nedits keeps, while they are kept for good, what they said before they were\nchanged or deleted.",
+      "fields": [
+        { "goName": "Days", "jsonName": "days", "goType": "int", "tsType": "number" },
+        { "goName": "Edits", "jsonName": "edits", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "workspaceSettingsWire",
+      "tsName": "WorkspaceSettings",
+      "about": "A workspace's settings, field for field as they are kept (settings, in\nsettings.go, which says what each is).",
+      "fields": [
+        { "goName": "RealNames", "jsonName": "display_real_names", "goType": "bool", "tsType": "boolean" },
+        { "goName": "RealNamesInMentions", "jsonName": "display_real_names_in_mentions", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Emails", "jsonName": "display_email_addresses", "goType": "string", "tsType": "\"none\" | \"members\" | \"everyone\"" },
+        { "goName": "Pronouns", "jsonName": "allow_display_pronouns", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Phones", "jsonName": "display_phone_numbers", "goType": "bool", "tsType": "boolean" },
+        { "goName": "NameGuidelines", "jsonName": "custom_username_policy", "goType": "string", "tsType": "string" },
+        { "goName": "Dnd", "jsonName": "dnd_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "DndStart", "jsonName": "dnd_start_hour", "goType": "string", "tsType": "string" },
+        { "goName": "DndEnd", "jsonName": "dnd_end_hour", "goType": "string", "tsType": "string" },
+        { "goName": "JoinLeave", "jsonName": "show_join_leave", "goType": "bool", "tsType": "boolean" },
+        { "goName": "WorkflowExport", "jsonName": "workflow_export_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CanvasVersions", "jsonName": "canvas_history_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CanvasPrinting", "jsonName": "canvas_printing_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CanvasOwnerShares", "jsonName": "canvas_restricted_sharing", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CanvasUpdatesOff", "jsonName": "canvas_update_messages_disabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ListsMade", "jsonName": "lists_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ListOwnerShares", "jsonName": "list_restricted_sharing", "goType": "bool", "tsType": "boolean" },
+        { "goName": "DomainsJoin", "jsonName": "signup_by_domain", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Domains", "jsonName": "signup_domains", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "StartChannel", "jsonName": "start_channel", "goType": "string", "tsType": "string" },
+        { "goName": "Retention", "jsonName": "retention", "goType": "map[string]keepingWire", "tsType": "Partial<Record<\"public\" | \"private\" | \"dms\", MessageKeeping>> | null" },
+        { "goName": "FilesKeepDeleted", "jsonName": "files_keep_deleted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CanvasDays", "jsonName": "canvas_retention_days", "goType": "int", "tsType": "number" },
+        { "goName": "CanvasKeepDeleted", "jsonName": "canvas_keep_deleted", "goType": "bool", "tsType": "boolean" },
+        { "goName": "RetentionOverride", "jsonName": "retention_override", "goType": "string", "tsType": "\"none\" | \"member\" | \"admin\"" },
+        { "goName": "AltReminder", "jsonName": "alt_text_reminder", "goType": "string", "tsType": "string" },
+        { "goName": "AltPolicy", "jsonName": "alt_text_policy_link", "goType": "string", "tsType": "string" },
+        { "goName": "Locale", "jsonName": "locale", "goType": "string", "tsType": "string" },
+        { "goName": "Theme", "jsonName": "theme", "goType": "string", "tsType": "string" },
+        { "goName": "BlockedPreviews", "jsonName": "blocked_previews", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "AdminsGroup", "jsonName": "subteams_auto_create_admin", "goType": "bool", "tsType": "boolean" },
+        { "goName": "OwnersGroup", "jsonName": "subteams_auto_create_owner", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CallWarning", "jsonName": "warn_before_at_channel", "goType": "string", "tsType": "string" },
+        { "goName": "AutoAnswers", "jsonName": "slackbot_responses_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "StatsAdminsOnly", "jsonName": "stats_only_admins", "goType": "bool", "tsType": "boolean" },
+        { "goName": "MemberAnalytics", "jsonName": "member_analytics", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ProfileFields", "jsonName": "change_team_profile", "goType": "string", "tsType": "string" },
+        { "goName": "Publish", "jsonName": "workflow_publish", "goType": "string", "tsType": "string" },
+        { "goName": "Publishers", "jsonName": "workflow_publishers", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Webhooks", "jsonName": "workflows_webhook_trigger_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Answers", "jsonName": "workflows_export_csv_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "WorkflowEdits", "jsonName": "workflow_messages_edit", "goType": "string", "tsType": "string" },
+        { "goName": "WorkflowDeletes", "jsonName": "workflow_messages_delete", "goType": "string", "tsType": "string" },
+        { "goName": "InviteChannel", "jsonName": "invite_requests_channel", "goType": "string", "tsType": "string" },
+        { "goName": "ConnectApproval", "jsonName": "slack_connect_approval_required", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectRequests", "jsonName": "slack_connect_invite_requests", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectChannel", "jsonName": "slack_connect_requests_channel", "goType": "string", "tsType": "string" },
+        { "goName": "AppManagers", "jsonName": "app_managers", "goType": "string", "tsType": "string" },
+        { "goName": "AppManagersChosen", "jsonName": "app_managers_chosen", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "AppRequests", "jsonName": "app_requests_allowed", "goType": "bool", "tsType": "boolean" },
+        { "goName": "AppReasons", "jsonName": "app_requests_comment", "goType": "bool", "tsType": "boolean" },
+        { "goName": "AppsChannel", "jsonName": "app_requests_channel", "goType": "string", "tsType": "string" },
+        { "goName": "GuestsBuiltIn", "jsonName": "guests_builtin_commands_only", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectCanvases", "jsonName": "slack_connect_canvases", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectLists", "jsonName": "slack_connect_lists", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectFiles", "jsonName": "slack_connect_file_upload", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectDMs", "jsonName": "slack_connect_dms", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectDMsWho", "jsonName": "slack_connect_dms_who", "goType": "string", "tsType": "\"\" | \"admins\" | \"admins_and\" | \"owners\"" },
+        { "goName": "ConnectDMsChosen", "jsonName": "slack_connect_dms_chosen", "goType": "[]string", "tsType": "string[] | null" },
+        { "goName": "ConnectFindable", "jsonName": "slack_connect_discoverable", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectProfile", "jsonName": "slack_connect_profile", "goType": "string", "tsType": "\"\" | \"standard\"" },
+        { "goName": "ConnectAutoAccept", "jsonName": "slack_connect_auto_accept", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectAutoPrivate", "jsonName": "slack_connect_auto_accept_private", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ConnectGroupPrivate", "jsonName": "slack_connect_mpim_to_private", "goType": "string", "tsType": "\"\" | \"on\" | \"off\"" },
+        { "goName": "ConnectOn", "jsonName": "slack_connect_enabled", "goType": "bool", "tsType": "boolean" },
+        { "goName": "OutsideRuns", "jsonName": "slack_connect_workflows_external", "goType": "bool", "tsType": "boolean" },
+        { "goName": "OutsideConnectors", "jsonName": "slack_connect_workflows_external_connectors", "goType": "bool", "tsType": "boolean" },
+        { "goName": "TheirsRun", "jsonName": "slack_connect_workflows_members", "goType": "bool", "tsType": "boolean" },
+        { "goName": "TheirsConnectors", "jsonName": "slack_connect_workflows_members_connectors", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Starters", "jsonName": "starter_channels", "goType": "map[string]string", "tsType": "Record<string, string>", "optional": true },
+        { "goName": "ProfileHidden", "jsonName": "profile_hidden", "goType": "[]string", "tsType": "string[] | null" },
+        { "goName": "ProfileNames", "jsonName": "profile_names", "goType": "map[string]profileNamedWire", "tsType": "Record<string, ProfileNamed> | null" },
+        { "goName": "GuestPrivate", "jsonName": "guests_create_private_channels", "goType": "bool", "tsType": "boolean" },
+        { "goName": "AgentsAuto", "jsonName": "top_agents_auto_add", "goType": "bool", "tsType": "boolean" },
+        { "goName": "AgentsPinned", "jsonName": "top_agents_pinned", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "AgentsOwn", "jsonName": "top_agents_members_pin", "goType": "bool", "tsType": "boolean" },
+        { "goName": "LinkPreviews", "jsonName": "rich_link_previews", "goType": "string", "tsType": "\"all_details\" | \"limited_details\"" },
+        { "goName": "EmbeddedApps", "jsonName": "embedded_app_previews", "goType": "bool", "tsType": "boolean" },
+        { "goName": "DownloadsOff", "jsonName": "file_downloads_off", "goType": "bool", "tsType": "boolean" },
+        { "goName": "DownloadsFrom", "jsonName": "file_downloads_ips", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "DownloadsOffPhones", "jsonName": "file_downloads_off_mobile", "goType": "bool", "tsType": "boolean" }
+      ]
+    },
+    {
+      "goName": "workspaceSettingsAnswer",
+      "tsName": "WorkspaceSettingsAnswer",
+      "fields": [
+        { "goName": "Settings", "jsonName": "settings", "goType": "workspaceSettingsWire", "tsType": "WorkspaceSettings" }
+      ]
+    },
+    {
+      "goName": "workspaceDomainAnswer",
+      "tsName": "WorkspaceDomainAnswer",
+      "fields": [
+        { "goName": "Domain", "jsonName": "domain", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "accountRowWire",
+      "tsName": "AccountPermission",
+      "about": "What accounts may do, a row of the account types' table: who may, and what\nchanges it.",
+      "fields": [
+        { "goName": "Key", "jsonName": "key", "goType": "string", "tsType": "string" },
+        { "goName": "Allowed", "jsonName": "allowed", "goType": "[]string", "tsType": "string[]", "about": "The kinds that may." },
+        { "goName": "Rule", "jsonName": "rule", "goType": "string", "tsType": "string", "optional": true, "about": "What an administrator's change writes: a rule, or a setting." },
+        { "goName": "Setting", "jsonName": "setting", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Kinds", "jsonName": "editable", "goType": "[]string", "tsType": "string[]", "optional": true, "about": "The boxes it changes." }
+      ]
+    },
+    {
+      "goName": "accountTypesAnswer",
+      "tsName": "AccountTypesAnswer",
+      "fields": [
+        { "goName": "Kinds", "jsonName": "kinds", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Permissions", "jsonName": "permissions", "goType": "[]accountRowWire", "tsType": "AccountPermission[]" }
+      ]
+    },
+    {
+      "goName": "accountTypeSetAnswer",
+      "tsName": "AccountTypeSetAnswer",
+      "fields": [
+        { "goName": "Kinds", "jsonName": "kinds", "goType": "[]string", "tsType": "string[]", "about": "Those that may now." },
+        { "goName": "Permission", "jsonName": "permission", "goType": "string", "tsType": "string" }
+      ]
+    }
+  ]
+}

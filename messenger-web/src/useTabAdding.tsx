@@ -6,13 +6,17 @@
 // One there already that the conversation's people can't see yet is shared with
 // them by standing there: asked first — with what they may do with it, a canvas
 // or a list; any other file goes there on a message, which stands before its
-// tab — and not put there where it isn't to be.
+// tab — and not put there where it isn't to be. A conversation that keeps as many
+// tabs as it may says so before any of that: nothing is made, shared or said for
+// a tab that can't stand.
 import { useState } from "react";
 import { holdTyping } from "@leafen/shared-web/typedOnTheWay";
 
-import { act, acted } from "./act";
+import { act, acted, sayWhy } from "./act";
+import { callMethod } from "./api";
 import { mayShare, withOutsiders } from "./askShare";
 import { canvasFromTemplate } from "./canvas/builtInTemplates";
+import { useChannelPlaced } from "./channelNames";
 import { FileBrowse } from "./FileBrowse";
 import { GIVEN_KINDS } from "./fileKinds";
 import { FolderNameWindow, LinkWindow } from "./FolderWindows";
@@ -24,7 +28,6 @@ import * as I from "./icons";
 import { useSignedInID } from "./kept";
 import { emptyList } from "./list/templates";
 import { broadcast } from "./liveBus";
-import { useNameRules } from "./quick";
 import type { Filed } from "./readFiles";
 import type { ShareLevel } from "./ShareWithAsk";
 import { CanvasTemplates } from "./TemplateGallery";
@@ -34,6 +37,7 @@ import type { Folder } from "./useFolders";
 import type { Tab } from "./useTabs";
 import { messengerLanguage, type Words } from "./words";
 import { ChannelWorkflowAdd } from "./workflow/ChannelWorkflowAdd";
+import { EVERY, useRules } from "./workspaceRules";
 import "./tabPanes.css";
 
 export type TabAdded = "file" | "link" | "workflow" | "folder" | "template";
@@ -76,7 +80,7 @@ export function TabAddLines({ t, templates, bare, flows, help, onPick }: {
 export function useTabAdding(o: { t: Words; channel: string; ruled: boolean; where: string; names: Record<string, string>; own: string; folders: Folder[]; onMade: (view: string) => void }) {
   const { t, channel } = o;
   const me = useSignedInID();
-  const rules = useNameRules();
+  const rules = useRules(useChannelPlaced(channel) || EVERY);
   const frontline = useFrontline();
   const [picking, setPicking] = useState<"" | "canvas" | "template" | "file">("");
   const [asked, setAsked] = useState<"" | "link" | "folder" | "workflow">("");
@@ -88,6 +92,13 @@ export function useTabAdding(o: { t: Words; channel: string; ruled: boolean; whe
   const putOf = (file: Filed): Put => ({ kind: GIVEN_KINDS[file.mimetype] ?? "file", id: file.id }) as Put;
   const unseen = (put: Put) => unseenIn(put, channel, o.ruled ? "" : me);
   const made = (id: unknown, kind: Tab["type"] = "canvas") => id && o.onMade(`${kind}:${String(id)}`);
+  const room = async () => {
+    const answer = await callMethod("conversations.tabs.list", { channel });
+    // quiet: not known, the server says no as it is put there.
+    const full = answer.ok && answer.is_full === true;
+    if (full) sayWhy("too_many_tabs");
+    return !full;
+  };
   // The conversation's own canvas first; any after it stands on its own, at its
   // top.
   const create = async () => {
@@ -100,6 +111,7 @@ export function useTabAdding(o: { t: Words; channel: string; ruled: boolean; whe
   const pick = async (file: string, kind: Tab["type"]) => {
     const template = picking === "template";
     setPicking("");
+    if (!(await room())) return;
     if (!template && (await unseen({ kind, id: file }))) return setSharing({ kind, id: file });
     if (!(await mayShare("canvas", { channels: [channel] }))) return;
     if (template) {
@@ -108,12 +120,14 @@ export function useTabAdding(o: { t: Words; channel: string; ruled: boolean; whe
     } else if (await act("conversations.tabs.add", { channel, file_id: file })) made(file, kind);
   };
   const share = async ({ kind, id }: Put, level: ShareLevel) => {
+    if (!(await room())) return;
     if (!(await mayShare(kind === "file" ? "file" : "canvas", { channels: [channel] }))) return;
     if (kind === "file" && !(await act("files.share", { file: id, channel }))) return;
     if (await act("conversations.tabs.add", { channel, file_id: id, ...(kind === "file" ? {} : { access_level: level }) })) made(id, kind);
   };
   // A list made here is the conversation's people's to write.
   const createList = async () => {
+    if (!(await room())) return;
     if (!(await mayShare("canvas", { channels: [channel] }))) return;
     // Named with its channel, so a shared channel's host makes it.
     const answer = await acted("slackLists.create", { ...emptyList(t), channel_id: channel });

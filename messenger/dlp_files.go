@@ -46,7 +46,7 @@ func (service *Service) looksWait() {
 // run looks over what waits for as long as the file is open.
 func (looks *fileLooks) run() {
 	w := looks.web
-	for {
+	for w.unheld() {
 		if data := w.service.Data(); data != nil && looks.next(w.loops.ctx(), data) {
 			select {
 			case <-w.loops.over():
@@ -406,7 +406,7 @@ func (w *web) mayLeave(ctx context.Context, me caller, channel store.Channel, fi
 // alertedFile is the file an alert is of, as the administrators' list shows
 // it: one hidden with an address of their own to read it by, and a canvas's
 // words.
-func (w *web) alertedFile(ctx context.Context, data *store.Store, one store.DLPAlert, object map[string]any) error {
+func (w *web) alertedFile(ctx context.Context, data *store.Store, one store.DLPAlert, object *dlpAlertWire) error {
 	if one.File == 0 {
 		return nil
 	}
@@ -414,21 +414,21 @@ func (w *web) alertedFile(ctx context.Context, data *store.Store, one store.DLPA
 	if err != nil {
 		return goneNow(err)
 	}
-	about := map[string]any{"id": file.ID, "title": file.Title, "name": file.Name, "kind": "file"}
-	object["file"] = about
+	about := &dlpAlertedFileWire{ID: file.ID, Title: file.Title, Name: file.Name, Kind: "file"}
+	object.File = about
 	canvas := file.Filetype == store.CanvasFiletype
 	if canvas {
-		about["kind"] = "canvas"
+		about.Kind = "canvas"
 	}
 	if file.Deleted || !file.Hidden || one.ResolvedAt != 0 {
 		return nil
 	}
 	if canvas {
 		kept, err := data.CanvasOf(ctx, file.PK)
-		object["text"] = cutTo(kept.Words, maxText)
+		object.Text = cutTo(kept.Words, maxText)
 		return goneNow(err)
 	}
-	about["url_private_download"] = w.markedAddress(ctx, file, lookPath(file))
+	about.URLPrivateDownload = w.markedAddress(ctx, file, lookPath(file))
 	return nil
 }
 

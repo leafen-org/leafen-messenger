@@ -159,6 +159,21 @@ func TestAnAgentAsksBeforeItOpensToAnotherOrganization(t *testing.T) {
 	does(serviceA, admin, "admin.settings.set", map[string]string{"settings": `{"slack_connect_invite_requests":true}`})
 	asks(serviceA, member, "conversations.inviteShared", map[string]string{"channel": open, "emails": mail(admin)}, "#open", "administrator")
 	refuses(serviceA, member, "conversations.inviteSharedLink", map[string]string{"channel": open}, "restricted_action")
+
+	// An administrator's agent that approves what waits is told where it goes:
+	// the address a member asked to invite, the organization of someone met
+	// before, and once one is taken, the server it was taken on too.
+	waits := func(more map[string]string) string {
+		t.Helper()
+		more["channel"] = open
+		return does(serviceA, member, "conversations.inviteShared", more)["invite_id"].(string)
+	}
+	asks(serviceA, admin, "conversations.requestSharedInvite.approve", map[string]string{"invite_id": waits(map[string]string{"emails": "someone@far.test"})}, "#open", "someone@far.test", reads)
+	asks(serviceA, admin, "conversations.requestSharedInvite.approve", map[string]string{"invite_id": waits(map[string]string{"user_ids": outside(serviceA)})}, "#open", "Mo", "(Birch)", reads)
+	does(serviceA, admin, "admin.settings.set", map[string]string{"settings": `{"slack_connect_approval_required":true}`})
+	taken := does(serviceA, admin, "conversations.inviteShared", map[string]string{"channel": open, "emails": mail(third)})
+	does(serviceB, third, "conversations.acceptSharedInvite", map[string]string{"link": taken["url"].(string)})
+	asks(serviceA, admin, "conversations.approveSharedInvite", map[string]string{"invite_id": taken["invite_id"].(string)}, "#open", "Birch", mail(third), strings.TrimPrefix(atB, "http://"), reads)
 	does(serviceA, admin, "admin.settings.set", map[string]string{"settings": `{"slack_connect_enabled":false}`})
 	refuses(serviceA, admin, "conversations.inviteShared", byMail, "restricted_action")
 	refuses(serviceA, member, "conversations.acceptSharedInvite", map[string]string{"link": stranger.URL + "/connect/Iabc?s=x&fp=ABCD"}, "restricted_action")

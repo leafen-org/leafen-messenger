@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
@@ -80,15 +81,21 @@ func (w *web) tokenFrom(ctx context.Context, data *store.Store, app string) erro
 	if err != nil || len(ranges) == 0 {
 		return err
 	}
-	from, err := netip.ParseAddr(address)
-	if err != nil {
+	if !fromAny(address, ranges) {
 		return slackapi.Refuse("invalid_auth")
 	}
-	from = from.Unmap()
-	for _, one := range ranges {
-		if prefix, ok := tokenRange(one); ok && prefix.Contains(from) {
-			return nil
-		}
+	return nil
+}
+
+// fromAny says whether an address is one of some addresses and ranges, as
+// written; one that isn't known is in none.
+func fromAny(address string, ranges []string) bool {
+	from, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
 	}
-	return slackapi.Refuse("invalid_auth")
+	return slices.ContainsFunc(ranges, func(one string) bool {
+		prefix, ok := tokenRange(one)
+		return ok && prefix.Contains(from.Unmap())
+	})
 }

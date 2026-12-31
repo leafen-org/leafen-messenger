@@ -5,6 +5,7 @@ import type { Editor } from "@tiptap/core";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
 import { fieldEnter } from "@leafen/shared-web/fieldKeyBoundary";
+import { foldedWords, nameForm, partsSoNamedFirst } from "@leafen/shared-web/soNamed";
 import { FRESH, stepped, type Chosen } from "../chosenRow";
 import * as I from "../icons";
 import { Submenu, SubmenuRow } from "../Submenu";
@@ -26,9 +27,10 @@ export function InsertMenu(props: {
   keys: { current: ((event: KeyboardEvent) => boolean) | null };
 }) {
   const { t, editor, line } = props;
-  const wanted = props.find.trim().toLowerCase();
-  const named = (one: Insert) => !wanted || t(one.word).toLowerCase().includes(wanted) || one.key.includes(wanted);
-  const groups = props.groups.map((group) => ({ ...group, lines: group.lines.filter(named) })).filter((group) => group.lines.length > 0);
+  const wanted = nameForm(props.find);
+  const named = (one: Insert) => !wanted || foldedWords(t(one.word)).includes(wanted) || one.key.includes(wanted);
+  const groups = partsSoNamedFirst(props.groups.map((group) => [group, group.lines.filter(named)] as const), props.find, (one) => t(one.word))
+    .map(([group, lines]) => ({ ...group, lines }));
   const shown = groups.flatMap((group) => group.lines);
   // Its first line waits for Enter, lit softly; ↓, ↑ or the pointer moved choose one.
   const [chosen, setChosen] = useState<Chosen>(FRESH);

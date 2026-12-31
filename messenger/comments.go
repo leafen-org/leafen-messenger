@@ -314,7 +314,11 @@ func (w *web) mayPutIn(ctx context.Context, me caller, file store.File) error {
 	if err != nil || len(servers) == 0 {
 		return err
 	}
-	return w.refuseAcross(ctx, me, me.workspace.ID, "files")
+	places, err := fileHolds(ctx, me, file.ID)
+	if err != nil {
+		return err
+	}
+	return w.refuseAcrossAny(ctx, me, places, "files")
 }
 
 // commentChanged answers a comment as it stands and tells whoever has its
@@ -328,7 +332,7 @@ func (w *web) commentChanged(ctx context.Context, me caller, file store.File, id
 	if err != nil {
 		return nil, err
 	}
-	w.tellWatching(ctx, me, file, realtime.Event(slackapi.Fields(fileCommentEventWire{Type: fileCommentEvent, FileID: file.ID, Comment: &objects[0]})))
+	w.tellWatching(ctx, me.data, file, realtime.Event(slackapi.Fields(fileCommentEventWire{Type: fileCommentEvent, FileID: file.ID, Comment: &objects[0]})))
 	return slackapi.Answer(fileCommentAnswer{Comment: objects[0]}), nil
 }
 
@@ -340,17 +344,51 @@ func (w *web) commentsEdit(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if err != nil {
 		return nil, err
 	}
-	// Its files stay as they are, so its words may all go.
-	files, err := me.data.CommentFiles(ctx, []string{comment.ID})
+	in, err := me.data.CommentFiles(ctx, []string{comment.ID})
 	if err != nil {
 		return nil, err
 	}
-	text, blocks, err := said(call, len(files) > 0)
+	// The files it is to have, as a message's edit names them; none said, its
+	// files stay as they are. With some, its words may all go.
+	has := in[comment.ID]
+	wanted, filed, err := fileArg(call)
 	if err != nil {
 		return nil, err
 	}
-	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.EditComment(comment.ID, text, blocks, w.now()) }); err != nil {
+	left, change := len(has) > 0, (*fileChange)(nil)
+	if filed {
+		left, change = len(wanted) > 0, filesBetween(has, wanted)
+	}
+	text, blocks, err := said(call, left)
+	if err != nil {
 		return nil, err
+	}
+	if change.changes() {
+		if len(change.come) > 0 {
+			if err := w.mayPutIn(ctx, me, file); err != nil {
+				return nil, err
+			}
+		}
+		if change.picked, err = w.pickedFiles(ctx, me, change.come); err != nil {
+			return nil, err
+		}
+	}
+	if err := me.data.Write(ctx, func(writer *store.Writer) error {
+		now := w.now()
+		if err := writer.EditComment(comment.ID, text, blocks, change.changes(), me.user.PK, now); err != nil || !change.changes() {
+			return err
+		}
+		if change.came, err = completeUploads(ctx, writer, me, change.come, change.picked, now); err != nil {
+			return err
+		}
+		return writer.FilesOfComment(comment.ID, change.of(has, wanted), change.came, now)
+	}); err != nil {
+		return nil, err
+	}
+	if change != nil {
+		for _, one := range change.came {
+			w.tellFileMade(me, one, change.picked)
+		}
 	}
 	return w.commentChanged(ctx, me, file, comment.ID)
 }
@@ -376,10 +414,10 @@ func (w *web) commentsDelete(ctx context.Context, call *slackapi.Call) (slackapi
 // dropComment lets go of a comment, a thread's first with its replies, and
 // tells whoever has its file open.
 func (w *web) dropComment(ctx context.Context, me caller, file store.File, id string) error {
-	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.DeleteComment(id) }); err != nil {
+	if err := me.data.Write(ctx, func(writer *store.Writer) error { return writer.DeleteComment(id, me.user.PK, w.now()) }); err != nil {
 		return err
 	}
-	w.tellWatching(ctx, me, file, realtime.Event(slackapi.Fields(fileCommentEventWire{Type: fileCommentEvent, FileID: file.ID, Gone: id})))
+	w.tellWatching(ctx, me.data, file, realtime.Event(slackapi.Fields(fileCommentEventWire{Type: fileCommentEvent, FileID: file.ID, Gone: id})))
 	return nil
 }
 

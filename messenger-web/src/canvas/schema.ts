@@ -7,22 +7,25 @@ import { UniqueID } from "@tiptap/extension-unique-id";
 import { Link } from "@tiptap/extension-link";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { ySyncPluginKey } from "y-prosemirror";
 
+import { AppleLetters } from "./appleLetters";
 import { BookmarkCard, EmojiMark, FileCard, ImageBlock, Mention, ChannelMark, MessageCard, UserCard } from "./blocks";
 import { newID } from "./blockIDs";
+import { ByHand } from "./byHand";
 import { CheckLine } from "./checkLine";
 import { CodeCommands, CodeNames } from "./codeNames";
 import { DateNode } from "./dates";
 import { GivenMark, nameOf } from "./GivenMark";
 import { HeldLine } from "./heldLine";
 import { LineKeys } from "./lineKeys";
+import { ListKinds } from "./listKinds";
 import { PlaceholderBlock } from "./PlaceholderBlock";
 import { OwnWay } from "./ownWay";
 import { PastedLines } from "./pastedLines";
+import { PastedWhole } from "./pastedWhole";
 import { isRemote } from "./remote";
 import { TableKeys } from "./tableEdits";
-import { COLS, SINCE } from "./tableGrid";
+import { COLS, HEAD, isHead, SINCE } from "./tableGrid";
 import { tableCells, tableResizing } from "./tableSides";
 import { tablesWhole } from "./tableWhole";
 import { UnderCards } from "./underCards";
@@ -102,7 +105,9 @@ const cell = {
     rowspan: { default: 1 },
     colwidth: { default: null, parseHTML: (element: HTMLElement) => element.getAttribute("colwidth")?.split(",").map((width) => Number(width) || 0) ?? null },
     [COLS]: kept,
+    [HEAD]: kept,
   }),
+  renderHTML: ({ node, HTMLAttributes }) => [isHead(node) ? "th" : "td", HTMLAttributes, 0],
 } satisfies Partial<NodeConfig>;
 const ROLES: Record<string, string> = { table: "table", tableRow: "row", tableHeader: "header_cell", tableCell: "cell" };
 const TableRoles = Extension.create({
@@ -127,8 +132,8 @@ const TableRow = Node.create({
   parseHTML: () => [{ tag: "tr" }],
   renderHTML: () => ["tr", 0],
 });
-const TableHeader = Node.create({ ...cell, name: "tableHeader", parseHTML: () => [{ tag: "th" }], renderHTML: ({ HTMLAttributes }) => ["th", HTMLAttributes, 0] });
-const TableCell = Node.create({ ...cell, name: "tableCell", parseHTML: () => [{ tag: "td" }], renderHTML: ({ HTMLAttributes }) => ["td", HTMLAttributes, 0] });
+const TableHeader = Node.create({ ...cell, name: "tableHeader", parseHTML: () => [{ tag: "th" }] });
+const TableCell = Node.create({ ...cell, name: "tableCell", parseHTML: () => [{ tag: "td" }] });
 
 // What stands on its own as a card, and what stands in a line: each shown by
 // a component of blocks.tsx, its settings its attributes.
@@ -170,13 +175,6 @@ function inline(name: string, setting: string, view: Parameters<typeof ReactNode
   });
 }
 
-// Among those, one a person made there just now: not the document drawn
-// whole as the editor opens (binding), nor this screen's own undo.
-export const isOthers = (transaction: { getMeta: (key: typeof ySyncPluginKey) => unknown }): boolean => {
-  const meta = transaction.getMeta(ySyncPluginKey) as { isChangeOrigin?: boolean; binding?: unknown; isUndoRedoOperation?: boolean } | undefined;
-  return meta?.isChangeOrigin === true && !meta.binding && !meta.isUndoRedoOperation;
-};
-
 // The canvas's keys where the editor's own differ: ⇧⌘X strikethrough, ⇧⌘C
 // inline code, ⇧⌘> block quote, ⌥⇧⌘C code block (its ⌘⇧S, ⌘E, ⌘⇧B and ⌘⌥C stay
 // too).
@@ -201,9 +199,13 @@ export function canvasExtensions(editable: boolean): Extensions {
     Title,
     SlackKeys,
     LineKeys,
+    AppleLetters,
+    ListKinds,
     PastedLines,
+    PastedWhole,
     HeldLine,
     UnderCards,
+    ByHand,
     CodeNames,
     CodeCommands,
     // The shared document undoes and keeps its own end; links are ours.

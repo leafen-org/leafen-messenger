@@ -12,7 +12,7 @@ import { broadcast, useLive } from "./liveBus";
 import { useLastPlace, type lastPlace } from "./opensAt";
 import { keptPage, type PageState } from "./Pages";
 import type { RawChannel } from "./raw";
-import { goIn, staying } from "./phone";
+import { goIn, loadedAnew, staying } from "./phone";
 import { askView } from "./list/defaultView";
 import { useOwnLinks } from "./useOwnLinks";
 import type { useRailTabs } from "./useRailTabs";
@@ -26,6 +26,9 @@ export function useOpening() {
   }
   return at as { current: Address | null };
 }
+
+// What asks something over whatever is open.
+const asksOver = new Set<Address["kind"]>(["allow", "connect", "shortcut", "section"]);
 
 export function useGoing(o: {
   ready: boolean;
@@ -52,8 +55,8 @@ export function useGoing(o: {
   // Whether a search's results are shown, and showing again the one this tab had.
   searching: boolean;
   searchAgain: () => boolean;
-  /** Opens a conversation where none is yet; whether there is one. */
-  settle: () => boolean;
+  /** Opens a conversation where none is yet, the one named if the reader sees it; whether there is one. */
+  settle: (id?: string) => boolean;
   /** Where the reader was last. */
   last: () => ReturnType<typeof lastPlace>;
   // Goes by what asks before this hook has run (the tabs).
@@ -66,12 +69,19 @@ export function useGoing(o: {
   useLive((event) => {
     if (event.type === "asking_ended") setAsking("");
   });
+  // What the reader went to while the workspace was still being read — a new message, a tab, a search, a notification
+  // pressed — stands once it is read. Where the messenger was opened at is behind it, a step back.
+  const pressed = useRef(false), left = useRef(false), began = useRef(false);
+  if (!began.current && (page || rail.frame.tab !== "home" || o.searching || o.admin.part)) pressed.current = true;
+  if (pressed.current && o.opening.current) left.current = true;
   // Where an address leads: its conversation, the to-dos, or a message in
   // its conversation (a reply's thread open too); where the reader can't see
   // it, that is said in its place (Unseen.tsx).
   // step says the browser's back or forward leads there, not something pressed in the list beside it; taken, that the
   // reader did nothing for it.
   function go(address: Address, step = false, taken = false) {
+    // Home pressed before it is read: it opens at Home.
+    if (!o.ready && address.kind === "none") pressed.current = true;
     // What covers the conversation gives way to where the address leads.
     if (!["none", "shortcut", "section", "allow", "connect"].includes(address.kind)) o.endSearch();
     if (address.kind === "admin") return o.admin.show(address.part, address.place);
@@ -144,25 +154,37 @@ export function useGoing(o: {
     if (address.kind === "profile") broadcast({ type: "open_profile", user: address.user });
   }
   o.go.current = go;
+  // A conversation behind what the reader went to. Their direct messages, gone to before any was known, are at the one
+  // they were left at.
+  const settled = (id?: string) => (tabs.dms.on && !page ? (rail.showDmsLeft(), true) : o.settle(id));
   // With no address, where the reader was last, once there is somewhere to be.
-  const began = useRef(false);
   useLayoutEffect(() => {
     if (!o.ready || channels.length === 0 || o.opening.current || began.current) return;
     const { at, tab } = o.last();
     // On one of those tabs, as their own address opens them, just after.
-    if (tab) return void (o.opening.current = tab === "dms" ? { kind: "dms", at } : { kind: "activity" });
-    began.current = o.settle();
+    if (tab && !pressed.current) return void (o.opening.current = tab === "dms" ? { kind: "dms", at } : { kind: "activity" });
+    began.current = settled();
   }, [o.ready, channels]);
   useLastPlace(channels.find((channel) => channel.id === o.current?.id), tabs.activity.on ? "activity" : tabs.dms.on ? "dms" : undefined);
   // The address opened at, once the workspace is read; then the address
-  // follows what is open.
-  useEffect(() => {
-    if (!o.ready || channels.length === 0 || !o.opening.current) return;
+  // follows what is open. On a phone loaded anew, it and its list stand as they did.
+  const openAt = (over: boolean) => {
     const at = o.opening.current;
+    if (!o.ready || channels.length === 0 || !at || asksOver.has(at.kind) !== over) return;
     began.current = true;
-    go(at);
+    if (pressed.current && !over) {
+      o.opening.current = null;
+      settled(at.kind === "conversation" ? at.id : at.kind === "message" ? at.channel : undefined);
+      return;
+    }
+    // Opening still while it is gone to: no box takes the keys for it (focusPlaces.ts).
+    if (loadedAnew) staying(() => go(at));
+    else go(at);
     o.opening.current = null;
-  }, [o.ready, channels]);
+  };
+  // As it is drawn, so that nothing is pressed in between that it would take away; what is asked over it, once whoever asks is there.
+  useLayoutEffect(() => openAt(false), [o.ready, channels]);
+  useEffect(() => openAt(true), [o.ready, channels]);
   // One the reader comes to see while it is said that they can't (added to it) opens where that is said, on a phone behind the
   // list they went back to.
   const seeUnseen = (at: Extract<PageState, { kind: "unseen" }>, id: string) =>
@@ -188,7 +210,8 @@ export function useGoing(o: {
     if (tabs.tools.on) return toolsPath(team, tabs.tools.open);
     if (tabs.activity.on) return addressPath(team, "activity");
     if (page?.kind === "given") return (page.view.startsWith("list:") ? listPath : canvasPath)(team, page.view.slice(page.view.indexOf(":") + 1));
-    if (tabs.dms.on) return addressPath(team, "dms");
+    // The direct messages opened before any was known: once one is beside their list.
+    if (tabs.dms.on) return o.current || page ? addressPath(team, "dms") : null;
     if (tabs.files.on) return addressPath(team, "files");
     if (kept) return homePath(team);
     if (page?.kind === "unseen") return addressPath(team, page.id);
@@ -199,7 +222,7 @@ export function useGoing(o: {
   // An agent's page comes and goes with its work.
   const tab = o.current && path === addressPath(team, o.current.id) && o.view !== "messages" && !o.view.startsWith("agent:") ? o.view : undefined;
   const spot: Spot = { ...(kept && (path === homePath(team) || path === addressPath(team, "dms")) && { page: kept }), ...(beside && o.current && { at: o.current.id }), ...(tab && { tab }) };
-  useAddress(path, spot, go);
+  useAddress(path, spot, go, left);
   useNoticeAddress(go);
   useOwnLinks(go);
   return go;

@@ -4,6 +4,7 @@
 // beside it (narrow: its header's bell and search in its ⋮ there).
 import { useContext, useEffect, useMemo, useState } from "react";
 
+import { useActsIn } from "./adminPlaces";
 import { acts, useChannelRules } from "./channelRules";
 import { useSettingUp } from "./channelTemplates/setting";
 import { SettingUp, TemplatesHere } from "./channelTemplates/SettingUp";
@@ -48,6 +49,10 @@ import { ChannelWorkflows } from "./workflow/ChannelWorkflows";
 import { FeaturedBox } from "./workflow/FeaturedBox";
 
 export function ConversationView(props: FrameProps & { current: Conversation; app: ReturnType<typeof useAppPlace>; narrow?: boolean }) {
+  return <ScreenBoundary t={props.t} of={props.current.id}><OpenConversation {...props} /></ScreenBoundary>;
+}
+
+function OpenConversation(props: FrameProps & { current: Conversation; app: ReturnType<typeof useAppPlace>; narrow?: boolean }) {
   const { t, language, me, current, names, actions, thread, onSend, app, messages } = props;
   const people = useContext(PeopleContext);
   // The open channel's apps (their bots), counted apart from its people.
@@ -61,7 +66,7 @@ export function ConversationView(props: FrameProps & { current: Conversation; ap
   const split = props.split;
   // An app one talks with: its conversation stands in the messages' place.
   const talking = Boolean(app.info?.assistant) && app.tab === "messages";
-  const talk = useTalk(app.info, talking, current.id, thread?.parent.ts, actions.onThread);
+  const talk = useTalk(app.info, talking, current.id, thread?.parent.ts, actions.onThread, props.narrow);
   // Whom a message may name: the people (callable.ts), and the apps' bots.
   const callable = useCallable(props.people, current);
   const mentionable = useMemo(
@@ -75,8 +80,8 @@ export function ConversationView(props: FrameProps & { current: Conversation; ap
   );
   const left = useLeft(current);
   const rules = useChannelRules(current.id);
-  const brings = useChannelMay();
-  const unsends = useDeletesOwn(me?.id ?? "");
+  const brings = useChannelMay(useActsIn(current.id));
+  const unsends = useDeletesOwn(me?.id ?? "", current.id);
   // Another organization's channel, taken but not approved there yet: nothing of it is here, and nothing is said in it.
   const waiting = current.kind === "channel" && !current.archived && props.channels.some((one) => one.id === current.id && one.waits);
   const archived = useArchived(current);
@@ -145,7 +150,7 @@ export function ConversationView(props: FrameProps & { current: Conversation; ap
       )}
       {app.info && <AppTabs t={t} info={app.info} tab={app.tab} onTab={app.setTab} />}
       {app.info && app.tab === "home" ? (
-        <AppHome t={t} info={app.info} />
+        <ScreenBoundary t={t} of={app.info.id}><AppHome t={t} info={app.info} /></ScreenBoundary>
       ) : app.info && app.tab === "about" ? (
         <AppAbout t={t} info={app.info} bot={{ id: current.kind === "dm" ? current.person.id : "", name: channelName }} />
       ) : app.info && app.tab === "history" ? (
@@ -155,13 +160,14 @@ export function ConversationView(props: FrameProps & { current: Conversation; ap
       ) : isGiven(props.view) ? (
         props.given?.(props.view)
       ) : props.view.startsWith("agent:") ? (
-        <AgentViewPane t={t} channel={current.id} view={props.view.slice("agent:".length)} />
+        <ScreenBoundary t={t} of={props.view}><AgentViewPane t={t} channel={current.id} view={props.view.slice("agent:".length)} /></ScreenBoundary>
       ) : props.view.startsWith("folder:") || props.view.startsWith("file:") ? (
-        <TopPane {...{ t, language, names }} me={me?.id ?? ""} channel={current.id} ruled={current.kind === "channel"} where={said} view={props.view} changes={mayChange} onGone={() => props.onView?.("messages")} />
+        <TopPane {...{ t, language, names }} me={me?.id ?? ""} channel={current.id} ruled={current.kind === "channel"} where={said} view={props.view}
+          changes={mayChange && rules.mayPost} onGone={() => props.onView?.("messages")} />
       ) : props.view === "workflows" ? (
         <ChannelWorkflows t={t} language={language} channel={current.id} changes={mayChange && acts(rules, "can_manage_workflows")} names={names} people={props.people} channels={props.channels} />
       ) : props.view === "files" ? (
-        <FilesPane t={t} language={language} channel={current.id} changes={mayChange} where={current.kind === "channel" ? current.name : undefined} names={names} me={me?.id ?? ""} />
+        <FilesPane t={t} language={language} channel={current.id} changes={mayChange && rules.mayPost} where={current.kind === "channel" ? current.name : undefined} names={names} me={me?.id ?? ""} />
       ) : props.view === "pins" ? (
         <PinnedPane t={t} language={language} channel={current.id} pinned={props.pinned} actions={actions} names={names} />
       ) : setting ? (
@@ -210,7 +216,7 @@ export function ConversationView(props: FrameProps & { current: Conversation; ap
             lastMine={props.messages.at(-1)?.user === me?.id ? props.messages.at(-1)?.ts : undefined} />
         )}
         {coded && <CodeChannelBar key={`bar ${coded}`} t={t} channel={coded} info={code} inside />}{current.kind === "channel" && <ShareLinkBand t={t} channel={current.id} />}
-        {app.info?.agent && <ScreenBoundary t={t} card><AgentIntro t={t} info={app.info} onAsk={(words) => void onSend?.(words)} /></ScreenBoundary>}
+        {app.info?.agent && <ScreenBoundary t={t} card><AgentIntro t={t} info={app.info} beside={props.narrow} onAsk={(words) => void onSend?.(words)} /></ScreenBoundary>}
         {/* A conversation that features workflows has their buttons in the box's place (FeaturedBox.tsx). */}
         <FeaturedBox key={drawnBy(current.id)} t={t} channel={edited ? "" : current.id} drafted={Boolean(props.drafts?.[`${current.id}|`])}>
           {(pressed) => (

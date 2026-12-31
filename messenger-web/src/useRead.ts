@@ -28,7 +28,7 @@ export type Read<T> = {
   // Every item to the end, for what is done to all of them ("모두 선택"); null
   // when a page couldn't be read — never some of them as all.
   whole: () => Promise<T[] | null>;
-  // Changes what is shown; done twice where an answer has it already.
+  // Changes what is shown, and how many there are by what it takes out or puts in; done twice where an answer has it already.
   put: (how: (now: T[]) => T[]) => void;
   // How many there are in all, when the answer says; more: at least that many.
   total: number;
@@ -86,13 +86,15 @@ export function useRead<T>(key: string, read: (cursor: string) => Promise<Page<T
       // A page past the first adds what isn't there yet: what moved onto it
       // since is shown once.
       const had = new Set(old.items.map(keyOf));
+      const all = cursor ? [...old.items, ...got.items.filter((item) => !had.has(keyOf(item)))] : got.items;
+      const items = reading.so(all);
       return {
-        items: reading.so(cursor ? [...old.items, ...got.items.filter((item) => !had.has(keyOf(item)))] : got.items),
+        items,
         known: true,
         reading: false,
         why: "",
         next: got.next,
-        total: got.total ?? old.total,
+        total: got.total === undefined ? old.total : got.total + items.length - all.length,
         more: got.more ?? false,
       };
     });
@@ -119,7 +121,7 @@ export function useRead<T>(key: string, read: (cursor: string) => Promise<Page<T
       const all = got.next && old.items.length > got.items.length ? joined(old.items, got.items) : got.items;
       const next = all.length > got.items.length ? old.next : got.next;
       const items = reading.so(all);
-      setNow({ items, known: true, reading: false, why: "", next, total: got.total ?? old.total, more: got.more ?? false });
+      setNow({ items, known: true, reading: false, why: "", next, total: got.total === undefined ? old.total : got.total + items.length - all.length, more: got.more ?? false });
       return items;
     }
     // Reading meanwhile, so the list's end doesn't read on a page of the
@@ -175,7 +177,10 @@ export function useRead<T>(key: string, read: (cursor: string) => Promise<Page<T
     again: () => void page(state.current.known ? state.current.next : ""),
     reload: soon,
     whole: () => reload(true),
-    put: (how) => (did(how), setNow((old) => ({ ...old, items: how(old.items) }))),
+    put: (how) => (did(how), setNow((old) => {
+      const items = how(old.items);
+      return { ...old, items, total: Math.max(0, old.total + items.length - old.items.length) };
+    })),
     total: now.total,
     more: now.more,
   };

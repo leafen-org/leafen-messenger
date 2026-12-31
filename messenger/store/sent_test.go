@@ -134,14 +134,14 @@ func TestSentListsEveryPlaceToTheEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = store.Write(ctx, func(w *Writer) error {
-		if err := w.Delete(channels["place-aa"].PK, busyNewest, at); err != nil {
+		if err := w.Delete(channels["place-aa"].PK, busyNewest, 0, at); err != nil {
 			return err
 		}
 		var only int64
 		if err := w.row(`SELECT latest_ts FROM sent_places WHERE user = ? AND conversation = ?`, me.PK, channels["place-ab"].PK).Scan(&only); err != nil {
 			return err
 		}
-		return w.Delete(channels["place-ab"].PK, only, at)
+		return w.Delete(channels["place-ab"].PK, only, 0, at)
 	})
 	if err != nil {
 		t.Fatal(err)

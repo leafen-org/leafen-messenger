@@ -9,11 +9,11 @@ import (
 // which no later edit goes into: before a change that empties cells. It answers
 // which, and the list's items, those put away with them.
 func (w *Writer) KeepStanding(file File, list List) (int64, []ListItem, error) {
-	state, err := w.standing(file.PK, list)
+	state, err := w.standing(file.PK, list, false)
 	if err != nil {
 		return 0, nil, err
 	}
-	version, err := w.keepVersion(file.PK, state)
+	version, err := w.keepVersion(file.PK, list, func() (ListState, error) { return state, nil })
 	if err != nil {
 		return 0, nil, err
 	}

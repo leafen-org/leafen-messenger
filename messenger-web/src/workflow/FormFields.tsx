@@ -18,8 +18,6 @@ export function FormFields(props: {
   answers: Record<string, unknown>;
   // The questions left out that can't be.
   missing?: Set<string>;
-  // Those that must be answered are marked, as the form's maker looks at it.
-  mustShown?: boolean;
   people: Choice[];
   channels: Choice[];
   onAnswer: (id: string, value: unknown) => void;
@@ -29,8 +27,8 @@ export function FormFields(props: {
     <div className="m-wf-form-fields">
       {props.questions.map((question) => (
         <div key={question.id} className="m-wf-field" aria-invalid={props.missing?.has(question.id) || undefined}>
-          {/* No mark on what must be answered, "(옵션)" on what needn't. */}
-          <span><bdi>{question.label}</bdi>{props.mustShown && question.required && <small className="m-wf-must" title={t("wfRequired")}>*</small>}{!question.required && <small> {t("formOptional")}</small>}</span>
+          {/* No mark on what must be answered, a word on what needn't. */}
+          <span><bdi>{question.label}</bdi>{!question.required && <small> {t("formOptional")}</small>}</span>
           <Answer {...props} question={question} value={props.answers[question.id]} onChange={(value) => props.onAnswer(question.id, value)} />
           {question.hint && <small className="m-dim">{question.hint}</small>}
           {props.missing?.has(question.id) && <small className="m-wf-missing" role="alert">{t("wfPleaseAnswer")}</small>}

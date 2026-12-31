@@ -5,7 +5,6 @@
 // whether what it missed is tried again for a day.
 import { useEffect, useState } from "react";
 
-import { fieldEnter } from "@leafen/shared-web/fieldKeyBoundary";
 import * as I from "../../icons";
 import { EVENT_SCOPES, withEventScopes } from "../eventScopes";
 import type { Manifest } from "../model";
@@ -13,39 +12,7 @@ import { Tokens } from "./Install";
 import { DelayedEvents, Pkce, RevokeAll } from "./OauthMore";
 import { TokenRanges } from "./TokenRanges";
 import { Part, Switch, useAppCall, useManifestSave, type PageProps } from "./parts";
-
-/** A list of words kept in the manifest — scopes, events, addresses —, each
- * taken out by its own button, one more added by typing it; one that must
- * stay (kept) can't be taken out. */
-function Words({ t, label, words, off, onChange, placeholder, kept }: {
-  t: PageProps["t"]; label: string; words: string[]; off: boolean; placeholder?: string; onChange: (words: string[]) => void; kept?: (word: string) => boolean;
-}) {
-  const [typed, setTyped] = useState("");
-  const add = () => {
-    const word = typed.trim();
-    if (word && !words.includes(word)) onChange([...words, word]);
-    setTyped("");
-  };
-  return (
-    <div className="m-app-words">
-      {words.length > 0 ? (
-        <ul className="m-app-word-list">
-          {words.map((word) => (
-            <li key={word}>
-              <code>{word}</code>
-              <button type="button" className="m-icon-button" aria-label={t("orgPlaceTakeOut", { workspace: word })} disabled={off || kept?.(word)}
-                onClick={() => onChange(words.filter((one) => one !== word))}><I.Trash size={14} /></button>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="m-dim">{t("appListEmpty")}</p>}
-      <div className="m-app-row">
-        <input aria-label={label} value={typed} placeholder={placeholder} onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => fieldEnter(event) && (event.preventDefault(), add())} />
-        <button type="button" className="m-plain" disabled={off || !typed.trim()} onClick={add}>{label}</button>
-      </div>
-    </div>
-  );
-}
+import { WordList } from "./WordList";
 
 export function Permissions(props: PageProps) {
   const { t, app } = props;
@@ -76,11 +43,11 @@ export function Permissions(props: PageProps) {
       <Part title={t("appScopes")} help={t("appScopesHelp")}>
         <h3>{t("appBotScopes")}</h3>
         <p className="m-dim">{t("appBotScopesHelp")}</p>
-        <Words t={t} label={t("appScopeAdd")} words={oauth.scopes?.bot ?? []} off={going} kept={needed(heard?.bot_events)}
+        <WordList t={t} label={t("appScopeAdd")} words={oauth.scopes?.bot ?? []} off={going} kept={needed(heard?.bot_events)}
           onChange={(scopes) => setOauth((now) => ({ ...now, scopes: { ...now.scopes, bot: scopes } }))} />
         <h3>{t("appUserScopes")}</h3>
         <p className="m-dim">{t("appUserScopesHelp")}</p>
-        <Words t={t} label={t("appScopeAdd")} words={oauth.scopes?.user ?? []} off={going} kept={needed(heard?.user_events)}
+        <WordList t={t} label={t("appScopeAdd")} words={oauth.scopes?.user ?? []} off={going} kept={needed(heard?.user_events)}
           onChange={(scopes) => setOauth((now) => ({ ...now, scopes: { ...now.scopes, user: scopes } }))} />
       </Part>
       <Connections {...props} />
@@ -97,7 +64,7 @@ function Redirects({ t, saved, going, onSave }: { t: PageProps["t"]; saved: stri
   useEffect(() => setUrls(saved), [was]);
   return (
     <Part title={t("appRedirects")} help={t("appRedirectsHelp")}>
-      <Words t={t} label={t("appRedirectAdd")} words={urls} off={going} placeholder="https://" onChange={setUrls} />
+      <WordList t={t} label={t("appRedirectAdd")} words={urls} off={going} placeholder="https://" onChange={setUrls} />
       <div className="m-app-buttons"><button type="button" className="m-green" disabled={going || !changed} onClick={() => onSave(urls)}>{t("appRedirectsSave")}</button></div>
     </Part>
   );
@@ -166,13 +133,13 @@ export function Events(props: PageProps) {
         <>
           <DelayedEvents {...props} />
           <Part title={t("appBotEvents")} help={t("appBotEventsHelp")}>
-            <Words t={t} label={t("appEventAdd")} words={heard.bot_events ?? []} off={going} onChange={(events) => setEvents("bot", events)} />
+            <WordList t={t} label={t("appEventAdd")} words={heard.bot_events ?? []} off={going} onChange={(events) => setEvents("bot", events)} />
           </Part>
           <Part title={t("appUserEvents")} help={t("appUserEventsHelp")}>
-            <Words t={t} label={t("appEventAdd")} words={heard.user_events ?? []} off={going} onChange={(events) => setEvents("user", events)} />
+            <WordList t={t} label={t("appEventAdd")} words={heard.user_events ?? []} off={going} onChange={(events) => setEvents("user", events)} />
           </Part>
           <Part title={t("appUnfurlDomains")} help={t("appUnfurlDomainsHelp")}>
-            <Words t={t} label={t("appUnfurlAdd")} words={app.manifest.features?.unfurl_domains ?? []} off={going} placeholder="example.com"
+            <WordList t={t} label={t("appUnfurlAdd")} words={app.manifest.features?.unfurl_domains ?? []} off={going} placeholder="example.com"
               onChange={(domains) => void save((manifest) => {
                 manifest.features = { ...manifest.features, unfurl_domains: domains.length ? domains : undefined };
               })} />

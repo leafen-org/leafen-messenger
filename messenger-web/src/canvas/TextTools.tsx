@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
 import * as I from "../icons";
-import { Catch } from "../Under";
+import { Menu } from "../Under";
 import type { Word, Words } from "../words";
+import { isByHand } from "./byHand";
 import { holdNames, inCode } from "./codeNames";
 import { sectionAt } from "./useBlockOver";
 
@@ -39,10 +40,10 @@ const TOOLS = "canvasTextTools";
 // The words a link is being put on look it already (canvas.css).
 const LINKING = "m-linking";
 
-/** Whether the bar stands over the words chosen in a canvas. */
+/** Whether the bar stands over the words chosen in a canvas: not over a table's row or column, which its hand has a menu for. */
 export function toolsOver(editor: Editor): boolean {
   const { doc, selection: { from, to } } = editor.state;
-  return editor.isEditable && from !== to && !editor.isActive("title") && doc.textBetween(from, to, " ").trim() !== "";
+  return editor.isEditable && !isByHand(editor.state) && from !== to && !editor.isActive("title") && doc.textBetween(from, to, " ").trim() !== "";
 }
 
 export function TextTools({ t, editor, linking, onComment, onReact, onVariable }: {
@@ -134,13 +135,12 @@ export function TextTools({ t, editor, linking, onComment, onReact, onVariable }
           <>
             <span className="m-menu-holder">
               <button type="button" className="m-canvas-kind" aria-expanded={kinds} onClick={() => setKinds(!kinds)}>{t(on.kind)} <I.Caret size={10} /></button>
-              {kinds && <Catch onClose={() => setKinds(false)} />}
               {kinds && (
-                <div className="m-menu" role="menu">
+                <Menu onClose={() => setKinds(false)}>{() => <>
                   {KINDS.map(([word, , run]) => (
                     <button key={word} type="button" role="menuitemradio" aria-checked={on.kind === word} onClick={() => (setKinds(false), run(editor))}><span>{t(word)}</span></button>
                   ))}
-                </div>
+                </>}</Menu>
               )}
             </span>
             <span className="m-composer-sep" />

@@ -19,36 +19,36 @@ import (
 // for. They read the same days the analytics pages do (analytics.go).
 
 func (w *web) registerAnalyticsActivity(api *slackapi.API) {
-	api.Handle("admin.analytics.members.activity", reading(w.membersActivity))
-	api.Handle("admin.analytics.channels.activity", reading(w.channelsActivity))
-	api.Handle("admin.analytics.messages.activity", reading(w.messagesActivity))
+	api.Handle(adminAnalyticsMembersActivityMethod, reading(w.membersActivity))
+	api.Handle(adminAnalyticsChannelsActivityMethod, reading(w.channelsActivity))
+	api.Handle(adminAnalyticsMessagesActivityMethod, reading(w.messagesActivity))
 }
 
 // activityDay is the day a call asks about, and the days there are data
 // for: from the first day anything was used up to yesterday.
-func (w *web) activityDay(ctx context.Context, me caller, call *slackapi.Call) (day int64, dates map[string]any, err error) {
+func (w *web) activityDay(ctx context.Context, me caller, call *slackapi.Call) (day int64, dates activityDatesWire, err error) {
 	last := w.lastWholeDay()
 	first, err := me.data.FirstUseDay(ctx)
 	if err != nil {
-		return 0, nil, err
+		return 0, dates, err
 	}
 	if first == 0 || first > last {
 		first = last
 	}
-	dates = map[string]any{"start_date": dayText(first), "end_date": dayText(last)}
+	dates = activityDatesWire{StartDate: dayText(first), EndDate: dayText(last)}
 	day = last
 	if words := arg(call, "date"); words != "" {
 		at, err := time.Parse(dayLayout, words)
 		if err != nil {
-			return 0, nil, slackapi.Refuse("invalid_arguments")
+			return 0, dates, slackapi.Refuse("invalid_arguments")
 		}
 		day = store.Day(at)
 	}
 	if day > last {
-		return 0, nil, slackapi.Refuse("data_not_available_for_date")
+		return 0, dates, slackapi.Refuse("data_not_available_for_date")
 	}
 	if day < first {
-		return 0, nil, slackapi.Refuse("date_before_created_date")
+		return 0, dates, slackapi.Refuse("date_before_created_date")
 	}
 	return day, dates, nil
 }
@@ -112,7 +112,7 @@ func (w *web) membersActivity(ctx context.Context, call *slackapi.Call) (slackap
 	if err != nil {
 		return nil, err
 	}
-	members := []map[string]any{}
+	members := []memberActivityWire{}
 	for pk, one := range people {
 		if (len(kinds) > 0 && !roles[one.Role]) || (len(only) > 0 && !slices.Contains(only, one.ID)) {
 			continue
@@ -126,15 +126,14 @@ func (w *web) membersActivity(ctx context.Context, call *slackapi.Call) (slackap
 		if use.Days > 0 {
 			active = 1
 		}
-		members = append(members, map[string]any{"user_id": one.ID, "team_id": me.workspace.ID, "enterprise_id": me.workspace.Org,
-			"date_created": one.JoinedAt, "account_type": roleWords[one.Role], "is_admin": isAdmin(one.Role), "is_owner": one.Role == "owner" || one.Role == "primary_owner",
-			"is_primary_owner": one.Role == "primary_owner", "is_restricted": one.Role == "multi_channel_guest", "is_ultra_restricted": one.Role == "single_channel_guest",
-			"date_last_active": use.Clients.LastActive, "active_day_count": active, "message_count": use.Posted, "reaction_count": use.Reacted,
-			"files_added_count": use.Files, "ai_usage_count": 0})
+		members = append(members, memberActivityWire{UserID: one.ID, TeamID: me.workspace.ID, EnterpriseID: me.workspace.Org,
+			DateCreated: one.JoinedAt, AccountType: roleWords[one.Role], IsAdmin: isAdmin(one.Role), IsOwner: one.Role == "owner" || one.Role == "primary_owner",
+			IsPrimaryOwner: one.Role == "primary_owner", IsRestricted: one.Role == "multi_channel_guest", IsUltraRestricted: one.Role == "single_channel_guest",
+			DateLastActive: use.Clients.LastActive, ActiveDayCount: active, MessageCount: use.Posted, ReactionCount: use.Reacted, FilesAddedCount: use.Files})
 	}
-	sort.Slice(members, func(a, b int) bool { return members[a]["user_id"].(string) < members[b]["user_id"].(string) })
-	shown, next := activityAfter(members, "user_id", after, limit)
-	return activityAnswer(day, dates, "members", shown, len(members), next), nil
+	sort.Slice(members, func(a, b int) bool { return members[a].UserID < members[b].UserID })
+	shown, next := activityAfter(members, func(one memberActivityWire) string { return one.UserID }, after, limit)
+	return slackapi.Answer(membersActivityAnswer{Date: dayText(day), AvailableDateRange: dates, Members: shown, TotalCount: len(members), ResponseMetadata: moreAfter(next)}), nil
 }
 
 func (w *web) channelsActivity(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -177,15 +176,15 @@ func (w *web) channelsActivity(ctx context.Context, call *slackapi.Call) (slacka
 	if err != nil {
 		return nil, err
 	}
-	channels := []map[string]any{}
+	channels := []channelActivityWire{}
 	for _, channel := range all {
 		if (privacy != "all" && channel.Kind != privacy) || (len(only) > 0 && !slices.Contains(only, channel.ID)) {
 			continue
 		}
 		use := used[channel.PK]
-		channels = append(channels, map[string]any{"channel_id": channel.ID, "team_id": me.workspace.ID, "message_count": max(written[channel.PK], use.Posted),
-			"member_message_count": use.Posted, "members_who_posted_count": use.Posters, "reaction_count": use.Reactions,
-			"members_who_reacted_count": use.Reactors, "members_who_viewed_count": use.Viewers})
+		channels = append(channels, channelActivityWire{ChannelID: channel.ID, TeamID: me.workspace.ID, MessageCount: max(written[channel.PK], use.Posted),
+			MemberMessageCount: use.Posted, MembersWhoPosted: use.Posters, ReactionCount: use.Reactions,
+			MembersWhoReacted: use.Reactors, MembersWhoViewed: use.Viewers})
 	}
 	// A channel named that is none of the workspace's channels is refused,
 	// as the Web API refuses an ID that isn't one.
@@ -194,32 +193,33 @@ func (w *web) channelsActivity(ctx context.Context, call *slackapi.Call) (slacka
 			return nil, slackapi.Refuse("invalid_arguments")
 		}
 	}
-	shown, next := activityAfter(channels, "channel_id", after, limit)
-	return activityAnswer(day, dates, "channels", shown, len(channels), next), nil
+	shown, next := activityAfter(channels, func(one channelActivityWire) string { return one.ChannelID }, after, limit)
+	return slackapi.Answer(channelsActivityAnswer{Date: dayText(day), AvailableDateRange: dates, Channels: shown, TotalCount: len(channels), ResponseMetadata: moreAfter(next)}), nil
 }
 
 // activityAfter is a page of rows in their IDs' order: those after the
 // cursor's ID, as many as the limit, and the cursor of the page after it
 // ("" for none).
-func activityAfter(rows []map[string]any, key, after string, limit int) ([]map[string]any, string) {
+func activityAfter[Row any](rows []Row, id func(Row) string, after string, limit int) ([]Row, string) {
 	start := 0
 	if after != "" {
-		start = sort.Search(len(rows), func(at int) bool { return rows[at][key].(string) > after })
+		start = sort.Search(len(rows), func(at int) bool { return id(rows[at]) > after })
 	}
 	end := min(start+limit, len(rows))
 	next := ""
 	if end < len(rows) {
-		next = rows[end-1][key].(string)
+		next = id(rows[end-1])
 	}
 	return rows[start:end], next
 }
 
-func activityAnswer(day int64, dates map[string]any, name string, rows []map[string]any, total int, next string) slackapi.Result {
-	answer := slackapi.Result{"date": dayText(day), "available_date_range": dates, name: rows, "total_count": total}
-	if next != "" {
-		answer["response_metadata"] = map[string]any{"next_cursor": next}
+// moreAfter says where the next page begins, "" for the last one, which says
+// nothing of it.
+func moreAfter(next string) *conversationsCursorWire {
+	if next == "" {
+		return nil
 	}
-	return answer
+	return &conversationsCursorWire{NextCursor: next}
 }
 
 // messagesActivity is what became of a channel's messages written between
@@ -273,17 +273,11 @@ func (w *web) messagesActivity(ctx context.Context, call *slackapi.Call) (slacka
 	if len(found) > limit {
 		found, next = found[:limit], store.TS(found[limit-1].TS)
 	}
-	activities := []map[string]any{}
+	activities := []messageActivityWire{}
 	for _, one := range found {
-		activities = append(activities, map[string]any{"channel_id": channel.ID, "timestamp": store.TS(one.TS),
-			"unique_user_reactions_count": one.Reactors, "unique_user_shares_count": one.Sharers, "unique_user_views_count": one.Views,
-			"unique_user_clicks_count": 0, "unique_views_client": map[string]any{"desktop_views_count": one.Desktop, "mobile_views_count": one.Mobile, "web_views_count": one.Views - one.Desktop - one.Mobile},
-			"unique_stats_by_department": []any{},
-			"unique_stats_by_org":        []map[string]any{{"team_id": me.workspace.ID, "views": one.Views, "reactions": one.Reactors, "shares": one.Sharers, "clicks": 0}}})
+		activities = append(activities, messageActivityWire{ChannelID: channel.ID, Timestamp: store.TS(one.TS), Reactions: one.Reactors, Shares: one.Sharers, Views: one.Views,
+			ViewsClient: messageViewsWire{Desktop: one.Desktop, Mobile: one.Mobile, Web: one.Views - one.Desktop - one.Mobile}, ByDepartment: []string{},
+			ByOrg: []messageOrgStatsWire{{TeamID: me.workspace.ID, Views: one.Views, Reactions: one.Reactors, Shares: one.Sharers}}})
 	}
-	answer := slackapi.Result{"message_activities": activities}
-	if next != "" {
-		answer["response_metadata"] = map[string]any{"next_cursor": next}
-	}
-	return answer, nil
+	return slackapi.Answer(messagesActivityAnswer{MessageActivities: activities, ResponseMetadata: moreAfter(next)}), nil
 }

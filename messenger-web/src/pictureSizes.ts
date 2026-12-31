@@ -29,7 +29,8 @@ export function usePictureSizes() {
     /** It came: how large it is, where that wasn't known. */
     came: (file: ShownFile, event: Drawn) => {
       const size = sizeIn(event);
-      if (sizeOf(file) || !size[0] || !size[1]) return;
+      // One that stays came as its colours alone (fileStays.ts), smaller than it is.
+      if (file.stays === "all" || sizeOf(file) || !size[0] || !size[1]) return;
       seen.set(file.id, size);
       setSeen((times) => times + 1);
     },

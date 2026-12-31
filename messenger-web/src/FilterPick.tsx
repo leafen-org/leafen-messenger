@@ -2,13 +2,16 @@
 // choices under it — found by name where there are many (find) —, one at a
 // time; the one chosen pressed again lets it go.
 import { useState, type ReactNode } from "react";
+import { foundByName } from "@leafen/shared-web/soNamed";
 
 import * as I from "./icons";
+import { Namesake } from "./Namesake";
 import { Under } from "./Under";
 import type { Words } from "./words";
 import "./huddle/huddlesPage.css";
 
-export type Pickable = { id: string; name: string; mark?: ReactNode };
+/** who: the person it is, told from another of their name. */
+export type Pickable = { id: string; name: string; mark?: ReactNode; who?: string };
 
 export function FilterPick({ t, label, icon, find, options, value, onPick }: {
   t: Words; label: string; icon?: ReactNode; find?: string; options: Pickable[]; value: string; onPick: (id: string) => void;
@@ -16,8 +19,7 @@ export function FilterPick({ t, label, icon, find, options, value, onPick }: {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
   const chosen = value ? options.find((one) => one.id === value) : undefined;
-  const wanted = typed.trim().toLowerCase();
-  const shown = options.filter((one) => !wanted || one.name.toLowerCase().includes(wanted)).slice(0, 50);
+  const shown = foundByName(options, typed, (one) => one.name).slice(0, 50);
   const close = () => (setOpen(false), setTyped(""));
   return (
     <span className="m-menu-holder">
@@ -37,7 +39,7 @@ export function FilterPick({ t, label, icon, find, options, value, onPick }: {
           {shown.map((one) => (
             <button key={one.id} type="button" role="menuitemradio" aria-checked={value === one.id} onClick={() => (close(), onPick(value === one.id ? "" : one.id))}>
               {one.mark && <span className="m-quick-icon">{one.mark}</span>}
-              <span>{one.name}</span>
+              <span>{one.name}{one.who && <> <Namesake id={one.who} /></>}</span>
               {value === one.id && <I.Check size={16} />}
             </button>
           ))}

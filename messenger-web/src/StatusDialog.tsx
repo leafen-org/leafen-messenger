@@ -407,7 +407,7 @@ export function StatusDialog(props: { t: Words; language: string; workspace: str
           {(times.why || refusal) && <p className="m-field-error" role="alert">{times.why || refusal}</p>}
           <div className="m-modal-buttons">
             {props.user.is_admin && (
-              <button type="button" className="m-link-button m-status-presets" onClick={() => (props.onClose(), broadcast({ type: "open_admin", part: "customize" }))}>
+              <button type="button" className="m-link-button m-status-presets" onClick={() => (props.onClose(), broadcast({ type: "open_admin", part: "customize", own: true }))}>
                 {t("statusPresetsEdit", { workspace: props.workspace })}
               </button>
             )}

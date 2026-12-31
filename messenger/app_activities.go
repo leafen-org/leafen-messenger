@@ -24,8 +24,8 @@ import (
 // or its own token; the organization's administrators ask of any app.
 
 func (w *web) registerAppActivities(api *slackapi.API) {
-	api.Handle("apps.activities.list", reading(w.appActivities(false)))
-	api.Handle("admin.apps.activities.list", reading(w.appActivities(true)))
+	api.Handle(appsActivitiesListMethod, reading(w.appActivities(false)))
+	api.Handle(adminAppsActivitiesListMethod, reading(w.appActivities(true)))
 }
 
 var logLevels = []string{"trace", "debug", "info", "warn", "error", "fatal"}
@@ -101,17 +101,20 @@ func (w *web) appActivities(admin bool) func(context.Context, *slackapi.Call) (s
 			asked.componentOf(ctx, me.data)
 		}
 		if len(apps) == 0 {
-			return slackapi.Result{"activities": []map[string]any{}, "response_metadata": map[string]any{"next_cursor": ""}}, nil
+			return slackapi.Answer(appActivitiesAnswer{Activities: []appActivityWire{}}), nil
 		}
-		page, next, err := w.activityPage(ctx, me, asked, admin)
+		page, next, err := w.activityPage(ctx, me, asked)
 		if err != nil {
 			return nil, err
 		}
-		for _, one := range page {
-			// Every line says where it was and whether it ran within another.
-			one["team_id"], one["enterprise_id"], one["parent_execution_id"] = me.workspace.ID, me.workspace.Org, ""
+		for at := range page {
+			// Every line says where it was.
+			page[at].TeamID, page[at].EnterpriseID = me.workspace.ID, me.workspace.Org
+			if !admin {
+				page[at].AppID = ""
+			}
 		}
-		return slackapi.Result{"activities": page, "response_metadata": map[string]any{"next_cursor": next}}, nil
+		return slackapi.Answer(appActivitiesAnswer{Activities: page, ResponseMetadata: activitiesMetadataWire{NextCursor: next}}), nil
 	}
 }
 
@@ -149,17 +152,13 @@ var inSecond = map[string]int64{"trigger_executed": 0, "workflow_function_starte
 	"workflow_execution_result": 999_999}
 
 // runActivities are what one step an app was asked to do says in its log.
-func runActivities(app string, run store.FunctionOutcome, title string, admin bool) []map[string]any {
+func runActivities(app string, run store.FunctionOutcome, title string) []appActivityWire {
 	id := functionID(app, run.Callback)
-	one := func(kind, level string, at int64, payload map[string]any) map[string]any {
-		activity := map[string]any{"level": level, "event_type": kind, "source": "slack", "component_type": "functions", "component_id": id,
-			"payload": payload, "created": at, "trace_id": "Tr" + run.Run}
-		if admin {
-			activity["app_id"] = app
-		}
-		return activity
+	one := func(kind, level string, at int64, payload map[string]any) appActivityWire {
+		return appActivityWire{AppID: app, Level: level, EventType: kind, Source: "slack", ComponentType: "functions", ComponentID: id,
+			Payload: payload, Created: at, TraceID: "Tr" + run.Run}
 	}
-	list := []map[string]any{one("function_execution_started", "info", run.StartedAt, map[string]any{"function_id": id, "function_name": title, "function_type": "app",
+	list := []appActivityWire{one("function_execution_started", "info", run.StartedAt, map[string]any{"function_id": id, "function_name": title, "function_type": "app",
 		"function_execution_id": run.ID})}
 	if run.EndedAt > 0 {
 		payload, level := map[string]any{"function_name": title, "function_type": "app", "function_execution_id": run.ID}, "info"
@@ -174,18 +173,14 @@ func runActivities(app string, run store.FunctionOutcome, title string, admin bo
 // workflowActivities are what one run of a workflow an app brings says in
 // its log, by the kind each is (its key in inSecond): what started it, the
 // run begun and ended as a workflow and as a function of the app's.
-func workflowActivities(app store.App, run store.Run, workflow store.Workflow, actor string, admin bool) map[string]map[string]any {
+func workflowActivities(app store.App, run store.Run, workflow store.Workflow, actor string) map[string]appActivityWire {
 	manifest, trigger := appdoc.Manifest{}, appdoc.Trigger{}
 	_ = json.Unmarshal([]byte(app.Manifest), &manifest)
 	_ = json.Unmarshal([]byte(workflow.AppTrigger), &trigger)
 	name := cmpOr(manifest.Workflows[workflow.AppWorkflow].Title, workflow.AppWorkflow)
-	one := func(kind, event, level, component, id string, at int64, payload map[string]any) map[string]any {
-		activity := map[string]any{"level": level, "event_type": event, "source": "slack", "component_type": component, "component_id": id,
-			"payload": payload, "created": at*1_000_000 + inSecond[kind], "trace_id": "Tr" + run.ID}
-		if admin {
-			activity["app_id"] = app.ID
-		}
-		return activity
+	one := func(kind, event, level, component, id string, at int64, payload map[string]any) appActivityWire {
+		return appActivityWire{AppID: app.ID, Level: level, EventType: event, Source: "slack", ComponentType: component, ComponentID: id,
+			Payload: payload, Created: at*1_000_000 + inSecond[kind], TraceID: "Tr" + run.ID}
 	}
 	function, execution := functionID(app.ID, workflow.AppWorkflow), hashedID("Fx", 11, run.ID)
 	// What started it is said of the workflow, the trigger named within.
@@ -195,7 +190,7 @@ func workflowActivities(app store.App, run store.Run, workflow store.Workflow, a
 	}
 	started := map[string]any{"id": workflow.Link, "type": trigger.Type, "config": map[string]any{"name": trigger.Name, "description": trigger.Description},
 		"trip_information": trip}
-	said := map[string]map[string]any{
+	said := map[string]appActivityWire{
 		"trigger_executed": one("trigger_executed", "trigger_executed", "info", "workflows", workflow.ID, run.StartedAt,
 			map[string]any{"function_name": name, "trigger": started}),
 		"workflow_function_started": one("workflow_function_started", "function_execution_started", "info", "functions", function, run.StartedAt,
@@ -261,23 +256,15 @@ func runActors(ctx context.Context, me caller, runs []store.AppRun) (func(store.
 }
 
 // outputActivity is what one run of an app's code wrote, as its log says it.
-func outputActivity(app string, output store.AppOutput, admin bool) map[string]any {
-	activity := map[string]any{"level": "info", "event_type": "function_execution_output", "source": "slack", "component_type": "functions",
-		"component_id": output.Component, "payload": map[string]any{"log": output.Log}, "created": output.At, "trace_id": output.Trace}
-	if admin {
-		activity["app_id"] = app
-	}
-	return activity
+func outputActivity(app string, output store.AppOutput) appActivityWire {
+	return appActivityWire{AppID: app, Level: "info", EventType: "function_execution_output", Source: "slack", ComponentType: "functions",
+		ComponentID: output.Component, Payload: map[string]any{"log": output.Log}, Created: output.At, TraceID: output.Trace}
 }
 
 // keptActivity is a line of an app's activity kept as it was said — a step
 // of its workflow begun or ended, one of the built-in functions within it, a
 // request of its datastore (workflow_step_activity.go) — as its log says it.
-func keptActivity(app string, kind appActivityKind, line store.StepLine, admin bool) map[string]any {
-	activity := map[string]any{"level": line.Level, "event_type": kind.event, "source": "slack", "component_type": kind.component, "component_id": line.Component,
-		"payload": line.Payload, "created": line.At, "trace_id": line.Trace}
-	if admin {
-		activity["app_id"] = app
-	}
-	return activity
+func keptActivity(app string, kind appActivityKind, line store.StepLine) appActivityWire {
+	return appActivityWire{AppID: app, Level: line.Level, EventType: kind.event, Source: "slack", ComponentType: kind.component, ComponentID: line.Component,
+		Payload: line.Payload, Created: line.At, TraceID: line.Trace}
 }

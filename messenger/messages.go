@@ -8,6 +8,7 @@ package messenger
 // conversations.go, which keeps the conversations themselves.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -78,7 +79,13 @@ func (w *web) conversationsHistory(ctx context.Context, call *slackapi.Call) (sl
 		if err != nil {
 			return nil, err
 		}
-		return slackapi.Result{"messages": messages, "has_more": more, "response_metadata": conversationsCursorWire{NextCursor: next}}, nil
+		answer := slackapi.Result{"messages": messages, "has_more": more, "response_metadata": conversationsCursorWire{NextCursor: next}}
+		// Read from a time, what was said since in a thread begun before it is in
+		// none of them: those threads come beside the first page.
+		if bounds.After > 0 && arg(call, "cursor") == "" {
+			err = w.threadsRepliedTo(ctx, me, channel, bounds, answer)
+		}
+		return answer, err
 	}
 	read, err := w.messagesRead(ctx, me, channel, page)
 	if err != nil {
@@ -107,9 +114,71 @@ func (w *web) messageObjects(ctx context.Context, me caller, channel store.Chann
 		messages = append(messages, slackapi.Fields(record))
 	}
 	if brief {
+		// Each with where it is, so what is said of it can point there.
+		links := map[string]string{}
+		for _, message := range page {
+			links[store.TS(message.TS)] = messagePermalink(channel.ID, message)
+		}
+		for _, message := range messages {
+			message["permalink"] = links[message["ts"].(string)]
+			withCards(ctx, me, message, true)
+		}
 		messages = briefedAll(messages, read.people)
 	}
 	return messages, nil
+}
+
+// mostThreadsTold is how many threads answered since a time are said beside what
+// was written since, and mostOfThread how much of each one's first message.
+const (
+	mostThreadsTold = 50
+	mostOfThread    = 300
+)
+
+// threadsRepliedTo puts beside what an agent reads of a conversation from a time
+// on the threads that began before it and were answered since: each one's first
+// message, how many replies came since and the last one's time, for it to read.
+func (w *web) threadsRepliedTo(ctx context.Context, me caller, channel store.Channel, bounds store.Range, answer slackapi.Result) error {
+	threads, more, err := me.data.ThreadsRepliedTo(ctx, channel.PK, bounds, mostThreadsTold)
+	if err != nil || len(threads) == 0 {
+		return err
+	}
+	times := []int64{}
+	since := map[string]store.ThreadRepliedTo{}
+	for _, one := range threads {
+		times = append(times, one.Thread)
+		since[store.TS(one.Thread)] = one
+	}
+	first, err := me.data.MessagesAt(ctx, channel.PK, times)
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(first, func(a, b store.Stored) int {
+		return cmp.Compare(since[store.TS(b.TS)].Latest, since[store.TS(a.TS)].Latest)
+	})
+	said, err := w.messageObjects(ctx, me, channel, first, true)
+	if err != nil {
+		return err
+	}
+	for _, one := range said {
+		thread := since[one["ts"].(string)]
+		one["new_replies"], one["latest_reply"] = thread.Replies, store.TS(thread.Latest)
+		// One without words is told by what it holds: its cards' words, or its files.
+		beside := []string{"thread_ts", "reactions"}
+		if words, ok := one["text"].(string); ok {
+			one["text"], beside = shortened(words, mostOfThread), append(beside, "cards", "files")
+		} else if words, ok := one["cards"].(string); ok {
+			one["cards"], beside = shortened(words, mostOfThread), append(beside, "files")
+		}
+		for _, name := range beside {
+			delete(one, name)
+		}
+	}
+	answer["threads_with_new_replies"] = said
+	if more {
+		answer["more_threads_with_new_replies"] = true
+	}
+	return nil
 }
 
 // pageRead is a page of a conversation's messages as one person reads

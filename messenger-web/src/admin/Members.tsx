@@ -16,29 +16,13 @@ import { useRead } from "../useRead";
 import type { Word } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
 import { extendInvite } from "./extendInvite";
+import { FindBox } from "./FindBox";
 import { MemberProfile } from "./MemberProfile";
 import { RoleDialog, type RoleAsk } from "./RoleDialog";
 import { sayDeactivated } from "./stillUses";
 import { FilterGroup, SortHead, TableFilter, type Order } from "./TableTools";
 import { useFrontline } from "./useFrontline";
-
-export type Member = {
-  id: string;
-  email?: string;
-  username?: string;
-  full_name?: string;
-  role: string;
-  is_active: boolean;
-  date_created: number;
-  expiration_ts?: number;
-  is_frontline?: boolean;
-  access_paused_ts?: number;
-  // How their account signs in, as the server says it.
-  sign_in?: string;
-  // Invited by address, not come yet: "초대된 멤버", and the invitation they stand for.
-  is_invited_user?: boolean;
-  invite_id?: string;
-};
+import type { AdminUser as Member } from "../adminMembersWire.generated";
 
 const ROLES: Record<string, Word> = {
   primary_owner: "rolePrimaryOwner",
@@ -63,7 +47,7 @@ export default function Members(props: AdminShared) {
   const [editing, setEditing] = useState<Member | null>(null);
   const read = useRead<Member>("members", async () => {
     const answer = await callMethod("admin.users.list");
-    return answer.ok ? { items: list<Member>(answer, "users") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "users") ?? [], next: "" } : { why: answer.error };
   });
   useLive((event) => {
     if (event.type === "invites_changed" || event.type === "user_change" || event.type === "team_join" || event.type === "workspace_changed") read.reload();
@@ -118,7 +102,7 @@ export default function Members(props: AdminShared) {
           <FilterGroup title={t("adminSignIn")} chosen={ways} onChange={setWays} choices={(["two_factor", "sso", "password", "device"] as const).map((way) => [way, t(SIGN_IN[way]!)])} />
           <FilterGroup title={t("filterShowOptions")} chosen={hidden} onChange={setHidden} choices={[["gone", t("filterHideDeactivated")]]} />
         </TableFilter>
-        <input value={find} placeholder={t("adminFindMember")} aria-label={t("adminFindMember")} onChange={(event) => setFind(event.target.value)} />
+        <FindBox said={t("adminFindMember")} value={find} onChange={setFind} />
       </div>
       {frontlineRead.why && <ReadFailed t={t} why={frontlineRead.why} words={t("frontlineFailed")} onRetry={frontlineRead.again} />}
       <div className="m-admin-table m-admin-rows">
@@ -139,7 +123,7 @@ export default function Members(props: AdminShared) {
                       <button type="button" className="m-icon-button" aria-label={t("adminActionsFor", { name: nameOf(one) })} aria-haspopup="menu" aria-expanded={menu === one.id} onClick={() => setMenu(one.id)}><I.Dots size={16} /></button>
                     )}
                     {menu === one.id && (
-                      <Under label={t("adminActionsFor", { name: nameOf(one) })} onClose={() => setMenu("")}>
+                      <Under label={t("adminActionsFor", { name: nameOf(one) })} onClose={() => setMenu("")}>{() => <>
                         {one.id === props.me ? (
                           <>
                             {item("adminEditOwnProfile", () => broadcast({ type: "edit_profile" }))}
@@ -160,7 +144,7 @@ export default function Members(props: AdminShared) {
                                 : item("adminRestore", () => void run("admin.users.restore", { user_id: one.id }, "adminRestored"))}
                           </>
                         )}
-                      </Under>
+                      </>}</Under>
                     )}
                   </span>
                 </td>

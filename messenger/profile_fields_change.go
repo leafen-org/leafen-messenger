@@ -55,7 +55,7 @@ type profileFieldsChange struct {
 // changeProfileFields reads a call's fields against those there are.
 func changeProfileFields(call *slackapi.Call, have []store.ProfileField) (profileFieldsChange, error) {
 	var asked, read []askedProfileField
-	if given, err := structured(call, "fields", &asked); err != nil || !given || len(asked) > mostProfileFields {
+	if given, err := structured(call, "fields", &asked); err != nil || !given || len(asked) > 2*mostProfileFields {
 		return profileFieldsChange{}, slackapi.Refuse("invalid_fields")
 	}
 	seenGiven, err := structured(call, "seen", &read)
@@ -120,7 +120,7 @@ func changeProfileFields(call *slackapi.Call, have []store.ProfileField) (profil
 			change.deleted = append(change.deleted, now)
 		}
 	}
-	if len(change.fields) > mostProfileFields {
+	if own := slices.DeleteFunc(slices.Clone(change.fields), func(one store.ProfileField) bool { return one.Standard != "" }); len(own) > mostProfileFields {
 		return profileFieldsChange{}, slackapi.Refuse("invalid_fields")
 	}
 	return change, nil
@@ -177,7 +177,8 @@ func (asked *question) profileFields() error {
 	// What can't be is refused by the method itself.
 	if change, err := changeProfileFields(asked.call, have); err == nil && len(change.deleted) > 0 {
 		asked.final = true
-		asked.add("이 칸과 모두가 그 칸에 적은 내용이 지워집니다: %s", "These fields go, with what everyone wrote in them: %s", short(strings.Join(profileFieldLabels(change.deleted), ", "), 200))
+		asked.does("프로필 칸 삭제", "Delete a profile field")
+		asked.add("이 칸과 모두가 그 칸에 적은 내용이 지워집니다: %s", "These fields go, with what everyone wrote in them: %s", every(profileFieldLabels(change.deleted)))
 	}
 	return nil
 }

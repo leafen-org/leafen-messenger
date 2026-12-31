@@ -18,11 +18,11 @@ import { OwnFieldInputs, shownSection, useOwnFields, type Values } from "./OwnFi
 import { OutsidePhotoField } from "./OutsidePhoto";
 import { calledName } from "./personName";
 import { useProfileNames } from "./profileNames";
-import { useNameRules } from "./quick";
 import { SelectField } from "./SelectField";
 import { Avatar } from "./ui";
 import { PeopleContext, type User } from "./usePeople";
 import type { Words } from "./words";
+import { EVERY, useRules } from "./workspaceRules";
 import { useZoneChoices } from "./zoneList";
 
 export function EditProfile(o: {
@@ -47,8 +47,8 @@ export function EditProfile(o: {
   const [outside, setOutside] = useState(Boolean(profile.outside_image_512));
   const [pronouns, setPronouns] = useState(profile.pronouns ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
-  const rules = useNameRules();
-  // The parts the workspace turned off (admin › 프로필).
+  const rules = useRules(EVERY);
+  // The parts any of their workspaces turned off (admin › 프로필).
   const off = rules.profileHidden.split(",");
   const [zone, setZone] = useState(user.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const names = useProfileNames(t);
@@ -68,7 +68,7 @@ export function EditProfile(o: {
   const [unnamed, setUnnamed] = useState(false);
   const [busy, setBusy] = useState(false);
   // The names and the photo the reader's kind of account changes no more stand as they are, a lock at a name.
-  const may = useAccountMay();
+  const may = useAccountMay(EVERY);
   const [fullKept, shownKept, pictures] = [!may("update_full_name"), !may("update_display_name"), may("edit_profile_photo")];
   const first = useRef<HTMLInputElement>(null);
   const itself = useRef<HTMLDivElement>(null);

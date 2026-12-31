@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"leafen.org/leafen/internal/zipentry"
-	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -27,33 +25,33 @@ import (
 // It is in the form of Slack's own exports, and every one is in the record.
 
 func (w *web) registerDiscovery(api *slackapi.API) {
-	api.Handle("admin.discovery.create", changing(w.discoveryCreate))
-	api.Handle("admin.discovery.list", reading(w.discoveryList))
+	api.Handle(adminDiscoveryCreateMethod, changing(w.discoveryCreate))
+	api.Handle(adminDiscoveryListMethod, reading(w.discoveryList))
 }
 
 func discoverySigned(id, person string) string { return "discovery:" + id + ":" + person }
 
-func (w *web) discoveryObject(ctx context.Context, me caller, one store.DiscoveryExport) (map[string]any, error) {
+func (w *web) discoveryObject(ctx context.Context, me caller, one store.DiscoveryExport) (discoveryWire, error) {
 	until := w.now().Add(exportLife).Unix()
 	sig, err := w.sign(ctx, discoverySigned(one.ID, me.user.ID), until)
 	if err != nil {
-		return nil, err
+		return discoveryWire{}, err
 	}
 	people, err := me.data.PeopleByPK(ctx, me.workspace, []int64{one.By})
 	if err != nil {
-		return nil, err
+		return discoveryWire{}, err
 	}
-	channels := []map[string]any{}
+	channels := []discoveryChannelWire{}
 	for _, id := range one.Query.Channels {
 		name := id
 		if channel, err := me.data.AnyChannel(ctx, 0, me.workspace.Org, id); err == nil {
 			name = channel.Name
 		}
-		channels = append(channels, map[string]any{"id": id, "name": name})
+		channels = append(channels, discoveryChannelWire{ID: id, Name: name})
 	}
 	name := exportName(fmt.Sprintf("%s discovery %s.zip", me.workspace.Name, time.Unix(one.CreatedAt, 0).Format("2006-01-02")))
-	return map[string]any{"id": one.ID, "users": append([]string{}, one.Query.Users...), "channels": channels, "from": one.Query.From, "to": one.Query.To, "requested_by": people[one.By].ID, "date_created": one.CreatedAt,
-		"download_url": fmt.Sprintf("%sdiscovery/%s/%s?as=%s&exp=%d&sig=%s", Prefix, one.ID, url.PathEscape(name), me.user.ID, until, sig)}, nil
+	return discoveryWire{ID: one.ID, Users: append([]string{}, one.Query.Users...), Channels: channels, From: one.Query.From, To: one.Query.To, RequestedBy: people[one.By].ID, CreatedAt: one.CreatedAt,
+		DownloadURL: fmt.Sprintf("%sdiscovery/%s/%s?as=%s&exp=%d&sig=%s", Prefix, one.ID, url.PathEscape(name), me.user.ID, until, sig)}, nil
 }
 
 func (w *web) discoveryCreate(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -96,7 +94,7 @@ func (w *web) discoveryCreate(ctx context.Context, call *slackapi.Call) (slackap
 		return nil, err
 	}
 	object, err := w.discoveryObject(ctx, me, one)
-	return slackapi.Result{"export": object}, err
+	return slackapi.Answer(discoveryAnswer{Export: object}), err
 }
 
 func (w *web) discoveryList(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -118,7 +116,7 @@ func (w *web) discoveryList(ctx context.Context, call *slackapi.Call) (slackapi.
 		list = list[:most]
 		next = keysetOf(list[most-1].CreatedAt, list[most-1].ID)
 	}
-	objects := []map[string]any{}
+	objects := []discoveryWire{}
 	for _, one := range list {
 		object, err := w.discoveryObject(ctx, me, one)
 		if err != nil {
@@ -126,7 +124,7 @@ func (w *web) discoveryList(ctx context.Context, call *slackapi.Call) (slackapi.
 		}
 		objects = append(objects, object)
 	}
-	return slackapi.Result{"exports": objects, "response_metadata": map[string]any{"next_cursor": next}}, nil
+	return slackapi.Answer(discoveriesAnswer{Exports: objects, ResponseMetadata: conversationsCursorWire{NextCursor: next}}), nil
 }
 
 // serveDiscovery writes one as it is downloaded.
@@ -245,132 +243,6 @@ func (w *web) writeDiscovery(ctx context.Context, archive *zip.Writer, data *sto
 	return put("users.json", users)
 }
 
-// discoverGiven writes the canvases and lists of those asked about and their
-// conversations, deleted ones that are kept among them, with their words:
-// canvases.json as Markdown, lists.json as their columns and items — each
-// one as it is read, so none is held but the one being written.
-func (w *web) discoverGiven(ctx context.Context, archive *zip.Writer, me caller, people []int64, conversations []store.Channel, asked store.DiscoveryQuery, seen map[int64]bool) error {
-	places := []int64{}
-	for _, channel := range conversations {
-		places = append(places, channel.PK)
-	}
-	to := asked.To
-	if to == 0 {
-		to = 1 << 60
-	}
-	files, err := me.data.GivenIn(ctx, me.workspace.Org, people, places, asked.From, to)
-	if err != nil {
-		return err
-	}
-	owners := map[int64]string{}
-	objectOf := func(file store.File) map[string]any {
-		seen[file.User] = true
-		object := map[string]any{"id": file.ID, "title": file.Title, "date_created": file.CreatedAt}
-		if _, known := owners[file.User]; !known {
-			if owner, err := me.data.PeopleByPK(ctx, me.workspace, []int64{file.User}); err == nil {
-				owners[file.User] = owner[file.User].ID
-			}
-		}
-		if id, known := owners[file.User]; known {
-			object["user"] = id
-		}
-		if file.Deleted {
-			object["is_deleted"] = true
-		}
-		return object
-	}
-	canvases, err := jsonArrayIn(archive, "canvases.json")
-	if err != nil {
-		return err
-	}
-	for _, file := range files {
-		if file.Filetype == store.ListFiletype {
-			continue
-		}
-		object := objectOf(file)
-		state, err := me.data.CanvasState(ctx, file.PK)
-		if err != nil {
-			return err
-		}
-		canvas, err := canvasdoc.Read(state)
-		if err != nil {
-			return err
-		}
-		object["document_content"] = map[string]any{"type": "markdown", "markdown": canvasdoc.Markdown(canvas.Blocks)}
-		if err := canvases.add(object); err != nil {
-			return err
-		}
-	}
-	if err := canvases.end(); err != nil {
-		return err
-	}
-	lists, err := jsonArrayIn(archive, "lists.json")
-	if err != nil {
-		return err
-	}
-	for _, file := range files {
-		if file.Filetype != store.ListFiletype {
-			continue
-		}
-		object := objectOf(file)
-		open := openList{me: me, file: file}
-		if open.list, err = me.data.ListOf(ctx, file.PK); err != nil {
-			return err
-		}
-		docs, _, err := w.wholeList(ctx, open, true)
-		if err != nil {
-			return err
-		}
-		object["schema"], object["items"] = open.list.Columns, itemObjects(file.ID, open.list.Columns, docs)
-		if err := lists.add(object); err != nil {
-			return err
-		}
-	}
-	return lists.end()
-}
-
-// jsonArray is a file of an export that is a JSON array, written an item at
-// a time just as the whole of it at once would be.
-type jsonArray struct {
-	out   io.Writer
-	items int
-}
-
-// jsonArrayIn begins one in an archive.
-func jsonArrayIn(archive *zip.Writer, name string) (*jsonArray, error) {
-	out, err := zipentry.Create(archive, name)
-	return &jsonArray{out: out}, err
-}
-
-// exportIndent is how an export's JSON files are indented.
-const exportIndent = "    "
-
-func (array *jsonArray) add(item any) error {
-	raw, err := json.MarshalIndent(item, exportIndent, exportIndent)
-	if err != nil {
-		return err
-	}
-	before := ",\n" + exportIndent
-	if array.items == 0 {
-		before = "[\n" + exportIndent
-	}
-	array.items++
-	if _, err := io.WriteString(array.out, before); err != nil {
-		return err
-	}
-	_, err = array.out.Write(raw)
-	return err
-}
-
-func (array *jsonArray) end() error {
-	closing := "\n]\n"
-	if array.items == 0 {
-		closing = "[]\n"
-	}
-	_, err := io.WriteString(array.out, closing)
-	return err
-}
-
 // discover writes a conversation's messages, a file a day, each with what it
 // said before.
 func (w *web) discover(ctx context.Context, archive *zip.Writer, data *store.Store, workspace store.Workspace, channel store.Channel, folder string, after, until int64, seen map[int64]bool) error {
@@ -404,6 +276,13 @@ func (w *web) discover(ctx context.Context, archive *zip.Writer, data *store.Sto
 			return err
 		}
 		who := usersOf(page)
+		for _, said := range editions {
+			for _, one := range said {
+				if one.By != 0 {
+					who = append(who, one.By)
+				}
+			}
+		}
 		people, err := data.PeopleByPK(ctx, workspace, who)
 		if err != nil {
 			return err
@@ -429,6 +308,10 @@ func (w *web) discover(ctx context.Context, archive *zip.Writer, data *store.Sto
 				said := map[string]any{"text": one.Text, "until": store.TS(one.Until)}
 				if one.Blocks != "" {
 					said["blocks"] = json.RawMessage(one.Blocks)
+				}
+				// Who changed or deleted it, as far as that is known.
+				if person, ok := people[one.By]; ok {
+					said["by"] = person.ID
 				}
 				before = append(before, said)
 			}

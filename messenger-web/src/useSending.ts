@@ -10,6 +10,7 @@ import type { Conversation, Person, ShownMessage } from "./Frame";
 import type { useLeftSends } from "./leftSends";
 import { newestThere, useOutgoing, whyNotSent, withWaiting } from "./outgoing";
 import type { RawMessage, Thread } from "./raw";
+import { isSame } from "./renumbered";
 import { scheduleAt, type Said, type To } from "./scheduled";
 import { onFilesPosted } from "./sendFiles";
 import type { useDrafts } from "./useDrafts";
@@ -42,7 +43,7 @@ export function useSending(o: {
     if (to.thread) o.setThread((now) => (!now || now.parent.ts !== to.thread || now.replies.some((one) => one.ts === message.ts) ? now : { ...now, replies: [...now.replies, message] }));
     // One that reached the server long before its answer stands further up, not at the end.
     const last = Number(newestThere(history.messages)?.ts ?? 0);
-    if (currentRef.current?.id === to.channel && (!to.thread || to.broadcast) && !history.behind && Number(message.ts) > last) history.append(message);
+    if (isSame(currentRef.current?.id, to.channel) && (!to.thread || to.broadcast) && !history.behind && Number(message.ts) > last) history.append(message);
   };
   onFilesPosted((to, message) => posted(to, { message: message as never }));
   sends.doing.current = { ready: drafts.known, arrived: posted, giveBack: drafts.takeIn, beside: drafts.beside, gone: drafts.letGoOf };
@@ -51,11 +52,11 @@ export function useSending(o: {
   }, [drafts.known, sends.run]);
   // Read on from further back than the newest, the list ends before what is sent now.
   const messages = useMemo(
-    () => (history.behind ? history.messages : withWaiting(history.messages, waiting.filter((one) => one.channel === current?.id && (!one.thread || one.broadcast)))),
+    () => (history.behind ? history.messages : withWaiting(history.messages, waiting.filter((one) => isSame(one.channel, current?.id) && (!one.thread || one.broadcast)))),
     [history.messages, history.behind, waiting, current?.id],
   );
   const shownThread = useMemo(() => {
-    const replies = thread && withWaiting(thread.replies, waiting.filter((one) => one.channel === current?.id && one.thread === thread.parent.ts));
+    const replies = thread && withWaiting(thread.replies, waiting.filter((one) => isSame(one.channel, current?.id) && one.thread === thread.parent.ts));
     return thread && replies !== thread.replies ? { ...thread, replies: replies ?? [] } : thread;
   }, [thread, waiting, current?.id]);
   return {
@@ -71,7 +72,7 @@ export function useSending(o: {
         unsendable(answer.ts);
         // Sent from further back than the newest, the newest page comes;
         // another conversation open by now reads it as it opens.
-        if (history.behind && currentRef.current?.id === open.id) (focusSent(answer.ts, ".m-view"), void history.newest(open.id));
+        if (history.behind && isSame(currentRef.current?.id, open.id)) (focusSent(answer.ts, ".m-view"), void history.newest(currentRef.current!.id));
         else posted({ channel: open.id }, answer);
       });
       if (!told.ok) unsendable(null);

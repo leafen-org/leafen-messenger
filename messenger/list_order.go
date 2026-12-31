@@ -38,6 +38,7 @@ func (w *web) itemsMove(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		if item, err = writer.ItemOf(open.file.PK, arg(call, "id")); err != nil {
 			return found(err, "row_not_found")
 		}
+		was := item.Parent
 		if _, given := call.Args["parent_item_id"]; given {
 			item.Parent, item.ParentID = 0, ""
 			if parent := arg(call, "parent_item_id"); parent != "" {
@@ -56,9 +57,15 @@ func (w *web) itemsMove(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 				item.Parent, item.ParentID = above.PK, above.ID
 			}
 		}
-		if item.Position, err = w.place(writer, open, arg(call, "after"), call); err != nil {
+		position, err := w.place(writer, open, arg(call, "after"), call)
+		if err != nil {
 			return err
 		}
+		// One put where it is changes nothing.
+		if already, err := writer.AlreadyAt(item.PK, position); err != nil || already && item.Parent == was {
+			return err
+		}
+		item.Position = position
 		if err := writer.SaveListItem(item); err != nil {
 			return err
 		}
@@ -86,7 +93,7 @@ func itemNames(call *slackapi.Call) ([]string, error) {
 // itemsArchive puts items and their subtasks away (archived), or back.
 func (w *web) itemsArchive(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
 	away := flag(call, "archived")
-	return w.eachItem(ctx, call, !away, func(writer *store.Writer, item store.ListItem) error {
+	return w.eachItem(ctx, call, !away, func(writer *store.Writer, item store.ListItem) (bool, error) {
 		return writer.ArchiveListItem(item.PK, away, w.now())
 	})
 }
@@ -100,8 +107,8 @@ func (w *web) itemsDelete(ctx context.Context, call *slackapi.Call) (slackapi.Re
 	} else {
 		by = me.user.PK
 	}
-	return w.eachItem(ctx, call, false, func(writer *store.Writer, item store.ListItem) error {
-		return writer.DeleteListItem(item.PK, by, w.now())
+	return w.eachItem(ctx, call, false, func(writer *store.Writer, item store.ListItem) (bool, error) {
+		return true, writer.DeleteListItem(item.PK, by, w.now())
 	})
 }
 
@@ -155,8 +162,9 @@ func (w *web) itemsRestore(ctx context.Context, call *slackapi.Call) (slackapi.R
 
 // eachItem does something to the items a call names that takes them out of
 // where they were shown — or, back, puts them there again (archived items
-// restored, their subtasks with them); who has the list open hears it.
-func (w *web) eachItem(ctx context.Context, call *slackapi.Call, back bool, do func(*store.Writer, store.ListItem) error) (slackapi.Result, error) {
+// restored, their subtasks with them); who has the list open hears it. What it
+// does answers whether the item is another than it was.
+func (w *web) eachItem(ctx context.Context, call *slackapi.Call, back bool, do func(*store.Writer, store.ListItem) (bool, error)) (slackapi.Result, error) {
 	open, err := w.list(ctx, call, "list_id", "write")
 	if err != nil {
 		return nil, err
@@ -166,14 +174,20 @@ func (w *web) eachItem(ctx context.Context, call *slackapi.Call, back bool, do f
 		return nil, err
 	}
 	if err := w.writeList(ctx, open, func(writer *store.Writer) error {
+		edited := false
 		for _, id := range list {
 			item, err := writer.ItemOf(open.file.PK, id)
 			if err != nil {
 				return found(err, "row_not_found")
 			}
-			if err := do(writer, item); err != nil {
+			changed, err := do(writer, item)
+			if err != nil {
 				return err
 			}
+			edited = edited || changed
+		}
+		if !edited {
+			return nil
 		}
 		return writer.ListEdited(open.file.PK, open.me.user.PK, w.now())
 	}); err != nil {
@@ -181,7 +195,7 @@ func (w *web) eachItem(ctx context.Context, call *slackapi.Call, back bool, do f
 	}
 	if back {
 		w.lists.settleSoon(open.file.ID)
-		w.tellWatching(ctx, open.me, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
+		w.tellWatching(ctx, open.me.data, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
 		return slackapi.Result{}, nil
 	}
 	_, err = w.itemsChanged(ctx, open, nil, list)

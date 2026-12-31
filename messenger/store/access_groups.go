@@ -92,24 +92,12 @@ func (store *Store) AccessGroups(ctx context.Context, conversation int64) ([]str
 }
 
 // MembersOutsideGroups are a channel's people in none of the groups it is
-// kept to — or, with a group named, in no other than that one: those who go
-// as it is linked first, or let go.
-func (store *Store) MembersOutsideGroups(ctx context.Context, conversation int64, but string) ([]int64, error) {
-	rows, err := store.db.QueryContext(ctx, `SELECT cm.user FROM conversation_members AS cm
-		WHERE cm.conversation = ?1 AND NOT EXISTS (SELECT 1 FROM conversation_access_groups AS g JOIN usergroup_users AS gu ON gu.usergroup = g.usergroup
-			WHERE g.conversation = ?1 AND g.usergroup != ?2 AND gu.user = cm.user) AND NOT `+theirsInCopy("cm.user")+`
-		ORDER BY cm.user`, conversation, but)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	users := []int64{}
-	for rows.Next() {
-		var user int64
-		if err := rows.Scan(&user); err != nil {
-			return nil, err
-		}
-		users = append(users, user)
-	}
-	return users, rows.Err()
+// kept to: those who go as one is linked first, or let go, or as they leave
+// it. A channel kept to none keeps nobody out.
+func (w *Writer) MembersOutsideGroups(conversation int64) ([]int64, error) {
+	return w.numbers(`SELECT cm.user FROM conversation_members AS cm
+		WHERE cm.conversation = ?1 AND EXISTS (SELECT 1 FROM conversation_access_groups WHERE conversation = ?1)
+			AND NOT EXISTS (SELECT 1 FROM conversation_access_groups AS g JOIN usergroup_users AS gu ON gu.usergroup = g.usergroup
+				WHERE g.conversation = ?1 AND gu.user = cm.user) AND NOT `+theirsInCopy("cm.user")+`
+		ORDER BY cm.user`, conversation)
 }

@@ -10,7 +10,7 @@ import type { LineKind } from "./editing";
 import * as I from "./icons";
 import { InParts } from "./MenuParts";
 import { FORMATS } from "./menuOrder";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import { useRowFit } from "./useRowFit";
 import type { Words } from "./words";
 import "./formatTools.css";
@@ -109,9 +109,8 @@ export function FormatTools(props: {
           <I.Paragraph size={18} />
           <I.Caret size={12} />
         </button>
-        {menu && <Catch onClose={done} />}
         {menu && (
-          <div className="m-menu m-para-menu" role="menu">
+          <Menu className="m-para-menu" onClose={done}>{() => <>
             {headings.map(([kind, label, mark]) => (
               <button
                 key={kind}
@@ -129,7 +128,7 @@ export function FormatTools(props: {
                 <span>{label}</span>
               </button>
             ))}
-          </div>
+          </>}</Menu>
         )}
       </span>
     ),
@@ -147,8 +146,7 @@ export function FormatTools(props: {
             onMouseDown={(event) => event.preventDefault()} onClick={() => setPast(!past)}>
             <I.Dots size={18} />
           </button>
-          {past && <Catch onClose={done} keepFocus />}
-          {past && <div className="m-menu m-format-past" role="menu" aria-label={t("moreActions")}><InParts list={FORMATS} between={null} shown={only(all.slice(fit))} /></div>}
+          {past && <Menu label={t("moreActions")} className="m-format-past" keepFocus onClose={done}>{() => <InParts list={FORMATS} between={null} shown={only(all.slice(fit))} />}</Menu>}
         </>
       )}
     </div>

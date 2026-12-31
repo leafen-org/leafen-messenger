@@ -12,17 +12,9 @@ import (
 	"leafen.org/leafen/leafen-messenger/messenger/richtext"
 )
 
-// What a rule looks for in messages: things of a known shape, whose digits
-// add up as theirs do, words, and patterns of the workspace's own.
-type dlpConditions struct {
-	// Kinds are known shapes (dlpKinds), Words whole words, Patterns regular
-	// expressions.
-	Kinds    []string `json:"kinds,omitempty"`
-	Words    []string `json:"words,omitempty"`
-	Patterns []string `json:"patterns,omitempty"`
-	// Direct says direct messages are looked through too.
-	Direct bool `json:"direct,omitempty"`
-}
+// What a rule looks for in messages (dlpConditionsWire): things of a known
+// shape, whose digits add up as theirs do, words, and patterns of the
+// workspace's own.
 
 // dlpKind is something of a known shape: how it is written, and whether one
 // so written is one.
@@ -113,7 +105,7 @@ func iban(text string) bool {
 
 // dlpFinder is a rule ready to look.
 type dlpFinder struct {
-	conditions dlpConditions
+	conditions dlpConditionsWire
 	patterns   []*regexp.Regexp
 }
 

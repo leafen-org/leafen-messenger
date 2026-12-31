@@ -26,6 +26,12 @@
   inset-block-start: 23px;
   inset-inline-end: 24px;
 }
+/* What it says of its saving, the lines going by under it too, and no nearer the side than they. */
+.m-canvas-top > .m-canvas-state {
+  margin-inline-start: 22px;
+  padding: 4px 8px;
+  background: var(--m-view);
+}
 /* The buttons at the lines' ends go by under it, not beside it. */
 .m-canvas-top[data-over]::before {
   content: "";
@@ -392,20 +398,19 @@
   text-decoration: underline;
 }
 
-/* On a phone they stand under it. */
+/* Where it leaves them too little room, and on a phone, they stand under it (sideUnder.ts). */
+.m-canvas-with[data-under] {
+  flex-direction: column;
+}
+.m-canvas-with[data-under] > :is(.m-canvas-side, .m-given-details) {
+  inline-size: 100%;
+  block-size: 45%;
+  border-inline-start: 0;
+  border-block-start: 1px solid var(--m-line);
+}
 @media (max-width: 767px) {
   .m-canvas > .m-canvas-top {
     inset-inline-end: 8px;
-  }
-  .m-canvas-with {
-    flex-direction: column;
-  }
-  .m-canvas-side,
-  .m-canvas-with > .m-given-details {
-    inline-size: 100%;
-    block-size: 45%;
-    border-inline-start: 0;
-    border-block-start: 1px solid var(--m-line);
   }
   .m-canvas-whose {
     min-block-size: 0;

@@ -43,6 +43,7 @@ import { besideName } from "./peopleNames";
 import { PausedStrip } from "./PausedBanner";
 import { PresenceMark } from "./Presence";
 import { Confirm } from "./Confirm";
+import { Menu } from "./Under";
 
 /** Where a forwarded message goes: a channel, a person's direct message, or
  * a group's — one there already, or the people picked one after another
@@ -306,21 +307,18 @@ export function ForwardDialog(props: {
               </button>
             )}
             {later && (
-              <>
-                <div className="m-menu-catch" role="presentation" onClick={() => setLater(false)} />
-                <div className="m-menu m-join-menu m-forward-later" role="menu">
-                  <div className="m-menu-group">{t("scheduleMessage")}</div>
-                  {scheduleChoices(t, props.language).map((choice) => (
-                    <button key={choice.label} type="button" role="menuitem" onClick={() => { setLater(false); void forward(undefined, choice.at); }}>
-                      <span>{choice.label}</span>
-                    </button>
-                  ))}
-                  <div className="m-menu-line" role="separator" />
-                  <button type="button" role="menuitem" onClick={() => { setLater(false); setCustom(true); }}>
-                    <span>{t("customTime")}</span>
+              <Menu className="m-join-menu m-forward-later" onClose={() => setLater(false)}>{() => <>
+                <div className="m-menu-group">{t("scheduleMessage")}</div>
+                {scheduleChoices(t, props.language).map((choice) => (
+                  <button key={choice.label} type="button" role="menuitem" onClick={() => { setLater(false); void forward(undefined, choice.at); }}>
+                    <span>{choice.label}</span>
                   </button>
-                </div>
-              </>
+                ))}
+                <div className="m-menu-line" role="separator" />
+                <button type="button" role="menuitem" onClick={() => { setLater(false); setCustom(true); }}>
+                  <span>{t("customTime")}</span>
+                </button>
+              </>}</Menu>
             )}
           </div>
         </div>

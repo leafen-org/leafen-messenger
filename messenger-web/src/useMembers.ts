@@ -11,6 +11,8 @@ import { inviteesGone, withWhoCame } from "./invitees";
 import { askLeave } from "./LeaveAsk";
 import { useLive } from "./liveBus";
 import type { RawChannel } from "./raw";
+import type { UserEvent } from "./usersWire.generated";
+import type { Gone } from "./workspace";
 
 /** Who is in a channel, by their IDs, its apps' bots among them: read as it opens and again as someone comes or goes;
  * nobody while it isn't known, and for any other conversation, whose people it names itself. Read again, those known
@@ -51,6 +53,10 @@ export function useMembers(o: {
   /** How many are in the open channel, as it was last read: it is read
    * again as someone comes or goes. */
   counted?: number;
+  /** Who left the workspace, as it is known before the live line says otherwise. */
+  gone: Gone;
+  /** Reads a conversation again soon. */
+  touch: (channel: string) => void;
   /** Whether the reader is in the open channel, as it was last read. */
   inside?: boolean;
   reload: () => Promise<unknown>;
@@ -75,6 +81,9 @@ export function useMembers(o: {
     const open = currentRef.current?.id;
     if (event.type === "conversation_drawn" && event.what === "is_open" && event.value === false && event.id === open) o.onLeft();
     if (event.type === "group_left" && event.channel === open) o.onLeft();
+    // Someone deactivated left its channels, and one back is in them again: nothing says so of each.
+    const user = event.type === "user_change" ? (event.user as UserEvent["user"]) : undefined;
+    if (user && open && currentRef.current?.kind === "channel" && (user.deleted ? ids.includes(user.id) : o.gone.get(user.id) === "left")) o.touch(open);
   });
 
   const { counted } = o;

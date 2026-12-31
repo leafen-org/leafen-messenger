@@ -349,11 +349,16 @@ func (w *Writer) GroupPlaced(usergroup, place string, accounts []string) error {
 
 // heldThere is true of a member of a workspace (wm, user u) whom the group's
 // connection to it decides nothing of: its primary owner and its
-// organization's, a guest, whom an invitation let in, and whoever another
-// group connected to it has on its list. The workspace is the query's ?1,
-// the group ?2.
+// organization's, an owner or administrator of an organization of several in
+// none other of them (OnlyPlaceHeld), a guest, whom an invitation let in, and
+// whoever another group connected to it has on its list. The workspace is the
+// query's ?1, the group ?2.
 const heldThere = `(wm.role IN ('primary_owner', 'multi_channel_guest', 'single_channel_guest')
 	OR EXISTS (SELECT 1 FROM org_members AS om JOIN workspaces AS w ON w.org = om.org WHERE w.id = ?1 AND om.user = u.pk AND om.role = 'primary_owner' AND om.deactivated_at IS NULL)
+	OR EXISTS (SELECT 1 FROM org_members AS om JOIN workspaces AS w ON w.org = om.org AND w.id != ?1 AND w.deleted_at IS NULL
+		WHERE om.org = (SELECT org FROM workspaces WHERE id = ?1) AND om.user = u.pk AND om.role IN ('owner', 'admin') AND om.deactivated_at IS NULL
+			AND NOT EXISTS (SELECT 1 FROM workspace_members AS o JOIN workspaces AS ow ON ow.id = o.workspace
+				WHERE ow.org = om.org AND ow.id != ?1 AND ow.deleted_at IS NULL AND o.user = u.pk AND o.left_at IS NULL))
 	OR EXISTS (SELECT 1 FROM idp_group_workspaces AS o JOIN idp_group_people AS op ON op.usergroup = o.usergroup
 		WHERE o.workspace = ?1 AND o.usergroup != ?2 AND o.state != 'leaving' AND op.account = u.account_id))`
 
@@ -399,8 +404,8 @@ func (store *Store) InAnyUsergroup(ctx context.Context, org string, user int64, 
 
 // RestrictedTo are the channels kept to a user group's people, by their
 // numbers.
-func (store *Store) RestrictedTo(ctx context.Context, usergroup string) ([]int64, error) {
-	return store.numbers(ctx, `SELECT conversation FROM conversation_access_groups WHERE usergroup = ? ORDER BY conversation`, usergroup)
+func (w *Writer) RestrictedTo(usergroup string) ([]int64, error) {
+	return w.numbers(`SELECT conversation FROM conversation_access_groups WHERE usergroup = ? ORDER BY conversation`, usergroup)
 }
 
 // GroupMember is someone in a company group as its administrators see them.

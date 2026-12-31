@@ -5,7 +5,7 @@
 // pointer on it, a message's tools and its ⋮ by the same rules as where it stands
 // (FoundTools.tsx), what is done by them shown on the card at once. A link in it
 // goes where it leads, and its sender's name opens who, or what, it is.
-import { useContext, useMemo, useState } from "react";
+import { useContext, useLayoutEffect, useMemo, useState } from "react";
 
 import { startOfDay } from "../Calendar";
 import { AlikePlace, AT, ChannelWords, MarkOf } from "../channelMark";
@@ -95,6 +95,8 @@ type CardProps = Shown & {
   // Open beside the results now.
   open: boolean;
   onOpen: (match: Match, home: boolean) => void;
+  // Its message was deleted from here, or stands after all, for what counts those found (useFoundIn.ts).
+  onTaken: (match: Match, gone: boolean) => void;
   // Found in the conversation open beside: where it is goes unsaid, but that it is a reply.
   within?: boolean;
 };
@@ -140,11 +142,12 @@ function useFound(o: CardProps): [ShownMessage | null, MessageActions] {
 }
 
 function WholeCard(props: CardProps & { unnamed?: boolean }) {
-  const { t, language, names, match, words, me, unnamed, open: here, onOpen, within } = props;
+  const { t, language, names, match, words, me, unnamed, open: here, onOpen, onTaken, within } = props;
   const [message, actions] = useFound(props);
   const shown = message ?? shownOf(asWritten(match, names), names);
   const may = useRights(shown, actions);
-  const { editing, edit, editor } = useMessageEdit({ t, language, message: shown, names, actions, to: may.toChannel && shown.subtype !== "thread_broadcast" ? may.channel : undefined });
+  const { editing, edit, editor } = useMessageEdit({ t, language, message: shown, names, actions, to: may.toChannel && shown.subtype !== "thread_broadcast" ? may.channel : undefined,
+    channel: match.channel.id, may: may.edit });
   // Its tools come with the pointer, a key or a finger held on it, and stay.
   const [near, setNear] = useState(false);
   const [asked, setAsked] = useState<Asked>(null);
@@ -153,7 +156,9 @@ function WholeCard(props: CardProps & { unnamed?: boolean }) {
   // The names of groups and channels, as they come.
   useNamesInLines();
   const text = useLit(words, calledIn(words, shown.text, names), `${editing} ${shown.text}`);
-  if (!message || message.subtype === "tombstone") return null;
+  const gone = !message || message.subtype === "tombstone";
+  useLayoutEffect(() => onTaken(match, gone), [match, gone, onTaken]);
+  if (gone) return null;
   const { where, talk } = foundPlace(props, match);
   // One archived as its sharing ended is found, and said, as one archived.
   const line = conversationLine(t, { ...match, frozen: undefined });

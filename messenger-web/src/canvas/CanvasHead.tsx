@@ -11,15 +11,14 @@ import { EmojiWords } from "../EmojiFace";
 import { GivenDetails } from "../GivenDetails";
 import { FileStar } from "../FileSections";
 import * as I from "../icons";
-import { useNameRules } from "../quick";
 import { PublishTemplate, UseTemplate } from "../TemplateHead";
-import { CanvasMenu, useCanvasShares, type CanvasMenuProps } from "./CanvasMenu";
+import { CanvasMenu, canvasShares, type CanvasMenuProps } from "./CanvasMenu";
 import type { CanvasProps } from "./CanvasPane";
 import { useTypedTitle } from "./typedTitle";
 
 export function CanvasHead(props: CanvasMenuProps & { canvas: CanvasProps; details: boolean; state: ReactNode; onClose?: () => void }) {
   const { t, info, canvas } = props;
-  const shares = useCanvasShares(info, props.access), rules = useNameRules();
+  const shares = canvasShares(info, props.access);
   const publishes = shares && info.is_template && !info.everyone;
   const title = useTypedTitle()(info.id, info.title) || t("untitled");
   // In a split view: ☆, its name, ⋮ and ✕.
@@ -42,7 +41,7 @@ export function CanvasHead(props: CanvasMenuProps & { canvas: CanvasProps; detai
       <span className="m-viewer-gap" />
       {props.state}
       {info.updated > info.created && (
-        <EditedAgo t={t} at={info.updated} by={canvas.names[info.updated_by ?? ""]} onVersions={rules.canvasVersions ? () => props.onWhat("versions") : undefined} />
+        <EditedAgo t={t} at={info.updated} by={canvas.names[info.updated_by ?? ""]} onVersions={info.can_see_versions ? () => props.onWhat("versions") : undefined} />
       )}
       {info.is_template && <UseTemplate t={t} kind="canvas" id={info.id} />}
       {publishes && <PublishTemplate t={t} id={info.id} workspace={canvas.workspace} say={props.say} onDone={props.onInfo} />}
@@ -56,7 +55,7 @@ export function CanvasHead(props: CanvasMenuProps & { canvas: CanvasProps; detai
 /** A canvas's details beside it (ⓘ), with sharing it and its ⋮ at their foot. */
 export function CanvasDetails(props: CanvasMenuProps & { canvas: CanvasProps; onClose?: () => void }) {
   const { canvas, info } = props;
-  const shares = useCanvasShares(info, props.access);
+  const shares = canvasShares(info, props.access);
   return (
     <GivenDetails
       t={props.t}

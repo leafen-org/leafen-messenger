@@ -2,7 +2,6 @@ package messenger
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"slices"
 	"unicode/utf8"
@@ -43,16 +42,13 @@ func (w *web) registerChannels(api *slackapi.API) {
 	w.registerChannelRoles(api)
 }
 
-// mayManage says whether the caller may manage a channel's people: a
-// workspace admin or owner, or one of its channel managers, who remove people
+// mayManage says whether the caller may manage a channel's people: an admin
+// or owner of a workspace it is in, or one of its channel managers, who remove people
 // and make channel managers.
 func (w *web) mayManage(ctx context.Context, me caller, channel store.Channel) (bool, error) {
-	self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
-	if err != nil {
-		return false, err
-	}
-	if self.Role == "primary_owner" || self.Role == "owner" || self.Role == "admin" {
-		return true, nil
+	_, role, err := asIn(ctx, me, channel)
+	if err != nil || isAdmin(role) {
+		return err == nil, err
 	}
 	managers, err := me.data.Managers(ctx, channel.PK)
 	return slices.Contains(managers, me.user.ID), err
@@ -63,11 +59,20 @@ func (w *web) mayManage(ctx context.Context, me caller, channel store.Channel) (
 // administrators; by the account types, and never a guest or a frontline
 // member. Nobody is taken out of the general channel.
 func (w *web) mayTakeOut(ctx context.Context, me caller, channel store.Channel) (bool, error) {
-	if channel.General || !channel.IsMember || channel.Archived || channel.Kind != "public" && channel.Kind != "private" {
+	if channel.General {
 		return false, nil
 	}
-	self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
-	if err != nil || isGuest(self.Role) {
+	return w.mayTakeAway(ctx, me, channel)
+}
+
+// mayTakeAway is mayTakeOut for what posts in a channel without being in it,
+// an app's incoming webhook: from the general channel as from any other public one.
+func (w *web) mayTakeAway(ctx context.Context, me caller, channel store.Channel) (bool, error) {
+	if !channel.IsMember || channel.Archived || channel.Kind != "public" && channel.Kind != "private" {
+		return false, nil
+	}
+	me, role, err := asIn(ctx, me, channel)
+	if err != nil || isGuest(role) {
 		return false, err
 	}
 	if frontline, err := me.data.IsFrontline(ctx, me.workspace.Org, me.user.PK); err != nil || frontline {
@@ -132,89 +137,6 @@ func (w *web) kicked(ctx context.Context, call *slackapi.Call) (me caller, chann
 		return me, channel, target, slackapi.Refuse("not_in_channel")
 	}
 	return me, channel, target, nil
-}
-
-// takeOut takes someone out of a channel; they and its people hear of it,
-// and a line says so where leaving says one — Slack's channel_leave, as when
-// they leave by themselves, with who took them out for the screens (remover); a
-// channel another server keeps says it there.
-func (w *web) takeOut(ctx context.Context, me caller, channel store.Channel, target store.Person) error {
-	return w.takeOutBy(ctx, me, channel, target, false)
-}
-
-// takeOutBy is takeOut, with no line and the place kept for someone another server
-// took out of its workspace (aside). Every way of taking one person out of one
-// channel comes here.
-func (w *web) takeOutBy(ctx context.Context, me caller, channel store.Channel, target store.Person, aside bool) error {
-	shown, err := joinLinesShown(ctx, me.data, me.workspace.ID)
-	if err != nil {
-		return err
-	}
-	_, elsewhere := w.hostElsewhere(ctx, me.data, channel)
-	// Who of another organization is in a channel is said by the server that
-	// keeps it alone: taken out of the copy here, they would read on there.
-	if elsewhere && target.Kind == "remote" {
-		return slackapi.Refuse("channel_kept_elsewhere")
-	}
-	// Nobody took them out where a rule or another server did (no user), or they did themselves.
-	removed := me.user.ID != "" && me.user.PK != target.PK
-	var left bool
-	var line int64
-	err = me.data.Write(ctx, func(writer *store.Writer) error {
-		var err error
-		if aside {
-			left, err = writer.SetAside(channel.PK, target.PK, me.workspace.ID)
-			return err
-		}
-		if left, err = writer.GoesOut(channel.PK, target.PK); err != nil {
-			return err
-		} else if !left {
-			return slackapi.Refuse("not_in_channel")
-		}
-		if err := recordLeft(writer, channel.PK, target.PK, me.user.PK, w.now()); err != nil || elsewhere {
-			return err
-		}
-		if said, err := writer.JoinLineSaid(channel.PK, false, shown); err != nil || !said {
-			return err
-		}
-		gone := store.Message{Conversation: channel.PK, User: target.PK, Subtype: "channel_leave", At: w.now()}
-		if removed {
-			by, _ := json.Marshal(map[string]string{"remover": me.user.ID})
-			gone.Metadata = string(by)
-		}
-		line, err = writer.Post(gone)
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if !left {
-		return slackapi.Refuse("not_in_channel")
-	}
-	if line > 0 {
-		message := map[string]any{"type": "message", "subtype": "channel_leave", "user": target.ID, "text": "", "ts": store.TS(line)}
-		if removed {
-			message["remover"] = me.user.ID
-		}
-		w.sendMessage(ctx, me, channel, message)
-	}
-	w.canvases.recheckPerson(target.PK)
-	gone := leftEvent(channel, target.ID, me.user.ID)
-	if target.AccountID != "" {
-		w.live.Send([]string{target.AccountID}, gone)
-	} else {
-		// A bot has no screens: its app hears it all the same.
-		w.live.Send(nil, gone)
-	}
-	if accounts, err := me.data.MemberAccounts(ctx, channel.PK); err == nil {
-		event := realtime.Event{"type": "member_left_channel", "user": target.ID, "channel": channel.ID,
-			"channel_type": memberChannelType(channel.Kind), "team": me.workspace.ID}
-		if me.remote != "" {
-			event[toldByKey] = me.remote
-		}
-		w.live.Send(accounts, event)
-	}
-	return nil
 }
 
 // leftEvent tells whoever left a channel that they did — Slack's
@@ -482,37 +404,4 @@ func (w *web) setAbout(ctx context.Context, call *slackapi.Call, field string) (
 		return nil, err
 	}
 	return slackapi.Answer(conversationsChannelAnswer{Channel: conversationObject(me, said, nil)}), nil
-}
-
-// saySet changes a channel and posts the line saying so, with its fields,
-// to its people; it answers the channel as it now is.
-func (w *web) saySet(ctx context.Context, me caller, channel store.Channel, change func(*store.Writer) error,
-	subtype, text string, fields map[string]string) (store.Channel, error) {
-	metadata, _ := json.Marshal(fields)
-	var ts int64
-	err := me.data.Write(ctx, func(writer *store.Writer) error {
-		if err := change(writer); err != nil {
-			return err
-		}
-		var err error
-		ts, err = writer.Post(store.Message{Conversation: channel.PK, User: me.user.PK, Subtype: subtype, Text: text,
-			Metadata: string(metadata), At: w.now()})
-		if err != nil {
-			return err
-		}
-		return writer.ReadOwn(channel.PK, me.user.PK, 0, ts)
-	})
-	if err != nil {
-		return channel, err
-	}
-	now, err := me.data.ChannelByPK(ctx, me.user.PK, channel.PK)
-	if err != nil {
-		return channel, err
-	}
-	message := map[string]any{"type": "message", "subtype": subtype, "user": me.user.ID, "text": text, "ts": store.TS(ts)}
-	for key, value := range fields {
-		message[key] = value
-	}
-	w.sendMessage(ctx, me, now, message)
-	return now, nil
 }

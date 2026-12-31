@@ -30,6 +30,7 @@ func (w *web) invitesRevokeAll(ctx context.Context, call *slackapi.Call) (slacka
 	}
 	upTo := w.now().Unix()
 	revoked, dropped, left := 0, []int64{}, map[int64]bool{}
+	makers := []int64{}
 	for {
 		invites, found := me.data.WaitingInvites(ctx, me.workspace.ID, by, upTo, revokeAllBatch)
 		if err = found; err != nil || len(invites) == 0 {
@@ -46,6 +47,7 @@ func (w *web) invitesRevokeAll(ctx context.Context, call *slackapi.Call) (slacka
 					continue
 				}
 				ended++
+				makers = append(makers, invite.InvitedBy)
 				if err := auditInvite(writer, me, invite, "invite_revoked", w.now()); err != nil {
 					return err
 				}
@@ -68,7 +70,7 @@ func (w *web) invitesRevokeAll(ctx context.Context, call *slackapi.Call) (slacka
 	}
 	// Those taken back before a failure are told of all the same.
 	if revoked > 0 {
-		w.invitesChanged(ctx, me)
+		w.invitesChanged(ctx, me, makers...)
 	}
 	w.tellInviteesGone(ctx, me, dropped, slices.Collect(maps.Keys(left)))
 	if err != nil {

@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"leafen.org/leafen/internal/koreanparticles"
+	"leafen.org/leafen/internal/meant"
 	"leafen.org/leafen/leafen-messenger/messenger/appdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/slackapi"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -21,14 +23,14 @@ import (
 
 func init() {
 	for method, one := range map[string]asking{
-		appsAuthExternalClientSecretAddMethod:       {ko: "앱이 외부 서비스에 쓰는 비밀 바꾸기", en: "Change the secret an app uses with an external service", once: true, about: (*question).ownApp},
-		appsAuthExternalStartMethod:                 {ko: "앱에서 외부 서비스에 로그인", en: "Log in to an external service for an app", about: (*question).ownApp},
+		appsAuthExternalClientSecretAddMethod:       {ko: "앱이 외부 서비스에 쓰는 비밀 바꾸기", en: "Change the secret an app uses with an external service", once: true, about: (*question).appService},
+		appsAuthExternalStartMethod:                 {ko: "앱에서 외부 서비스에 로그인", en: "Log in to an external service for an app", about: (*question).appService},
 		"admin.audit.anomaly.allow.updateItem":      {ko: "이상 징후 허용 목록 바꾸기", en: "Change the anomaly allow list", once: true, about: (*question).anomalyList},
 		"admin.logs.downloads.set":                  {ko: "누가 무엇을 다운로드했는지 남기거나 그만 남기기", en: "Record who downloads what, or stop", once: true, about: (*question).downloadsKept},
 		"admin.functions.permissions.set":           {ko: "함수를 쓸 수 있는 사람 바꾸기", en: "Change who may use a function", about: (*question).functionAccess},
-		"admin.apps.permissions.set":                {ko: "앱을 쓸 수 있는 사람 바꾸기", en: "Change who may use an app", kind: "admin.apps.permissions", about: (*question).appAccess},
-		"admin.apps.permissions.add":                {ko: "앱을 쓸 수 있는 사람·채널 추가", en: "Let more people or channels use an app", kind: "admin.apps.permissions", about: (*question).appAccess},
-		"admin.apps.permissions.remove":             {ko: "앱을 쓸 수 있는 사람·채널 빼기", en: "Let fewer people or channels use an app", kind: "admin.apps.permissions", about: (*question).appAccess},
+		"admin.apps.permissions.set":                {ko: "앱을 쓸 수 있는 사람 바꾸기", en: "Change who may use an app", about: (*question).appAccess},
+		"admin.apps.permissions.add":                {ko: "앱을 쓸 수 있는 사람·채널 추가", en: "Let more people or channels use an app", about: (*question).appAccess},
+		"admin.apps.permissions.remove":             {ko: "앱을 쓸 수 있는 사람·채널 빼기", en: "Let fewer people or channels use an app", about: (*question).appAccess},
 		"admin.apps.collaborators.remove":           {ko: "앱의 공동 작업자 제거", en: "Take a collaborator off an app", about: (*question).collaboratorTaken},
 		"admin.apps.takeOver":                       {ko: "앱 이어받기", en: "Take an app over", once: true, about: (*question).takenOver},
 		"admin.apps.config.set":                     {ko: "앱의 연결 설정 바꾸기", en: "Change an app’s connection settings", once: true, about: (*question).appConfig},
@@ -38,7 +40,7 @@ func init() {
 		"admin.conversations.removeCustomRetention": {ko: "채널 메시지 보존 기간을 워크스페이스 설정으로 되돌리기", en: "Have a channel keep messages as the workspace does", once: true, about: (*question).retentionRemoved},
 		"admin.conversations.disconnectShared":      {ko: "공유 채널 연결 해제", en: "Disconnect a shared channel", about: (*question).disconnected},
 		"admin.dlp.rules.set":                       {ko: "데이터 손실 방지 규칙 바꾸기", en: "Change a DLP rule", about: (*question).dlpChanged},
-		"admin.emoji.add":                           {ko: "사용자 지정 이모티콘 추가", en: "Add a custom emoji", kind: "emoji.add", about: (*question).adminEmoji},
+		"admin.emoji.add":                           {means: meant.MessengerAddsEmoji, kind: "emoji.add", about: (*question).adminEmoji},
 	} {
 		adminQuestions[method] = one
 	}
@@ -91,14 +93,14 @@ func (asked *question) anomalyList() error {
 		return nil
 	}
 	if len(list.CIDR) > 0 {
-		asked.add("믿는 IP 범위: %s", "Trusted IP ranges: %s", short(strings.Join(list.CIDR, ", "), 400))
+		asked.add("믿는 IP 범위: %s", "Trusted IP ranges: %s", every(list.CIDR))
 	}
 	if len(list.ASNs) > 0 {
 		numbers := []string{}
 		for _, one := range list.ASNs {
 			numbers = append(numbers, strconv.FormatInt(one, 10))
 		}
-		asked.add("믿는 ASN: %s", "Trusted ASNs: %s", short(strings.Join(numbers, ", "), 400))
+		asked.add("믿는 ASN: %s", "Trusted ASNs: %s", every(numbers))
 	}
 	asked.add("여기서 온 요청은 이상 징후로 알리지 않습니다. 지금 목록을 모두 바꿉니다.", "Requests from them aren’t reported as anomalies; the list now kept is replaced whole.")
 	return nil
@@ -144,36 +146,50 @@ func (asked *question) appAccess() error {
 		return err
 	}
 	asked.to = quoted(app.Name)
+	// Whom and where a call names counts where the app is kept to them, or from
+	// them: as the call sets it, or, of one more or one fewer, as it stands.
+	kind, mode := arg(asked.call, "permission_type"), arg(asked.call, "channel_restriction_mode")
 	if asked.call.Method == "admin.apps.permissions.set" {
-		words, known := aclWords[arg(asked.call, "permission_type")]
+		words, known := aclWords[kind]
 		if !known {
 			return slackapi.Refuse("invalid_permission_type")
 		}
 		asked.tell(asked.own(words[0], words[1]))
-	} else if acl, err := me.data.AdminAppACLOf(asked.ctx, app.ID, app.Org); err != nil || acl.Kind == "" {
-		return cmp.Or(err, slackapi.Refuse("app_acl_not_found"))
+	} else {
+		acl, err := me.data.AdminAppACLOf(asked.ctx, app.ID, app.Org)
+		if err != nil || acl.Kind == "" {
+			return cmp.Or(err, slackapi.Refuse("app_acl_not_found"))
+		}
+		kind, mode = acl.Kind, acl.ChannelMode
 	}
-	if people, err := asked.people("user_ids"); err != nil {
-		return err
-	} else if people != "" {
-		asked.add("사람: %s", "People: %s", people)
-	}
-	handles := []string{}
-	for _, id := range groups {
-		if group, err := me.data.Usergroup(asked.ctx, me.workspace.Org, id); err == nil {
-			handles = append(handles, groupCalled(group))
+	if strings.HasPrefix(kind, "named_entities") {
+		if people, err := asked.people("user_ids"); err != nil {
+			return err
+		} else if people != "" {
+			asked.add("사람: %s", "People: %s", people)
+		}
+		handles := []string{}
+		for _, id := range groups {
+			if group, err := me.data.Usergroup(asked.ctx, me.workspace.Org, id); err == nil {
+				handles = append(handles, groupCalled(group))
+			}
+		}
+		if len(handles) > 0 {
+			asked.add("그룹: %s", "Groups: %s", every(handles))
 		}
 	}
-	if len(handles) > 0 {
-		asked.add("그룹: %s", "Groups: %s", short(strings.Join(handles, ", "), 400))
-	}
 	places, err := asked.places("channel_ids")
-	switch mode := arg(asked.call, "channel_restriction_mode"); {
-	case err != nil || places == "":
-	case mode == "specific_channels":
-		asked.add("이 채널에서만: %s", "In these channels alone: %s", places)
-	case mode == "all_channels_except":
+	except := mode == "all_channels_except"
+	switch method := asked.call.Method; {
+	case err != nil || places == "" || mode == "" || mode == "all_channels":
+	case method == "admin.apps.permissions.set" && except:
 		asked.add("이 채널 말고 모든 채널에서: %s", "In every channel but these: %s", places)
+	case method == "admin.apps.permissions.set":
+		asked.add("이 채널에서만: %s", "In these channels alone: %s", places)
+	case except && method == "admin.apps.permissions.add":
+		asked.add("더 쓸 수 없는 채널: %s", "Channels it may no longer be used in: %s", places)
+	case except:
+		asked.add("다시 쓸 수 있는 채널: %s", "Channels it may be used in again: %s", places)
 	default:
 		asked.add("채널: %s", "Channels: %s", places)
 	}
@@ -203,14 +219,18 @@ func (asked *question) appConfig() error {
 		return slackapi.Refuse("invalid_domains")
 	} else if given {
 		if len(domains.URLs) > 0 {
-			asked.add("연결할 수 있는 주소: %s", "Addresses it may be connected to: %s", short(strings.Join(domains.URLs, ", "), 400))
+			asked.add("연결할 수 있는 주소: %s", "Addresses it may be connected to: %s", every(domains.URLs))
 		}
 		if len(domains.Emails) > 0 {
-			asked.add("연결할 수 있는 이메일 도메인: %s", "Email domains it may be connected to: %s", short(strings.Join(domains.Emails, ", "), 400))
+			asked.add("연결할 수 있는 이메일 도메인: %s", "Email domains it may be connected to: %s", every(domains.Emails))
 		}
 	}
 	if preview := arg(asked.call, "rich_link_preview_type"); preview != "" {
-		asked.sent = append(asked.sent, "rich_link_preview_type: "+short(preview, 80))
+		words, known := settingTables["previews"][preview]
+		if !known {
+			return slackapi.Refuse("invalid_arguments")
+		}
+		asked.add("%s: %s", "%s: %s", settingSaid["logAppPreviews"].in(asked.ko), words.in(asked.ko))
 	}
 	return nil
 }
@@ -290,7 +310,7 @@ func (asked *question) barrierChanged() error {
 	}
 	primary := arg(asked.call, "primary_usergroup_id")
 	if primary != "" && primary != was.Primary {
-		asked.add("막는 그룹이 %s에서 %s(으)로 바뀝니다.", "The group kept apart becomes %[2]s, not %[1]s.", handle(was.Primary), handle(primary))
+		asked.add("막는 그룹이 %s에서 %s"+koreanparticles.After(handle(primary), "(으)로 바뀝니다."), "The group kept apart becomes %[2]s, not %[1]s.", handle(was.Primary), handle(primary))
 	} else if len(freed)+len(kept) == 0 {
 		return errNothingToAsk
 	}
@@ -353,7 +373,7 @@ func (asked *question) holdChanged() error {
 		if err != nil {
 			return err
 		}
-		asked.add("보존에서 빠지는 사람: %s", "Who leaves the hold: %s", short(strings.Join(names, ", "), 400))
+		asked.add("보존에서 빠지는 사람: %s", "Who leaves the hold: %s", every(names))
 	}
 	places := []string{}
 	for _, pk := range was.Conversations {
@@ -362,7 +382,7 @@ func (asked *question) holdChanged() error {
 		}
 	}
 	if len(places) > 0 {
-		asked.add("보존에서 빠지는 채널: %s", "Channels that leave the hold: %s", short(strings.Join(places, ", "), 400))
+		asked.add("보존에서 빠지는 채널: %s", "Channels that leave the hold: %s", every(places))
 	}
 	from, err := number(asked.call, "start_date", int(was.From))
 	if err != nil {
@@ -433,6 +453,9 @@ func (asked *question) dlpChanged() error {
 	if arg(asked.call, "rule_id") == "" {
 		return errNothingToAsk
 	}
+	if _, err := asked.web.orgOwnerOf(asked.ctx, asked.call); err != nil {
+		return err
+	}
 	rules, err := asked.me.data.DLPRules(asked.ctx, asked.me.workspace.Org, asked.web.alertsSince())
 	if err != nil {
 		return err
@@ -447,10 +470,7 @@ func (asked *question) dlpChanged() error {
 	} else if rules[at].Action == "tombstone" && arg(asked.call, "action") == "alert" {
 		asked.add("찾은 메시지를 숨기지 않고 알리기만 합니다.", "Messages it finds are no longer hidden, only reported.")
 	}
-	if conditions := arg(asked.call, "conditions"); conditions != "" {
-		asked.sent = append(asked.sent, "conditions: "+short(conditions, 400))
-	}
-	return nil
+	return asked.dlpRuleSet(rules[at])
 }
 
 func (asked *question) adminEmoji() error {
@@ -478,9 +498,13 @@ func (asked *question) alert() error {
 			}
 		}
 	}
+	if err := asked.alerted(one); err != nil {
+		return err
+	}
 	switch what {
 	case "delete":
 		asked.final = true
+		asked.does("데이터 손실 방지에 걸린 내용 영구 삭제", "Delete for good what a DLP alert found")
 		asked.add("%[1]s 모든 사람에게서 영구 삭제합니다.", "Deletes the %[2]s for everyone, for good.", korean, english)
 	case "restore":
 		asked.add("숨긴 %[1]s 다시 보이게 합니다.", "Shows the hidden %[2]s again.", korean, english)

@@ -39,7 +39,7 @@ func broughtMembers(ctx context.Context, data *store.Store, one store.Import, wo
 			there.left = append(there.left, user)
 		case person.Role == "single_channel_guest" && channel:
 			// In one channel: the first of the export, where they are in none.
-			elsewhere, err := data.InOtherChannel(ctx, user.PK, 0)
+			elsewhere, err := data.InOtherChannel(ctx, user.PK, workspace.ID, 0)
 			if err != nil {
 				return there, err
 			}

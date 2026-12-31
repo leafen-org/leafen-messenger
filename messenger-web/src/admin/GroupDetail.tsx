@@ -17,13 +17,14 @@ import { Under } from "../Under";
 import { useRead } from "../useRead";
 import type { Word } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
+import { FindBox } from "./FindBox";
 import { ConnectChannels, ConnectWorkspaces, MentionWindow } from "./GroupWindows";
-import type { CompanyGroup } from "./Groups";
+import type { AdminGroupChannel as Channel, CompanyGroup, CompanyGroupMember as Member } from "../adminGroupsWire.generated";
+import type { AdminTeam as Team } from "../adminWorkspaceWire.generated";
 
-export type Team = { id: string; name: string; icon?: { image_132?: string } };
-type Member = { id: string; name: string; email: string };
-type Channel = { id: string; name: string; team_id: string; is_private?: boolean; num_members?: number };
-type Asking = { what: "required" | "optional" | "disconnect"; team: Team } | { what: "channel"; channel: Channel };
+// A workspace the group is connected to, by its ID alone where the reader is told no more of it.
+type Place = Pick<Team, "id" | "name"> & Partial<Pick<Team, "icon">>;
+type Asking = { what: "required" | "optional" | "disconnect"; team: Place } | { what: "channel"; channel: Channel };
 type Tab = "members" | "workspaces" | "channels";
 
 const TABS: [Tab, Word][] = [["members", "membersTab"], ["workspaces", "igWorkspacesTab"], ["channels", "channelsTab"]];
@@ -39,16 +40,16 @@ export function GroupDetail(props: AdminShared & { group: CompanyGroup; connects
   const members = useRead<Member>(tab === "members" ? `${group.id}|${find.trim()}` : "", async (cursor) => {
     const answer = await callMethod("admin.idpGroups.members", { id: group.id, query: find.trim(), limit: "50", ...(cursor ? { cursor } : {}) });
     if (!answer.ok) return { why: answer.error };
-    setOutside({ people: Number(answer.outside_count ?? 0), guests: Number(answer.guest_count ?? 0) });
-    return { items: list<Member>(answer, "members") ?? [], next: nextCursor(answer) };
+    setOutside({ people: answer.outside_count, guests: answer.guest_count });
+    return { items: list(answer, "members") ?? [], next: nextCursor(answer) };
   });
   const teams = useRead<Team>("teams", async () => {
     const answer = await callMethod("admin.teams.list");
-    return answer.ok ? { items: list<Team>(answer, "teams") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "teams") ?? [], next: "" } : { why: answer.error };
   });
   const channels = useRead<Channel>(tab === "channels" ? group.id : "", async () => {
     const answer = await callMethod("admin.usergroups.listChannels", { usergroup_id: group.id, include_num_members: "true" });
-    return answer.ok ? { items: list<Channel>(answer, "channels") ?? [], next: "" } : { why: answer.error };
+    return answer.ok ? { items: list(answer, "channels") ?? [], next: "" } : { why: answer.error };
   });
   useLive((event) => {
     if (event.type !== "idp_groups_changed") return;
@@ -60,7 +61,7 @@ export function GroupDetail(props: AdminShared & { group: CompanyGroup; connects
     members.reload();
     channels.reload();
   };
-  const team = (id: string) => teams.items.find((one) => one.id === id) ?? { id, name: id };
+  const team = (id: string): Place => teams.items.find((one) => one.id === id) ?? { id, name: id };
   const run = async (method: string, args: Record<string, string>, said: string) => {
     setAsking(null);
     const answer = await callMethod(method, { usergroup_id: group.id, ...args });
@@ -68,7 +69,7 @@ export function GroupDetail(props: AdminShared & { group: CompanyGroup; connects
     else sayWhy(answer.error);
     changed();
   };
-  const dots = (id: string, name: string, items: ReactNode) => (
+  const dots = (id: string, name: string, items: () => ReactNode) => (
     <span className="m-menu-holder">
       <button type="button" className="m-icon-button" aria-label={t("adminActionsFor", { name })} aria-haspopup="menu" aria-expanded={menu === id} onClick={() => setMenu(id)}><I.Dots size={16} /></button>
       {menu === id && <Under label={t("adminActionsFor", { name })} onClose={() => setMenu("")}>{items}</Under>}
@@ -96,7 +97,7 @@ export function GroupDetail(props: AdminShared & { group: CompanyGroup; connects
         <>
           <div className="m-admin-bar">
             <span className="m-dim">{t("igMembersHelp")}</span>
-            <input value={find} placeholder={t("searchByName")} aria-label={t("searchByName")} onChange={(event) => setFind(event.target.value)} />
+            <FindBox said={t("searchByName")} value={find} onChange={setFind} />
           </div>
           {outside.people > 0 && <p className="m-ig-note">{t("igOutside", { count: outside.people })}</p>}
           {outside.guests > 0 && <p className="m-ig-note">{t("igGuests", { count: outside.guests })}</p>}
@@ -138,7 +139,7 @@ export function GroupDetail(props: AdminShared & { group: CompanyGroup; connects
                       <td>{t(one.auto_provision ? "igRequired" : "igOptional")}</td>
                       <td>{day(one.date_connected)}</td>
                       <td>
-                        {connects && dots(one.id, place.name, (
+                        {connects && dots(one.id, place.name, () => (
                           <>
                             {one.auto_provision ? ask({ what: "optional", team: place }, "igMakeOptional") : ask({ what: "required", team: place }, "igMakeRequired")}
                             {ask({ what: "disconnect", team: place }, "igDisconnectWorkspace", true)}
@@ -171,7 +172,7 @@ export function GroupDetail(props: AdminShared & { group: CompanyGroup; connects
                     <td>{one.is_private ? <I.Lock size={14} /> : <I.Hash size={14} />} {one.name}</td>
                     <td>{team(one.team_id).name}</td>
                     <td className="m-ws-count">{one.num_members ?? ""}</td>
-                    <td>{connects && dots(one.id, one.name, ask({ what: "channel", channel: one }, "igDisconnectChannel", true))}</td>
+                    <td>{connects && dots(one.id, one.name, () => ask({ what: "channel", channel: one }, "igDisconnectChannel", true))}</td>
                   </tr>
                 ))}
               </tbody>

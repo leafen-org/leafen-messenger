@@ -1,0 +1,191 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-oauth",
+  "methods": [
+    { "goName": "oauthV2Ask", "tsName": "ask", "name": "oauth.v2.ask", "answer": "OauthAskAnswer" },
+    { "goName": "oauthV2Allow", "tsName": "allow", "name": "oauth.v2.allow", "answer": "OauthAllowAnswer" },
+    { "goName": "oauthV2Access", "tsName": "access", "name": "oauth.v2.access", "answer": ["OauthAccessAnswer", "OauthRotatedAnswer", "OauthAppLevelAnswer"] },
+    { "goName": "oauthV2UserAccess", "tsName": "userAccess", "name": "oauth.v2.user.access", "answer": ["OauthUserAccessAnswer", "OauthRotatedAnswer", "OauthAppLevelAnswer"] },
+    { "goName": "oauthV2Exchange", "tsName": "exchange", "name": "oauth.v2.exchange", "answer": ["OauthRotatedAnswer", "OauthAppLevelAnswer"] },
+    { "goName": "oauthV2BeginShortTokenRotation", "tsName": "beginShortTokenRotation", "name": "oauth.v2.beginShortTokenRotation" },
+    { "goName": "oauthV2CompleteShortTokenRotation", "tsName": "completeShortTokenRotation", "name": "oauth.v2.completeShortTokenRotation" },
+    { "goName": "openidConnectToken", "tsName": "openidToken", "name": "openid.connect.token", "answer": ["OpenidTokenAnswer", "OauthRotatedAnswer", "OauthAppLevelAnswer"] },
+    { "goName": "openidConnectUserInfo", "tsName": "openidUserInfo", "name": "openid.connect.userInfo", "answer": "OpenidUserInfoAnswer" }
+  ],
+  "records": [
+    {
+      "goName": "oauthAskAnswer",
+      "tsName": "OauthAskAnswer",
+      "about": "What the page that asks for a person's yes to an app shows: the app, what it\nasks for and where it goes.",
+      "fields": [
+        { "goName": "App", "jsonName": "app", "goType": "appObjectWire", "tsType": "AppObject" },
+        { "goName": "BotScopes", "jsonName": "bot_scopes", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "UserScopes", "jsonName": "user_scopes", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Team", "jsonName": "team", "goType": "string", "tsType": "string", "about": "The name of the workspace it is installed into." },
+        { "goName": "TeamID", "jsonName": "team_id", "goType": "string", "tsType": "string", "about": "That workspace: its webhook's channel is one of its." },
+        { "goName": "AsksChannel", "jsonName": "asks_channel", "goType": "bool", "tsType": "boolean", "about": "Whether it asks for a channel its webhook posts in." },
+        { "goName": "BotName", "jsonName": "bot_name", "goType": "string", "tsType": "string" },
+        { "goName": "UnfurlDomains", "jsonName": "unfurl_domains", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "CanInstallOrg", "jsonName": "can_install_org", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "Of one that may be installed over the whole organization: whether this person may." },
+        { "goName": "OrgName", "jsonName": "org_name", "goType": "*string", "tsType": "string", "optional": true, "about": "Beside it, the organization's name." },
+        { "goName": "MayNotInstall", "jsonName": "may_not_install", "goType": "string", "tsType": "string", "optional": true, "about": "Why the reader may not install it in the workspace." },
+        { "goName": "IsRequested", "jsonName": "is_requested", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "Beside it: whether they asked for it already," },
+        { "goName": "MayRequest", "jsonName": "may_request", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "may ask," },
+        { "goName": "NeedsReason", "jsonName": "needs_reason", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "and have to say why." },
+        { "goName": "Administers", "jsonName": "administers", "goType": "*appAdministersWire", "tsType": "AppAdministers", "optional": true, "about": "Of one that asks to administer." }
+      ]
+    },
+    {
+      "goName": "oauthAllowAnswer",
+      "tsName": "OauthAllowAnswer",
+      "about": "Where to go back to after a yes, with the code the app trades, or a no.",
+      "fields": [
+        { "goName": "Redirect", "jsonName": "redirect", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "oauthTeamWire",
+      "tsName": "OauthTeam",
+      "about": "The workspace a token is of. Its fields in the order their names sort, as\nthose of the records below that stand within an answer.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "oauthEnterpriseWire",
+      "tsName": "OauthEnterprise",
+      "about": "The organization a token is of; without its name where a token of one\nworkspace was got anew.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "*string", "tsType": "string", "optional": true }
+      ]
+    },
+    {
+      "goName": "oauthAuthedUserWire",
+      "tsName": "OauthAuthedUser",
+      "about": "Who said yes, with their token where the app asked to act for them.",
+      "fields": [
+        { "goName": "AccessToken", "jsonName": "access_token", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ExpiresIn", "jsonName": "expires_in", "goType": "int", "tsType": "number", "optional": true, "about": "In how many seconds the token runs out, of an app that rotates its tokens." },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string", "optional": true, "about": "Beside it, what the token is got anew by." },
+        { "goName": "Scope", "jsonName": "scope", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"user\"", "optional": true }
+      ]
+    },
+    {
+      "goName": "oauthAccessAnswer",
+      "tsName": "OauthAccessAnswer",
+      "about": "What an app trades a person's yes for: its bot's token, where it asked for\none, and the person's (authed_user).",
+      "fields": [
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "Team", "jsonName": "team", "goType": "*oauthTeamWire", "tsType": "OauthTeam | null", "about": "None over the whole organization." },
+        { "goName": "Enterprise", "jsonName": "enterprise", "goType": "*oauthEnterpriseWire", "tsType": "OauthEnterprise" },
+        { "goName": "IsEnterpriseInstall", "jsonName": "is_enterprise_install", "goType": "bool", "tsType": "boolean" },
+        { "goName": "AuthedUser", "jsonName": "authed_user", "goType": "oauthAuthedUserWire", "tsType": "OauthAuthedUser" },
+        { "goName": "AccessToken", "jsonName": "access_token", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"bot\"", "optional": true },
+        { "goName": "Scope", "jsonName": "scope", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "BotUserID", "jsonName": "bot_user_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ExpiresIn", "jsonName": "expires_in", "goType": "int", "tsType": "number", "optional": true },
+        { "goName": "IncomingWebhook", "jsonName": "incoming_webhook", "goType": "*incomingWebhookWire", "tsType": "IncomingWebhook", "optional": true }
+      ]
+    },
+    {
+      "goName": "oauthUserAccessAnswer",
+      "tsName": "OauthUserAccessAnswer",
+      "about": "What an app that acts for people alone trades a person's yes for.",
+      "fields": [
+        { "goName": "AccessToken", "jsonName": "access_token", "goType": "string", "tsType": "string" },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"Bearer\"" },
+        { "goName": "Scope", "jsonName": "scope", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string" },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "Team", "jsonName": "team", "goType": "*oauthTeamWire", "tsType": "OauthTeam | null", "about": "None over the whole organization." },
+        { "goName": "Enterprise", "jsonName": "enterprise", "goType": "*oauthEnterpriseWire", "tsType": "OauthEnterprise | null", "about": "Named over the whole organization alone." },
+        { "goName": "IsEnterpriseInstall", "jsonName": "is_enterprise_install", "goType": "bool", "tsType": "boolean" },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ExpiresIn", "jsonName": "expires_in", "goType": "int", "tsType": "number", "optional": true }
+      ]
+    },
+    {
+      "goName": "oauthRotatedAnswer",
+      "tsName": "OauthRotatedAnswer",
+      "about": "A token got anew by a refresh token, or for one that lasted.",
+      "fields": [
+        { "goName": "AccessToken", "jsonName": "access_token", "goType": "string", "tsType": "string" },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"bot\" | \"user\"" },
+        { "goName": "Scope", "jsonName": "scope", "goType": "string", "tsType": "string" },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "Team", "jsonName": "team", "goType": "*oauthTeamWire", "tsType": "OauthTeam | null", "about": "None over the whole organization." },
+        { "goName": "Enterprise", "jsonName": "enterprise", "goType": "*oauthEnterpriseWire", "tsType": "OauthEnterprise" },
+        { "goName": "IsEnterpriseInstall", "jsonName": "is_enterprise_install", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ExpiresIn", "jsonName": "expires_in", "goType": "int", "tsType": "number" },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string" },
+        { "goName": "BotUserID", "jsonName": "bot_user_id", "goType": "string", "tsType": "string", "optional": true, "about": "A bot's," },
+        { "goName": "UserID", "jsonName": "user_id", "goType": "string", "tsType": "string", "optional": true, "about": "or a person's." }
+      ]
+    },
+    {
+      "goName": "oauthAppLevelAnswer",
+      "tsName": "OauthAppLevelAnswer",
+      "about": "An app-level token got anew.",
+      "fields": [
+        { "goName": "AccessToken", "jsonName": "access_token", "goType": "string", "tsType": "string" },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"app_level\"" },
+        { "goName": "Scope", "jsonName": "scope", "goType": "string", "tsType": "string" },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "ExpiresIn", "jsonName": "expires_in", "goType": "int", "tsType": "number" },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "openidTokenAnswer",
+      "tsName": "OpenidTokenAnswer",
+      "about": "What an app a person signs in to trades their yes for: their token, and who\nthey are, signed.",
+      "fields": [
+        { "goName": "AccessToken", "jsonName": "access_token", "goType": "string", "tsType": "string" },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"Bearer\"" },
+        { "goName": "IDToken", "jsonName": "id_token", "goType": "string", "tsType": "string" },
+        { "goName": "RefreshToken", "jsonName": "refresh_token", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "ExpiresIn", "jsonName": "expires_in", "goType": "int", "tsType": "number", "optional": true }
+      ]
+    },
+    {
+      "goName": "openidUserInfoAnswer",
+      "tsName": "OpenidUserInfoAnswer",
+      "about": "Who a person is, as an app they sign in to reads it and as the token it is\nhanded says it: their address with the scope email, their name and pictures\nwith profile.",
+      "fields": [
+        { "goName": "Sub", "jsonName": "sub", "goType": "string", "tsType": "string" },
+        { "goName": "UserID", "jsonName": "https://slack.com/user_id", "goType": "string", "tsType": "string" },
+        { "goName": "TeamID", "jsonName": "https://slack.com/team_id", "goType": "string", "tsType": "string" },
+        { "goName": "TeamName", "jsonName": "https://slack.com/team_name", "goType": "string", "tsType": "string" },
+        { "goName": "TeamDomain", "jsonName": "https://slack.com/team_domain", "goType": "string", "tsType": "string" },
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "EmailVerified", "jsonName": "email_verified", "goType": "*bool", "tsType": "boolean", "optional": true },
+        { "goName": "DateEmailVerified", "jsonName": "date_email_verified", "goType": "int64", "tsType": "number", "optional": true },
+        { "goName": "Name", "jsonName": "name", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "GivenName", "jsonName": "given_name", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "FamilyName", "jsonName": "family_name", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "Locale", "jsonName": "locale", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "Picture", "jsonName": "picture", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "UserImage24", "jsonName": "https://slack.com/user_image_24", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "UserImage32", "jsonName": "https://slack.com/user_image_32", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "UserImage48", "jsonName": "https://slack.com/user_image_48", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "UserImage72", "jsonName": "https://slack.com/user_image_72", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "UserImage192", "jsonName": "https://slack.com/user_image_192", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "UserImage512", "jsonName": "https://slack.com/user_image_512", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage34", "jsonName": "https://slack.com/team_image_34", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage44", "jsonName": "https://slack.com/team_image_44", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage68", "jsonName": "https://slack.com/team_image_68", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage88", "jsonName": "https://slack.com/team_image_88", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage102", "jsonName": "https://slack.com/team_image_102", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage132", "jsonName": "https://slack.com/team_image_132", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImage230", "jsonName": "https://slack.com/team_image_230", "goType": "*string", "tsType": "string", "optional": true },
+        { "goName": "TeamImageDefault", "jsonName": "https://slack.com/team_image_default", "goType": "*bool", "tsType": "boolean", "optional": true }
+      ]
+    }
+  ]
+}

@@ -1,8 +1,9 @@
-// What a workflow did ("내 활동 로그"): a page of its own — each run with how
-// it stands, who started it, when it last went on, why it stopped and by what
-// code —, those of one standing, one starter or some days alone by the filter;
-// a run pressed says beside the list what it is by its IDs and what it did step
-// by step. One that waits is ended from there.
+// What a workflow did ("내 활동 로그"): a page of its own — each time it started
+// with how that stands, how often its buttons were pressed, who started it, when
+// it last went on, why it stopped and by what code —, those of one standing, one
+// starter or some days alone by the filter; the presses open as lines of their
+// own (RunPresses.tsx); a run pressed says beside the list what it is by its IDs
+// and what it did step by step. One that waits is ended from there.
 import { Fragment, useState } from "react";
 
 import { act } from "../act";
@@ -16,31 +17,27 @@ import { Under } from "../Under";
 import { useRead } from "../useRead";
 import type { Word, Words } from "../words";
 import type { Run, Workflow } from "./model";
+import { RunPresses } from "./RunPresses";
+import { LastCell, Stands, STANDS, standing, type Standing } from "./RunStands";
 import { startedSays, StepSays, waitsIn } from "./RunSteps";
 import { whyStopped } from "./whyStopped";
 import "./runLog.css";
 
-// How a run stands. One that only leaves a button standing for whoever presses it next has done what it does: it isn't
-// told as one that waits for someone.
-type Standing = Run["status"] | "open";
-const standing = (run: Run): Standing => (run.status === "waiting" && run.waiting_for?.stays ? "open" : run.status);
-const STANDS: Record<Standing, Word> = { running: "wfRunning", waiting: "wfWaiting", open: "wfButtonOpen", completed: "wfCompleted", failed: "wfFailed", canceled: "wfCanceled" };
-const MARKS: Record<Standing, typeof I.Close> = { running: I.Clock, waiting: I.Clock, open: I.CheckCircle, completed: I.CheckCircle, failed: I.Warning, canceled: I.Close };
 const HOW: Record<string, Word> = { link: "wfStartLink", schedule: "wfStartSchedule", webhook: "wfStartWebhook", reaction: "wfStartReaction", keyword: "wfStartKeyword", joined: "wfStartJoined", list_item: "wfStartList" };
 
 type Only = { status: Standing | ""; user: string; from: string; to: string };
+// What ended one that nothing went wrong in, where that is known.
+const ENDED: Record<string, Word> = { form_closed: "wfLogClosed", message_deleted: "wfLogButtonsGone", expired: "wfLogButtonsOff" };
 const ALL: Only = { status: "", user: "", from: "", to: "" };
-
-function Stands({ t, run }: { t: Words; run: Run }) {
-  const now = standing(run), Mark = MARKS[now];
-  return <span className="m-wf-stands" data-status={now}><Mark size={16} /> <strong>{t(STANDS[now])}</strong></span>;
-}
 
 export function RunLog(props: { t: Words; language: string; id: string; names: Record<string, string>; onClose: () => void }) {
   const { t, language, names } = props;
   const [only, setOnly] = useState<Only>(ALL);
   const [filtering, setFiltering] = useState(false);
-  const [open, setOpen] = useState("");
+  const [open, setOpen] = useState<Run | null>(null);
+  // The run whose presses are listed, and how often they were asked for anew.
+  const [under, setUnder] = useState<Run | null>(null);
+  const [turn, setTurn] = useState(0);
   const about = useRead<Workflow>(props.id, async () => {
     const answer = await callMethod("workflows.info", { workflow_id: props.id });
     return answer.ok ? { items: [answer.workflow as Workflow], next: "" } : { why: answer.error };
@@ -61,10 +58,10 @@ export function RunLog(props: { t: Words; language: string; id: string; names: R
     return new Intl.DateTimeFormat(language, { month: "long", day: "numeric", ...clockShape() }).format(day);
   };
   const why = (run: Run) => (run.status === "failed" ? whyStopped(t, run) : "");
-  const run = read.items.find((one) => one.id === open);
+  const run = open && (read.items.find((one) => one.id === open.id) ?? open);
   const set = (next: Partial<Only>) => setOnly((now) => ({ ...now, ...next }));
   // How it ended, after what it did: closed unsent, stopped, or ended.
-  const ending = run && (run.status === "failed" ? why(run) : run.status === "canceled" ? t(run.error === "form_closed" ? "wfLogClosed" : "wfCanceled") : "");
+  const ending = run && (run.status === "failed" ? why(run) : ENDED[run.error ?? ""] ? t(ENDED[run.error!]!) : run.status === "canceled" ? t("wfCanceled") : "");
   const title = about.items[0]?.title ?? "";
   const byWhom = starters.length > 0 || about.items[0]?.trigger !== "schedule";
   return (
@@ -73,10 +70,12 @@ export function RunLog(props: { t: Words; language: string; id: string; names: R
         <button type="button" className="m-icon-button" aria-label={t("back")} title={t("back")} onClick={props.onClose}><I.CaretLeft size={20} /></button>
         <h1>{t("wfLog")}</h1>
         <span className="m-dim">{title}</span>
-        <button type="button" className="m-icon-button" aria-label={t("wfRefresh")} title={t("wfRefresh")} onClick={read.reload}><I.Refresh size={20} /></button>
+        <button type="button" className="m-icon-button" aria-label={t("wfRefresh")} title={t("wfRefresh")} onClick={() => (read.reload(), setTurn(turn + 1))}><I.Refresh size={20} /></button>
       </header>
       <div className="m-wf-log-whole">
-        <div className="m-wf-log-runs">
+        {under ? (
+          <RunPresses key={`${under.id} ${turn}`} t={t} run={under} names={names} open={run?.id} when={when} why={why} onOpen={setOpen} onBack={() => (setUnder(null), setOpen(null))} />
+        ) : <div className="m-wf-log-runs">
           <div className="m-wf-log-bar">
             <span>{t("wfRuns")}</span>
             <span className="m-menu-holder">
@@ -106,15 +105,16 @@ export function RunLog(props: { t: Words; language: string; id: string; names: R
           </div>
           <div className="m-wf-log-body">
             <table>
-              <thead><tr><th>{t("wfStands")}</th>{byWhom && <th>{t("wfStartedBy")}</th>}<th>{t("wfLastActivity")}</th><th>{t("wfErrorWord")}</th><th>{t("wfErrorCode")}</th></tr></thead>
+              <thead><tr><th>{t("wfStands")}</th><th>{t("wfLogClicks")}</th>{byWhom && <th>{t("wfStartedBy")}</th>}<th>{t("wfLastActivity")}</th><th>{t("wfErrorWord")}</th><th>{t("wfErrorCode")}</th></tr></thead>
               <tbody>
                 {shown.map((one) => (
-                  <tr key={one.id} aria-selected={one.id === open} onClick={() => setOpen(one.id)}>
-                    <td><button type="button" onClick={() => setOpen(one.id)}><Stands t={t} run={one} /></button></td>
+                  <tr key={one.id} aria-selected={one.id === run?.id} onClick={() => setOpen(one)}>
+                    <td><button type="button" onClick={() => setOpen(one)}><Stands t={t} run={one} /></button></td>
+                    <td>{one.clicks ? <button type="button" className="m-link-button" onClick={(event) => (event.stopPropagation(), setOpen(null), setUnder(one))}>{one.clicks.toLocaleString(language)}</button> : "—"}</td>
                     {byWhom && <td>{one.user ? <span className="m-wf-log-who"><Avatar name={names[one.user] ?? one.user} size={20} id={one.user} /> {names[one.user] ?? one.user}</span> : t(HOW[one.how ?? ""] ?? "wfStep")}</td>}
                     <td>{when(one.updated)}</td>
                     <td>{why(one) || "—"}</td>
-                    <td>{(one.status === "failed" && one.error) || "—"}<span className="m-wf-log-more">{t("wfLogDetails")} <I.CaretRight size={14} /></span></td>
+                    <td><LastCell t={t} value={(one.status === "failed" && one.error) || "—"} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -122,10 +122,10 @@ export function RunLog(props: { t: Words; language: string; id: string; names: R
             <ReadEnd t={t} read={read} words={t("wfRunsFailed")} />
             {read.known && !read.left && !read.why && shown.length === 0 && <p className="m-empty">{t("wfNoRuns")}</p>}
           </div>
-        </div>
+        </div>}
         {run && (
           <aside className="m-wf-log-run" aria-label={t("wfLogDetails")}>
-            <div className="m-wf-log-run-head"><Stands t={t} run={run} /><button type="button" className="m-icon-button" aria-label={t("close")} title={t("close")} onClick={() => setOpen("")}><I.Close size={18} /></button></div>
+            <div className="m-wf-log-run-head"><Stands t={t} run={run} /><button type="button" className="m-icon-button" aria-label={t("close")} title={t("close")} onClick={() => setOpen(null)}><I.Close size={18} /></button></div>
             <dl>
               {([["wfLogWorkflowID", run.workflow_id], ["wfLogRunID", run.id], ["wfLogBuilderID", about.items[0]?.created_by ?? ""]] as [Word, string][]).map(([word, id]) => id && <div key={word}><dt>{t(word)}:</dt> <dd>{id}</dd></div>)}
             </dl>

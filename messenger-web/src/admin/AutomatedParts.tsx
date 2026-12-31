@@ -12,6 +12,7 @@ import type { AutoReply } from "../teamWire.generated";
 import { WorkspaceIcon } from "../ui";
 import type { AdminShared } from "./AdminPage";
 import { listed } from "../namesSaid";
+import { FindBox } from "./FindBox";
 
 const MOST_PREFIX = 10;
 const MOST_DESCRIPTION = 80;
@@ -133,7 +134,7 @@ export function AutomatedParts({ t, workspace, names, say, only }: AdminShared &
         <h2>{t("autoReplies")}</h2>
         <p className="m-dim">{t("autoHelp")}</p>
         <div className="m-admin-bar">
-          <input value={find} placeholder={t("autoFind")} aria-label={t("autoFind")} onChange={(event) => setFind(event.target.value)} />
+          <FindBox said={t("autoFind")} value={find} onChange={setFind} />
           <button type="button" className="m-green" onClick={() => setEditing("new")}><I.Plus size={14} /> {t("autoAdd")}</button>
         </div>
         <div className="m-admin-table">

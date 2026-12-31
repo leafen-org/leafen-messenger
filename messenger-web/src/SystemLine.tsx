@@ -255,7 +255,7 @@ export function systemLines(o: {
       return true;
     }
     if (message.subtype === "channel_teams") {
-      // A channel put in other workspaces is said in the messenger's own name, the person who did it called in it, the
+      // A channel put in other workspaces, or taken out of some, is said in the messenger's own name, the person who did it called in it, the
       // channel a way there, and the workspaces and the organization standing out.
       const said = teamsLine({ ...message.fields, text: message.text, locked: o.locked });
       const who = <UserMention id={message.user} name={doer(message)} me={o.me} />;
@@ -269,7 +269,7 @@ export function systemLines(o: {
                 <span className="m-sender">{t("systemName")}</span>
                 <span className="m-time">{clock.format(at)}</span>
                 <div className="m-text">{!said ? <>{who} {message.text}</>
-                  : sentencePlaces({ who, channel: channelHere, workspaces: <strong>{said.workspaces}</strong>, org: <strong>{said.org}</strong> },
+                  : sentencePlaces({ who, channel: channelHere, workspaces: <strong>{said.workspaces}</strong>, org: <strong>{said.org}</strong>, gone: <strong>{said.gone}</strong> },
                     ({ channel, ...at }) => t(`line${said.word}`, { ...at, channel }).replace(`#${channel}`, channel))}</div>
                 {reactions}
               </div>

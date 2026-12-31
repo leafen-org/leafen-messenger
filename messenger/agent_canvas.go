@@ -93,19 +93,15 @@ func (w *web) agentGetCanvas(ctx context.Context, call *slackapi.Call) (slackapi
 	if err != nil {
 		return nil, err
 	}
-	said := func(one store.Comment) map[string]any {
-		object := map[string]any{"id": one.ID, "ts": store.TS(one.CreatedAt * 1000), "user_id": people[one.User].ID, "text": one.Text}
+	said := func(one store.Comment) canvasReplyWire {
+		object := canvasReplyWire{ID: one.ID, TS: store.TS(one.CreatedAt * 1000), UserID: people[one.User].ID, Text: one.Text}
 		// The files in it, by the IDs that read them.
-		if put := files[one.ID]; len(put) > 0 {
-			named := []map[string]any{}
-			for _, file := range put {
-				named = append(named, map[string]any{"id": file.ID, "name": file.Name, "mimetype": file.Mimetype})
-			}
-			object["files"] = named
+		for _, file := range files[one.ID] {
+			object.Files = append(object.Files, canvasCommentFileWire{ID: file.ID, Name: file.Name, Mimetype: file.Mimetype})
 		}
 		return object
 	}
-	threads, replies := []map[string]any{}, map[string][]map[string]any{}
+	threads, replies := []canvasThreadWire{}, map[string][]canvasReplyWire{}
 	for _, one := range comments {
 		if one.Thread != "" {
 			replies[one.Thread] = append(replies[one.Thread], said(one))
@@ -120,18 +116,12 @@ func (w *web) agentGetCanvas(ctx context.Context, call *slackapi.Call) (slackapi
 			more = true
 			break
 		}
-		thread := said(one)
-		thread["quoted_text"], thread["is_resolved"] = one.Quote, one.ResolvedAt != 0
-		answers := replies[one.ID]
-		thread["has_more_replies"] = len(answers) > mostCanvasReplies
-		thread["replies"] = answers[:min(len(answers), mostCanvasReplies)]
-		if thread["replies"] == nil {
-			thread["replies"] = []map[string]any{}
-		}
-		threads = append(threads, thread)
+		first, answers := said(one), filled(replies[one.ID])
+		threads = append(threads, canvasThreadWire{ID: first.ID, TS: first.TS, UserID: first.UserID, Text: first.Text, Files: first.Files, QuotedText: one.Quote,
+			IsResolved: one.ResolvedAt != 0, HasMoreReplies: len(answers) > mostCanvasReplies, Replies: answers[:min(len(answers), mostCanvasReplies)]})
 	}
-	return slackapi.Result{"canvas_id": file.ID, "title": canvasdoc.TitleText(canvas.Title), "content": canvasdoc.Markdown(canvas.Blocks),
-		"comments": threads, "has_more_comments": more}, nil
+	return slackapi.Answer(agentCanvasAnswer{CanvasID: file.ID, Title: canvasdoc.TitleText(canvas.Title), Content: canvasdoc.Markdown(canvas.Blocks),
+		Comments: threads, HasMoreComments: more}), nil
 }
 
 // agentSetCanvasContent writes a canvas's whole Markdown back: each section
@@ -167,5 +157,5 @@ func (w *web) agentSetCanvasContent(ctx context.Context, call *slackapi.Call) (s
 			return nil, badContent("canvas_content_update_failed", err)
 		}
 	}
-	return slackapi.Result{"canvas_id": file.ID, "sections_changed_count": changed}, nil
+	return slackapi.Answer(agentCanvasSetAnswer{CanvasID: file.ID, SectionsChangedCount: changed}), nil
 }

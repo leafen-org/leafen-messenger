@@ -13,11 +13,11 @@ import (
 // and taking people out of a channel.
 
 func (w *web) registerAdminGroups(api *slackapi.API) {
-	api.Handle("admin.usergroups.create", changing(w.adminGroupMade))
-	api.Handle("admin.usergroups.update", changing(w.adminGroupChanged))
-	api.Handle("admin.usergroups.fetch", reading(w.adminGroupRead))
-	api.Handle("admin.usergroups.addUsers", changing(w.adminGroupUsers(true)))
-	api.Handle("admin.usergroups.removeUsers", changing(w.adminGroupUsers(false)))
+	api.Handle(adminUsergroupsCreateMethod, changing(w.adminGroupMade))
+	api.Handle(adminUsergroupsUpdateMethod, changing(w.adminGroupChanged))
+	api.Handle(adminUsergroupsFetchMethod, reading(w.adminGroupRead))
+	api.Handle(adminUsergroupsAddUsersMethod, changing(w.adminGroupUsers(true)))
+	api.Handle(adminUsergroupsRemoveUsersMethod, changing(w.adminGroupUsers(false)))
 }
 
 // asSubteam is a group's answer as these methods name it.
@@ -25,7 +25,7 @@ func asSubteam(answer slackapi.Result, err error) (slackapi.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return slackapi.Result{"subteam": answer["usergroup"]}, nil
+	return slackapi.Answer(adminSubteamAnswer{Subteam: answer["usergroup"].(usergroupWire)}), nil
 }
 
 func (w *web) adminGroupMade(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -76,7 +76,7 @@ func (w *web) adminGroupRead(ctx context.Context, call *slackapi.Call) (slackapi
 		return nil, err
 	}
 	object, err := w.administratorsGroup(ctx, me, group)
-	return slackapi.Result{"subteam": object}, err
+	return slackapi.Answer(administeredSubteamAnswer{Subteam: object}), err
 }
 
 // adminGroupUsers puts people in a group or takes them out; those who can't
@@ -98,12 +98,12 @@ func (w *web) adminGroupUsers(add bool) func(context.Context, *slackapi.Call) (s
 		// Those in it and not named stay as they are, of whichever of the
 		// organization's workspaces they are.
 		change := func(writer *store.Writer) error { return writer.DropUsergroupUsers(group.ID, named, w.now()) }
-		added, not := []store.Person{}, []map[string]any{}
+		added, not := []store.Person{}, []adminUserRefusedWire{}
 		if add {
 			for _, id := range named {
 				person, err := me.data.PersonByID(ctx, me.workspace, id)
 				if errors.Is(err, store.ErrNotFound) || err == nil && (person.Role == "" || person.Deactivated) {
-					not = append(not, map[string]any{"user_id": id, "reason": "user_not_found"})
+					not = append(not, adminUserRefusedWire{UserID: id, Reason: "user_not_found"})
 					continue
 				}
 				if err != nil {
@@ -118,10 +118,7 @@ func (w *web) adminGroupUsers(add bool) func(context.Context, *slackapi.Call) (s
 				return nil, err
 			}
 		}
-		if len(not) > 0 {
-			return slackapi.Result{"invalid_users": not}, nil
-		}
-		return slackapi.Result{}, nil
+		return slackapi.Answer(adminGroupUsersAnswer{InvalidUsers: not}), nil
 	}
 }
 
@@ -142,7 +139,7 @@ func (w *web) adminKick(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 	if len(named) == 0 || len(named) > 100 {
 		return nil, slackapi.Refuse("invalid_arguments")
 	}
-	gone, not := []string{}, []map[string]any{}
+	gone, not := []string{}, []adminKickFailureWire{}
 	for _, id := range named {
 		person, err := me.data.PersonByID(ctx, me.workspace, id)
 		if err = found(err, "user_not_found"); err == nil {
@@ -150,21 +147,21 @@ func (w *web) adminKick(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		}
 		refusal := &slackapi.Error{}
 		if errors.As(err, &refusal) {
-			not = append(not, map[string]any{"user_id": id, "error": refusal.Code})
+			not = append(not, adminKickFailureWire{UserID: id, Error: refusal.Code})
 		} else if err != nil {
 			return nil, err
 		} else {
 			gone = append(gone, id)
 		}
 	}
-	answer := slackapi.Result{"removed_user_ids": gone, "failed_user_ids": not}
+	answer := slackapi.Answer(adminKickedAnswer{RemovedUserIDs: gone, FailedUserIDs: not})
 	if len(gone) > 0 {
 		return answer, nil
 	}
 	// Nobody went: why, of the one named.
 	why := "failed_for_all_users"
 	if len(not) == 1 {
-		why, _ = not[0]["error"].(string)
+		why = not[0].Error
 	}
 	return answer, slackapi.Refuse(why)
 }

@@ -53,6 +53,12 @@ func serverChecked(t *testing.T, change func(*account.Checks)) (http.Handler, *S
 			}
 			return "https://leafen.test", nil
 		},
+		KnownOrigin: func(request *http.Request, _ bool) string {
+			if strings.HasPrefix(request.Host, "127.0.0.1") {
+				return "http://" + request.Host
+			}
+			return "https://leafen.test"
+		},
 	}
 	if change != nil {
 		change(&checks)

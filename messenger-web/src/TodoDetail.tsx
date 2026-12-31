@@ -9,7 +9,7 @@ import type { Person } from "./Frame";
 import * as I from "./icons";
 import { MrkdwnText } from "./MessageText";
 import { reminderChoices } from "./schedule";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import type { Todo } from "./useTodos";
 import { Avatar } from "./ui";
 import type { Words } from "./words";
@@ -94,9 +94,8 @@ export function TodoDetail(props: {
                   <I.Close size={14} />
                 </button>
               )}
-              {reminding && <Catch onClose={() => setReminding(false)} />}
               {reminding && (
-                <div className="m-menu m-todo-remind-menu" role="menu">
+                <Menu className="m-todo-remind-menu" onClose={() => setReminding(false)}>{() => <>
                   {reminderChoices(t, language).map(([label, at]) => (
                     <button key={label} type="button" role="menuitem" onClick={() => { setReminding(false); setDue({ label, at }); }}>
                       <span>{label}</span>
@@ -105,7 +104,7 @@ export function TodoDetail(props: {
                   <button type="button" role="menuitem" onClick={() => { setReminding(false); setCustom(true); }}>
                     <span>{t("customEllipsis")}</span>
                   </button>
-                </div>
+                </>}</Menu>
               )}
             </div>
           </>

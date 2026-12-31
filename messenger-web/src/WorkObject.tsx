@@ -1,5 +1,7 @@
 // A Work Object an app unfurled: its product's mark and name, its title and
-// kind, its fields in their order, its primary actions and its comments' count;
+// kind, its picture, its fields in their order, its primary actions and its
+// comments' count — or, where its workspace or its app's administrators say so,
+// what it is about alone;
 // pressed, its details open beside the conversation (EntityPane.tsx).
 import { useContext } from "react";
 
@@ -111,8 +113,12 @@ export function Product({ entity, app }: { entity: Entity; app?: string }) {
 export function WorkObjectCard({ t, place }: { t: Words; place: EntityPlace }) {
   const { entity } = place;
   const attributes = entity.entity_payload?.attributes;
-  const fields = fieldsOf(entity).filter((field) => !field.long).slice(0, 6);
-  const comments = entity.entity_comments;
+  // How much of it shows, as is said of its app, else in the workspace's settings.
+  const previews = useContext(KitPlaceContext)?.offers.previews;
+  const brief = ((place.app && previews?.apps[place.app]) || previews?.shown) === "limited_details";
+  const all = entity.entity_payload?.fields, about = all?.description?.value, picture = all?.preview;
+  const fields = brief ? [] : fieldsOf(entity).filter((field) => !field.long).slice(0, 6);
+  const comments = brief ? undefined : entity.entity_comments;
   const open = (tab: "details" | "comments" = "details") => broadcast({ type: "open_entity", place, tab });
   return (
     <div className="m-wo-card" role="button" tabIndex={0} onClick={() => open()} onKeyDown={(event) => event.key === "Enter" && open()}>
@@ -121,6 +127,8 @@ export function WorkObjectCard({ t, place }: { t: Words; place: EntityPlace }) {
         <strong>{attributes?.title?.text}</strong>
         {(attributes?.display_type || attributes?.display_id) && <span className="m-dim">{[attributes?.display_type, attributes?.display_id].filter(Boolean).join(" · ")}</span>}
       </div>
+      {brief && about ? <p className="m-wo-about">{String(about)}</p> : null}
+      {!brief && picture?.image_url && <Picture className="m-wo-image m-wo-thumb" address={picture.image_url} alt={picture.alt_text ?? ""} />}
       {fields.length > 0 && (
         <dl className="m-wo-fields">
           {fields.map((field) => (
@@ -131,14 +139,14 @@ export function WorkObjectCard({ t, place }: { t: Words; place: EntityPlace }) {
           ))}
         </dl>
       )}
-      <div className="m-wo-foot">
+      {!brief && <div className="m-wo-foot">
         {(entity.entity_payload?.actions?.primary_actions ?? []).slice(0, 2).map((action) => <ActionButton key={action.action_id} place={place} action={action} inDetails={false} />)}
         {comments && (
           <button type="button" className="m-link-button" onClick={(event) => (event.stopPropagation(), open("comments"))}>
             {t("woComments", { count: comments.count ?? 0 })}
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

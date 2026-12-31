@@ -74,11 +74,6 @@
 .m-wf-step .m-modal-back:has(> .m-wf-question) {
   background: none;
 }
-/* What must be answered, as the form's maker looks at it. */
-.m-wf-must {
-  margin-inline-start: 2px;
-  color: var(--m-danger);
-}
 .m-wf-message-says {
   flex-direction: row;
   gap: 8px;

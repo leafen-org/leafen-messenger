@@ -129,6 +129,10 @@
 .m-add-found > button:is([aria-selected="true"], :hover) {
   background: var(--m-hover);
 }
+.m-add-found > button[aria-disabled="true"] {
+  background: none;
+  cursor: default;
+}
 .m-add-found small {
   color: var(--m-text-dim);
   font-size: 13px;

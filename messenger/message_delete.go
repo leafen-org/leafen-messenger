@@ -163,7 +163,7 @@ func saidFile(file store.File) chatFileWire {
 func (w *web) deleteMessage(ctx context.Context, me caller, channel store.Channel, message store.Stored) error {
 	now := w.now()
 	if err := me.data.Write(ctx, func(writer *store.Writer) error {
-		return writer.Delete(channel.PK, message.TS, now)
+		return writer.Delete(channel.PK, message.TS, me.user.PK, now)
 	}); err != nil {
 		return err
 	}

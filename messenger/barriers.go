@@ -19,29 +19,29 @@ import (
 // open to both.
 
 func (w *web) registerBarriers(api *slackapi.API) {
-	api.Handle("admin.barriers.list", reading(w.barriersList))
-	api.Handle("admin.barriers.create", changing(w.barriersKeep))
-	api.Handle("admin.barriers.update", changing(w.barriersKeep))
-	api.Handle("admin.barriers.delete", changing(w.barriersDelete))
+	api.Handle(adminBarriersListMethod, reading(w.barriersList))
+	api.Handle(adminBarriersCreateMethod, changing(w.barriersKeep))
+	api.Handle(adminBarriersUpdateMethod, changing(w.barriersKeep))
+	api.Handle(adminBarriersDeleteMethod, changing(w.barriersDelete))
 }
 
 // barrierSubjects are what a barrier keeps: all three together.
 var barrierSubjects = []string{"im", "mpim", "call"}
 
-func (w *web) barrierObject(ctx context.Context, me caller, one store.Barrier) (map[string]any, error) {
-	objects := []map[string]any{}
+func (w *web) barrierObject(ctx context.Context, me caller, one store.Barrier) (barrierWire, error) {
+	objects := []barrierGroupWire{}
 	for _, id := range append([]string{one.Primary}, one.Others...) {
-		object := map[string]any{"id": id}
+		object := barrierGroupWire{ID: id}
 		group, err := me.data.Usergroup(ctx, me.workspace.Org, id)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			return nil, err
+			return barrierWire{}, err
 		}
 		if err == nil {
-			object["name"], object["handle"] = group.Name, group.Handle
+			object.Name, object.Handle = &group.Name, &group.Handle
 		}
 		objects = append(objects, object)
 	}
-	return map[string]any{"id": one.ID, "enterprise_id": one.Org, "primary_usergroup": objects[0], "barriered_from_usergroups": objects[1:], "restricted_subjects": one.Subjects, "date_update": one.UpdatedAt}, nil
+	return barrierWire{ID: one.ID, EnterpriseID: one.Org, Primary: objects[0], Others: objects[1:], Subjects: filled(one.Subjects), UpdatedAt: one.UpdatedAt}, nil
 }
 
 func (w *web) barriersList(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
@@ -53,7 +53,7 @@ func (w *web) barriersList(ctx context.Context, call *slackapi.Call) (slackapi.R
 	if err != nil {
 		return nil, err
 	}
-	objects := []map[string]any{}
+	objects := []barrierWire{}
 	for _, one := range barriers {
 		object, err := w.barrierObject(ctx, me, one)
 		if err != nil {
@@ -61,7 +61,7 @@ func (w *web) barriersList(ctx context.Context, call *slackapi.Call) (slackapi.R
 		}
 		objects = append(objects, object)
 	}
-	return slackapi.Result{"barriers": objects, "response_metadata": map[string]any{"next_cursor": ""}}, nil
+	return slackapi.Answer(barriersAnswer{Barriers: objects}), nil
 }
 
 // barriersKeep makes a barrier, or changes the one named by barrier_id.
@@ -110,7 +110,7 @@ func (w *web) barriersKeep(ctx context.Context, call *slackapi.Call) (slackapi.R
 	}
 	w.partsChanged(ctx, me)
 	object, err := w.barrierObject(ctx, me, one)
-	return slackapi.Result{"barrier": object}, err
+	return slackapi.Answer(barrierAnswer{Barrier: object}), err
 }
 
 func (w *web) barriersDelete(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {

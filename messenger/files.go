@@ -127,7 +127,11 @@ func (w *web) filesInfo(ctx context.Context, call *slackapi.Call) (slackapi.Resu
 		}
 	}
 	if flag(call, "pages") {
-		w.filePages(ctx, me, file, &object)
+		if kept, err := stays(ctx, me.data, me, file); err != nil {
+			return nil, err
+		} else if kept != staysUnseen {
+			w.filePages(ctx, me, file, &object)
+		}
 	}
 	// Opened on a person's screen, it is among those they opened last.
 	if flag(call, "opened") {
@@ -220,8 +224,10 @@ func (w *web) removeFile(ctx context.Context, me caller, file store.File, forNow
 		}
 	}
 	// Kept by a hold or a rule, a canvas is kept as it is now.
-	if file.Filetype == store.CanvasFiletype && !w.canvases.server.FlushRoom(ctx, file.ID) {
-		return errors.New("messenger: a canvas's changes aren't kept yet")
+	if file.Filetype == store.CanvasFiletype {
+		if err := w.canvases.keepNow(ctx, file.ID); err != nil {
+			return err
+		}
 	}
 	// The apps of where it reached hear someone deleted it (the Events API
 	// tells its workspace), read before what it reached is gone with it; let go

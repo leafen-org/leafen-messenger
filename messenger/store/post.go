@@ -9,8 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"leafen.org/leafen/internal/searchengine"
 )
 
 // What a message has, in its marks, for search's has: filters.
@@ -223,10 +221,4 @@ func (w *Writer) countReply(message Message, ts int64) error {
 		latest_reply = max(ifnull(latest_reply, 0), ?) WHERE conversation = ? AND ts = ?`,
 		string(encoded), ts, message.Conversation, message.ThreadTS)
 	return err
-}
-
-// searchTerms is what the index holds beside a text's own words, as the
-// server's shared search engine reads text.
-func searchTerms(text string) string {
-	return searchengine.Grams(searchengine.Fold(text))
 }

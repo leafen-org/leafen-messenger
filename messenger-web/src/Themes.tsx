@@ -10,17 +10,17 @@
 // settings, the server letting no one else make it; those who chose none see
 // it, anyone else's is their own.
 import { lazy, Suspense, useEffect, useState, type KeyboardEvent } from "react";
-import { EarlyAccess } from "@leafen/shared-web/earlyAccess";
 import { aheadKey, backKey } from "@leafen/shared-web/readingSides";
 
+import { useKeptPlace } from "./adminPlaces";
 import * as I from "./icons";
 import { setMyPref, useMyPref, useMyPrefsRead } from "./myPrefs";
 import { parseColors, type Custom } from "./ownColors";
 import { ASSIST, CLASSIC, CUSTOM, DEFAULT_THEME, drawCustom, drawTheme, FRESH, SINGLE, themeOf, THEMES, type ColorMode, type Drawn, type Theme } from "./palette";
-import { useNameRules } from "./quick";
 import { ScreenBoundary } from "./ScreenBoundary";
 import { previewTheme, usePendingTheme } from "./themePreview";
 import type { Word, Words } from "./words";
+import { HOME, useRules } from "./workspaceRules";
 
 const NAMES: Record<Theme, Word> = {
   purple: "themePurple",
@@ -122,7 +122,7 @@ export function ColorModes({ t, mode, choose }: { t: Words; mode: ColorMode; cho
 
 const CustomTheme = lazy(() => import("./CustomTheme").then((made) => ({ default: made.CustomTheme })));
 
-/** The reader's theme: their own choice ("" none), the workspace's (null
+/** The reader's theme: their own choice ("" none), the workspace's the sidebar keeps to, else their own's (null
  * until read), the one drawn — their own colors where they made a theme of
  * them —, those colors, and whether both were read. */
 export function useTheme() {
@@ -131,7 +131,7 @@ export function useTheme() {
   const colors = parseColors(useMyPref("custom_theme"));
   const gradient = useMyPref("theme_gradient") === "true";
   const darker = useMyPref("theme_darker_sidebar") !== "false";
-  const theirs = useNameRules().theme;
+  const theirs = useRules(useKeptPlace() || HOME).theme;
   const own: Custom | null = mine === CUSTOM && colors ? { colors, gradient, darker } : null;
   const theme: Drawn = own ? CUSTOM : (themeOf(mine) ?? themeOf(theirs) ?? DEFAULT_THEME);
   return { mine, theirs, theme, own, read: read && theirs !== null };
@@ -172,8 +172,7 @@ export function pickTheme(theme: Theme) {
   void setMyPref("theme", theme);
 }
 
-/** In the top bar, where the early access card is offered: draws the
- * reader's theme once it is known, and offers the card then. */
+/** In the top bar: draws the reader's theme once it is known. */
 export function ThemeDrawn() {
   const { theme, own, read } = useTheme();
   const colors = own && `${own.colors.join()}${own.gradient}${own.darker}`;
@@ -182,6 +181,5 @@ export function ThemeDrawn() {
     drawCustom(own);
     drawTheme(theme);
   }, [read, theme, colors]);
-  // Until the theme is known, the card waits, not to be drawn in another.
-  return read ? <EarlyAccess service="messenger" /> : null;
+  return null;
 }

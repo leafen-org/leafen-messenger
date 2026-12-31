@@ -119,11 +119,7 @@ func (w *web) agentChannelProperties(ctx context.Context, call *slackapi.Call) (
 		}
 	}
 	w.tellAgentChannel(ctx, me, channel)
-	answer := slackapi.Result{"channel_id": channel.ID}
-	if len(warnings) > 0 {
-		answer["warning"] = strings.Join(warnings, ",")
-	}
-	return answer, nil
+	return slackapi.Answer(codeChannelPropertiesAnswer{ChannelID: channel.ID, Warning: strings.Join(warnings, ",")}), nil
 }
 
 // agentCommand is one of an agent's commands in a code channel.
@@ -186,5 +182,5 @@ func (w *web) agentChannelCommands(ctx context.Context, call *slackapi.Call) (sl
 		return nil, err
 	}
 	w.tellAgentChannel(ctx, me, channel)
-	return slackapi.Result{"channel_id": channel.ID, "command_count": len(commands)}, nil
+	return slackapi.Answer(codeChannelCommandsAnswer{ChannelID: channel.ID, CommandCount: len(commands)}), nil
 }

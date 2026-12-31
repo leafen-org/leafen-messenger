@@ -58,6 +58,7 @@
       "about": "Who of a conversation's people can't open what a link put in it names,\nand the reader's own card of it: whether they may give them access, and\nas what.",
       "fields": [
         { "goName": "Cant", "jsonName": "cant", "goType": "[]string", "tsType": "string[]", "about": "Their user IDs, the reader aside." },
+        { "goName": "Guests", "jsonName": "guests", "goType": "[]string", "tsType": "string[]", "about": "Those of them it would be shared with as guests of its organization." },
         { "goName": "Card", "jsonName": "card", "goType": "linkCardWire", "tsType": "ServiceCard" }
       ]
     },

@@ -21,6 +21,9 @@ export type LinkAsk = {
   title: string;
   kind: string;
   roles: string[];
+  // Who there can't open it, and which of them it would be shared with as guests: their user IDs.
+  cant: string[];
+  guests: string[];
   at: Date;
   state: "asked" | "giving" | "done";
   said?: string;
@@ -59,12 +62,12 @@ async function look(channel: string, ts: string, link: string) {
   const answer = await callMethod("links.reach", { channel, link });
   // quiet: an ask it can do without.
   if (!answer.ok) return;
-  const { cant, card } = answer;
+  const { cant, guests, card } = answer;
   if (cant.length === 0 || !card.can_share) return;
   const roles = ROLES.slice(0, Math.max(1, ROLES.indexOf(card.role ?? "reader") + 1));
   const key = `${ts} ${link}`, before = kept.get(channel) ?? [];
   if (before.some((one) => one.key === key)) return;
-  put(channel, [...before, { key, channel, ts, link, title: card.title || link, kind: card.kind ?? "", roles, at: new Date(), state: "asked" as const }].slice(-MOST));
+  put(channel, [...before, { key, channel, ts, link, title: card.title || link, kind: card.kind ?? "", roles, cant, guests, at: new Date(), state: "asked" as const }].slice(-MOST));
 }
 
 listen((event: LiveEvent) => {

@@ -58,6 +58,10 @@
       "fields": [
         { "goName": "Access", "jsonName": "access", "goType": "string", "tsType": "\"read\" | \"write\" | \"owner\"" },
         { "goName": "CanComment", "jsonName": "can_comment", "goType": "bool", "tsType": "boolean", "about": "Whether the caller may comment on it and react in it." },
+        { "goName": "CanPrint", "jsonName": "can_print", "goType": "bool", "tsType": "boolean", "about": "Whether the workspaces it stands in let the caller print it, read its\nearlier versions and make it a template, and whether they leave sharing it to\nits owner alone." },
+        { "goName": "CanSeeVersions", "jsonName": "can_see_versions", "goType": "bool", "tsType": "boolean" },
+        { "goName": "CanTemplate", "jsonName": "can_template", "goType": "bool", "tsType": "boolean" },
+        { "goName": "KeptToOwner", "jsonName": "kept_to_owner", "goType": "bool", "tsType": "boolean" },
         { "goName": "CanShare", "jsonName": "can_share", "goType": "bool", "tsType": "boolean" },
         { "goName": "Held", "jsonName": "held", "goType": "string", "tsType": "\"read\" | \"write\" | \"owner\"", "optional": true, "about": "What the caller holds of it while an information barrier has it only read:\nwhat they delete it, or take back what was given of it, by." },
         { "goName": "ChannelCanvasOf", "jsonName": "channel_canvas_of", "goType": "string", "tsType": "string", "optional": true, "about": "A channel's own canvas: the channel, where the caller reads it." },

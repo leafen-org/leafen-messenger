@@ -9,6 +9,7 @@ import { acted } from "../act";
 import { Over } from "../Confirm";
 import type { Channel, Conversation, Group, Person } from "../Frame";
 import * as I from "../icons";
+import { Namesake } from "../Namesake";
 import { inUse } from "../personName";
 import { peopleNames } from "../sidebar";
 import { Avatar } from "../ui";
@@ -59,6 +60,7 @@ export function HuddleStartPicker(props: { t: Words; sidebar: HuddlePlaces; me: 
     ...sidebar.people.filter((one) => one.id !== props.me && !one.bot && inUse(users[one.id])).map((one) => ({
       key: one.id,
       label: one.name,
+      who: one.id,
       mark: <Avatar name={one.name} size={20} id={one.id} />,
       go: async () => one.conversation ?? (await acted("conversations.open", { users: one.id }).then((answer) => (answer.ok && answer.channel?.id) || "")),
     })),
@@ -91,7 +93,7 @@ export function HuddleStartPicker(props: { t: Words; sidebar: HuddlePlaces; me: 
               }}
             >
               <span className="m-quick-icon">{one.mark}</span>
-              <span>{one.label}</span>
+              <span>{one.label}{"who" in one && <> <Namesake id={one.who} /></>}</span>
             </button>
           ))}
           {choices.length === 0 && <p className="m-empty">{t("searchNoOffer")}</p>}

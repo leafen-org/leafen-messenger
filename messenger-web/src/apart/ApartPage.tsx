@@ -63,7 +63,7 @@ export function ApartPage() {
   const ws = useWorkspace({ language, onRead: () => undefined });
   const { phase, setPhase, channels, names, gone } = ws;
   useSignedIn({ setMe, setPhase, loadWorkspace: ws.load });
-  const people = usePeople({ read: ws.people, rename: ws.rename, channels });
+  const people = usePeople({ read: ws.people, home: ws.teamID, rename: ws.rename, channels });
   const { toast, say, sayFailed, clear } = useToast();
   useTold(t, names, say, sayFailed);
   const sidebar = useMemo(

@@ -5,7 +5,7 @@
 // taken out of one; one installed in a workspace is taken out of it there.
 import { useState } from "react";
 
-import type { AppAccess as Access } from "../appsWire.generated";
+import type { InstalledApp as Installed } from "../adminAppsWire.generated";
 import { administersSaid } from "../apps/Administers";
 import { AppMark } from "../apps/AppMark";
 import { ChosenPlaces, placesRead, useOrgPlaces } from "../apps/OrgInstall";
@@ -23,26 +23,9 @@ import type { Words } from "../words";
 import { callMethod, list, nextCursor, sayWhy } from "./adminCalls";
 import type { AdminShared } from "./AdminPage";
 import { AppAccess } from "./AppAccess";
+import { AppPreviews } from "./AppPreviews";
 import "./appAccess.css";
 import "./tableTools.css";
-
-type Installed = {
-  app: { id: string; name: string; image?: string; can_delete?: boolean };
-  is_enterprise_install: boolean;
-  team_ids: string[];
-  scopes: string[];
-  date_installed: number;
-  resolution?: string;
-  org_deploy_enabled?: boolean;
-  // Added to each workspace made in the organization from now on ("Default for future workspaces").
-  default_for_future_teams?: boolean;
-  source?: "internal" | "distributed";
-  manager_app?: { id: string; name: string };
-  // Who it is open to, of one the reader may change.
-  access?: Access;
-  // What it may administer, by whose yes and since when.
-  administers?: { scopes: string[]; by: { id: string; name: string }; date: number };
-};
 
 export default function InstalledApps({ t, language, place }: AdminShared) {
   const places = useOrgPlaces(true, place);
@@ -53,13 +36,14 @@ export default function InstalledApps({ t, language, place }: AdminShared) {
   const [leaving, setLeaving] = useState<Installed | null>(null);
   // One installed in a single workspace, to be taken out of it.
   const [ending, setEnding] = useState<Installed | null>(null);
+  const [previewing, setPreviewing] = useState<Installed | null>(null);
   const [enterprise, setEnterprise] = useState("");
   // The app whose access is looked at, read again as it changes.
   const [looking, setLooking] = useState("");
   const read = useRead<Installed>("apps-installed", async (cursor) => {
     const answer = await callMethod("admin.apps.installed.list", { every: "true", ...(cursor ? { cursor } : {}) });
-    if (answer.ok) (setOrg(Boolean(answer.can_manage_org)), setEnterprise(String(answer.enterprise_id ?? "")));
-    return answer.ok ? { items: list<Installed>(answer, "installed_apps") ?? [], next: nextCursor(answer) } : { why: answer.error };
+    if (answer.ok) (setOrg(answer.can_manage_org), setEnterprise(answer.enterprise_id));
+    return answer.ok ? { items: list(answer, "installed_apps") ?? [], next: nextCursor(answer) } : { why: answer.error };
   });
   useLive((event) => {
     if (event.type === "apps_changed") read.reload();
@@ -92,20 +76,21 @@ export default function InstalledApps({ t, language, place }: AdminShared) {
               <tr key={row}>
                 <td><span className="m-admin-app"><AppMark app={one.app} size={28} /><strong>{one.app.name}</strong></span></td>
                 <td>
-                  {(!one.is_enterprise_install || org) && (
+                  {(!one.is_enterprise_install || org || one.rich_link_preview_type) && (
                     <span className="m-menu-holder">
                       <button type="button" className="m-icon-button" aria-label={t("orgActionsFor", { name: one.app.name })} aria-haspopup="menu"
                         aria-expanded={menu === row} onClick={() => setMenu(row)}><I.Dots size={16} /></button>
                       {menu === row && (
-                        <Under label={t("orgActionsFor", { name: one.app.name })} onClose={() => setMenu("")}>
-                          {one.is_enterprise_install ? (
+                        <Under label={t("orgActionsFor", { name: one.app.name })} onClose={() => setMenu("")}>{() => <>
+                          {one.rich_link_preview_type && <button type="button" role="menuitem" onClick={() => (setMenu(""), setPreviewing(one))}>{t("appPreviews")}</button>}
+                          {one.is_enterprise_install ? org && (
                             <>
                               <button type="button" role="menuitem" onClick={() => (setMenu(""), setAdding(one))}>{t("orgAddMore")}</button>
                               {one.team_ids.length > 0 && <button type="button" role="menuitem" onClick={() => (setMenu(""), setTaking(one))}>{t("orgTakeOut")}</button>}
                               <button type="button" role="menuitem" className="m-danger" onClick={() => (setMenu(""), setLeaving(one))}>{t("orgUninstall")}</button>
                             </>
                           ) : <button type="button" role="menuitem" className="m-danger" onClick={() => (setMenu(""), setEnding(one))}>{t("appRemove")}</button>}
-                        </Under>
+                        </>}</Under>
                       )}
                     </span>
                   )}
@@ -129,6 +114,10 @@ export default function InstalledApps({ t, language, place }: AdminShared) {
       <ReadEnd t={t} read={read} words={t("appsFailed")} />
       {read.known && read.items.length === 0 && <p className="m-empty">{t("orgNoInstalled")}</p>}
       {looked && <AppAccess t={t} language={language} app={looked.app} access={looked.access!} onClose={() => setLooking("")} onDone={read.reload} />}
+      {previewing && (
+        <AppPreviews t={t} one={previewing} onClose={() => setPreviewing(null)}
+          onDone={(shown) => read.put((now) => now.map((one) => (one.app.id === previewing.app.id ? { ...one, rich_link_preview_type: shown } : one)))} />
+      )}
       {adding && <AddMore t={t} one={adding} places={places} onClose={() => setAdding(null)} onDone={read.reload} />}
       {taking && <TakeOut t={t} one={taking} places={places} onClose={() => setTaking(null)} onDone={read.reload} />}
       {ending && (
@@ -163,11 +152,11 @@ function Administering({ t, language, app, of }: { t: Words; language: string; a
     <div className="m-menu-holder m-app-administering">
       <button type="button" className="m-link-button" aria-expanded={open} onClick={() => setOpen(true)}>{t("orgAppAdministers")}</button>
       {open && (
-        <Under className="m-app-administers" label={t("orgAppAdministers")} onClose={() => setOpen(false)}>
+        <Under className="m-app-administers" label={t("orgAppAdministers")} onClose={() => setOpen(false)}>{() => <>
           <p>{t("orgAppAdministersBy", { name: of.by.name, date: day })}</p>
           <ul>{administersSaid(t, of.scopes).map((row) => <li key={row}>{row}</li>)}</ul>
           <p className="m-dim">{t("orgAppAdministersEnd", { app })}</p>
-        </Under>
+        </>}</Under>
       )}
     </div>
   );

@@ -18,18 +18,20 @@ import { linkTarget, SlackText } from "./mrkdwn";
 import { useMentionNames } from "./quick";
 import { UserMention } from "./UserMention";
 import { toned, type Inline, type RichBlock, type RichElement, type Style } from "./richtext";
+import { words } from "./words";
 
 // card: the server's own card, whose lines are said by what they mean (askedCard.tsx).
 // shares: a message's own, whose link alone to a canvas says it was shared (GivenMention.tsx).
 type Names = { names: Record<string, string>; me: string; card?: boolean; shares?: boolean };
 
 /** A code block: its words kept as they are, read as code is (from the left, whichever way the words
- * around it are), and a button at its top end that copies them ("Copy" on every screen). */
+ * around it are), and a button at its top end that copies them. */
 export function CodeBlock({ code }: { code: string }) {
+  const copy = words()("copy");
   return (
     <pre className="m-rt-pre" dir="auto">
       {code}
-      <button type="button" className="m-copy-code" aria-label="Copy" title="Copy" onClick={() => void copyText(code)}>
+      <button type="button" className="m-copy-code" aria-label={copy} title={copy} onClick={() => void copyText(code)}>
         <I.Copy size={18} />
       </button>
     </pre>

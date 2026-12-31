@@ -49,6 +49,9 @@ func (w *Writer) HaveBrought(from BroughtMembers) (came []string, takes bool, er
 		if err := w.comesBrought(from.Conversation, user.PK, from.At); err != nil {
 			return came, true, err
 		}
+		if err := w.LetIn(from.Workspace, user.PK, from.Conversation); err != nil {
+			return came, true, err
+		}
 		came = append(came, user.ID)
 	}
 	return came, true, w.KeepPlaces(from)
@@ -157,6 +160,9 @@ func (w *Writer) claimPlaces(imported, person int64) error {
 				if err != nil {
 					return err
 				}
+			}
+			if err := w.claimLetIn(from.table, channel, imported, person); err != nil {
+				return err
 			}
 			if err := w.goesFrom(imported, `cm.conversation = ?2`, channel); err != nil {
 				return err

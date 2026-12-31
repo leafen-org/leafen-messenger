@@ -25,6 +25,7 @@ import { useLive } from "./liveBus";
 import { usePictureSizes } from "./pictureSizes";
 import { picturesHere } from "./sendFiles";
 import { ThreadBack } from "./threadBack";
+import { addressed, type Stays } from "./fileStays";
 import { useFresh } from "./useFresh";
 import { WordsPreview } from "./WordsPreview";
 import type { Words } from "./words";
@@ -39,6 +40,8 @@ export type ShownFile = {
   size: number;
   url: string;
   download: string;
+  // What of it stays here for the reader, who may not download it, or open it either.
+  stays?: Stays;
   user: string;
   // When it was made (seconds).
   created?: number;
@@ -59,6 +62,8 @@ export type ShownFile = {
   hidden?: "rule" | "cut";
   // The kind its words are read as, a file of words' (the Web API's filetype).
   filetype?: string;
+  // How many lines it has, where the server says.
+  lines?: number;
   // Its words may be edited where it stands, as the server says (the Web API's
   // editable).
   editable?: boolean;
@@ -84,12 +89,13 @@ export function filesOf(raw: unknown): ShownFile[] | undefined {
     .filter((one) => one && (one.hidden_by || one.mode !== "tombstone") && (one.hidden_by || typeof one.url_private === "string" || one.filetype === "quip" || one.filetype === "list" || one.mode === "hosted"))
     .map((one) => ({
       id: String(one.id), name: String(one.name ?? ""), title: String(one.title ?? one.name ?? ""), mimetype: String(one.mimetype ?? ""),
-      size: Number(one.size) || 0, url: String(one.url_private ?? ""), download: String(one.url_private_download ?? one.url_private ?? ""), user: String(one.user ?? ""), clip: clipOf(one),
+      size: Number(one.size) || 0, ...addressed(String(one.url_private ?? ""), String(one.url_private_download ?? one.url_private ?? "")), user: String(one.user ?? ""), clip: clipOf(one),
       ...(typeof one.thumb_video === "string" && !one.media_display_type ? { still: one.thumb_video } : {}),
       away: one.mode === "external" ? { picture: typeof one.thumb_360 === "string" ? one.thumb_360 : undefined } : undefined,
       link: publicLinkOf(one),
       alt: String(one.alt_txt ?? ""),
       ...(typeof one.filetype === "string" ? { filetype: one.filetype } : {}),
+      ...(Number(one.lines) > 0 && { lines: Number(one.lines) }),
       ...(Number(one.original_w) > 0 && Number(one.original_h) > 0 ? { pixels: [Number(one.original_w), Number(one.original_h)] as const } : {}),
       ...(Number(one.created) ? { created: Number(one.created) } : {}),
       ...(one.editable === true ? { editable: true } : {}),
@@ -179,7 +185,7 @@ export function MessageFiles(props: {
   const picture = (file: ShownFile, place: number): ReactNode => isVideo(file) ? (
     <VideoClip key={file.id} t={t} file={file} from={from} tools={file.clip ? tools(file, by) : (corner) => mediaMenu(file, by, corner)} onOpen={() => press(file)}>{cross(file)}</VideoClip>
   ) : (
-    <div key={file.id} className="m-file-picture" {...sizes.room(file)}>
+    <div key={file.id} className="m-file-picture" data-stays={file.stays} {...sizes.room(file)}>
       <span className="m-picture-in"><PictureOrWhy file={file}>{(missed) => (
         <img src={picturesHere.get(file.id) ?? file.url} alt={file.alt || file.title} loading="lazy" onClick={() => press(file)} onLoad={(event) => sizes.came(file, event)} onError={missed} />
       )}</PictureOrWhy></span>
@@ -208,7 +214,7 @@ export function MessageFiles(props: {
         ? <a key={file.id} className="m-file-card m-file-away" href={target} target="_blank" rel="noreferrer">{inside}</a>
         : <div key={file.id} className="m-file-card m-file-away">{inside}</div>;
     }
-    if (file.clip?.kind === "audio") return <AudioClip key={file.id} t={t} file={file} from={from} tools={(corner) => (still ? null : allTools(file, by, corner))} />;
+    if (file.clip?.kind === "audio" && file.stays !== "all") return <AudioClip key={file.id} t={t} file={file} from={from} tools={(corner) => (still ? null : allTools(file, by, corner))} />;
     if (isSound(file) && file.url) {
       const more = alone ? (corner?: () => void) => !still && mediaMenu(file, by, corner) : undefined;
       return <SoundFile key={file.id} t={t} file={file} from={from} tools={tools(file, by)} more={more}>{cross(file)}</SoundFile>;
@@ -217,7 +223,7 @@ export function MessageFiles(props: {
       return (
         <div key={file.id} className="m-file-words-alone">
           <button type="button" className="m-files-fold" aria-expanded={open} onClick={() => setOpen(!open)}>{file.title || file.name} <I.Caret size={10} /></button>
-          {open && <div className="m-file-words-box"><WordsPreview t={t} file={file.id} onOpen={() => openFileDetails(file, sender, at, back)} />{tools(file, by)}{cross(file)}</div>}
+          {open && <div className="m-file-words-box"><WordsPreview t={t} file={file.id} size={file.size} lines={file.lines} onOpen={() => openFileDetails(file, sender, at, back)} />{tools(file, by)}{cross(file)}</div>}
         </div>
       );
     }
@@ -259,15 +265,14 @@ export function MessageFiles(props: {
           <button type="button" className="m-files-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t("attachmentsCount", { count: files.length })} <I.Caret size={10} />
           </button>
-          <span className="m-files-between" aria-hidden="true" />
-          <button
-            type="button"
-            className="m-files-all"
-            disabled={still}
-            onClick={() => files.forEach((file) => file.download && downloadFile(file))}
-          >
-            <I.Download size={12} /> {t("downloadAll")}
-          </button>
+          {files.some((file) => file.download) && (
+            <>
+              <span className="m-files-between" aria-hidden="true" />
+              <button type="button" className="m-files-all" disabled={still} onClick={() => files.forEach((file) => file.download && downloadFile(file))}>
+                <I.Download size={12} /> {t("downloadAll")}
+              </button>
+            </>
+          )}
         </div>
       )}
       {open && media.length > 0 && (

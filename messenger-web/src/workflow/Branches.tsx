@@ -26,8 +26,10 @@ const blank = (): Condition => ({ variable: "", operator: "" });
 const FALLBACK = "fallback";
 const OPERATORS: [string, Word][] = [
   ["is", "opIs"], ["is_not", "opIsNot"], ["contains", "opContains"], ["not_contains", "opNotContains"],
-  ["greater", "opGreater"], ["less", "opLess"], ["is_empty", "opIsEmpty"], ["is_not_empty", "opIsNotEmpty"],
+  ["greater", "opGreater"], ["at_least", "opAtLeast"], ["less", "opLess"], ["at_most", "opAtMost"],
+  ["is_empty", "opIsEmpty"], ["is_not_empty", "opIsNotEmpty"],
 ];
+const OF_PARTS = ["contains", "not_contains"], OF_NUMBERS = ["greater", "at_least", "less", "at_most"];
 const UNASKED = new Set(["is_empty", "is_not_empty"]);
 const NAMED: Record<string, "people" | "channels"> = { user: "people", users: "people", channel: "channels", channels: "channels" };
 
@@ -158,9 +160,9 @@ function ConditionField(props: { condition: Condition; rest: boolean; onChange: 
   const asks = condition.operator !== "" && !UNASKED.has(condition.operator);
   const words = condition.value ?? "";
   const setValue = (value: string) => props.onChange({ ...condition, value });
-  // Of a person, a channel or one of a few choices, a part says nothing.
-  const wholly = Boolean(named) || (about?.type === "text" && Boolean(about.options?.length));
-  const operators = OPERATORS.filter(([id]) => (!wholly || !["contains", "not_contains"].includes(id) || condition.operator === id) && (!["greater", "less"].includes(id) || about?.type === "number" || condition.operator === id));
+  // Of a number, a person, a channel or one of a few choices, a part says nothing. One chosen before stays.
+  const number = about?.type === "number", wholly = number || Boolean(named) || (about?.type === "text" && Boolean(about.options?.length));
+  const operators = OPERATORS.filter(([id]) => id === condition.operator || !(wholly && OF_PARTS.includes(id)) && (number || !OF_NUMBERS.includes(id)));
   // The values before it, by where each comes from.
   const before = (name: (value: Value) => string, but?: Value) =>
     [...new Set(values.map((one) => one.from))].flatMap((from) => values.filter((one) => one.from === from && one !== but).map((one) => ({ value: name(one), label: one.label, part: nameOf(from) })));

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"leafen.org/leafen/leafen-messenger/messenger/store"
 	"leafen.org/leafen/leafen-messenger/messenger/workflowdoc"
 )
 
@@ -12,8 +13,9 @@ type stepLog struct {
 	Step string `json:"step"`
 	At   int64  `json:"at"`
 	// Pressed is the button that was pressed in the step's message, by its
-	// words, and PressedAt when.
+	// words, PressedBy who did, by ID, and PressedAt when.
 	Pressed   string `json:"pressed,omitempty"`
+	PressedBy string `json:"pressed_by,omitempty"`
 	PressedAt int64  `json:"pressed_at,omitempty"`
 	// Ended is when what the step waited for came.
 	Ended int64 `json:"ended,omitempty"`
@@ -87,4 +89,23 @@ func (state runState) logShown() []runLogLineWire {
 		log = append(log, done)
 	}
 	return log
+}
+
+// presses are the presses of a button a run went on with: every one in the log
+// of one that something started; of one a press split off, that and those since.
+func (state runState) presses(run store.Run, starter string) []runPressWire {
+	presses := []runPressWire{}
+	for _, one := range state.Log {
+		if one.Pressed == "" || run.Source != "" && one.PressedAt < run.StartedAt {
+			continue
+		}
+		who := one.PressedBy
+		if who == "" && run.Source != "" {
+			who = starter
+		} else if ids := state.Vars[one.Step+".user"].IDs(); who == "" && len(ids) > 0 {
+			who = ids[0]
+		}
+		presses = append(presses, runPressWire{At: one.PressedAt, Label: one.Pressed, User: who})
+	}
+	return presses
 }

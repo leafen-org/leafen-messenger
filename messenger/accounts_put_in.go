@@ -85,21 +85,25 @@ func (w *web) putAccountsIn(ctx context.Context, me caller, people []account.Acc
 			if err := joinOrganization(writer, place.Org, place.ID, user, "member", one.Name, one.Email, me.audited(), now); err != nil {
 				return err
 			}
-			if err := writer.JoinWorkspace(place.ID, user.PK, as.role, now); err != nil {
+			role, err := writer.ComesAs(place.ID, user.PK, as.role)
+			if err != nil {
 				return err
 			}
-			if guest && as.until != 0 {
+			if err := writer.JoinWorkspace(place.ID, user.PK, role, now); err != nil {
+				return err
+			}
+			if isGuest(role) && as.until != 0 {
 				if err := writer.GuestUntil(place.ID, user.PK, as.until); err != nil {
 					return err
 				}
 			}
 			var into []int64
-			if !guest {
+			if !isGuest(role) {
 				if into, err = writer.JoinGeneral(place.ID, user.PK, now); err != nil {
 					return err
 				}
 			}
-			if into, err = joinMore(writer, user, as.channels, into, now); err != nil {
+			if into, err = joinMore(writer, place, user, as.channels, into, now); err != nil {
 				return err
 			}
 			var already []int64
@@ -144,6 +148,9 @@ func (w *web) putAccountsIn(ctx context.Context, me caller, people []account.Acc
 	for _, user := range came {
 		pks = append(pks, user.PK)
 	}
+	if err := w.leadsCame(ctx, me, place, pks...); err != nil {
+		return nil, err
+	}
 	seen, err := me.data.PeopleByPK(ctx, me.workspace, pks)
 	if err != nil {
 		return nil, err
@@ -174,9 +181,9 @@ func (w *web) putAccountsIn(ctx context.Context, me caller, people []account.Acc
 	return came, nil
 }
 
-// joinMore puts a newcomer in some channels beside those they are in, but for
-// any they may not come into, and answers all they are in.
-func joinMore(writer *store.Writer, user store.User, channels, into []int64, now time.Time) ([]int64, error) {
+// joinMore puts a newcomer of a workspace in some channels beside those they are in,
+// but for any they may not come into, and answers all they are in.
+func joinMore(writer *store.Writer, place store.Workspace, user store.User, channels, into []int64, now time.Time) ([]int64, error) {
 	for _, channel := range channels {
 		if slices.Contains(into, channel) {
 			continue
@@ -184,6 +191,9 @@ func joinMore(writer *store.Writer, user store.User, channels, into []int64, now
 		if err := writer.Join(channel, user.PK, now); errors.Is(err, store.ErrNotInPlaces) || errors.Is(err, store.ErrRestricted) {
 			continue
 		} else if err != nil {
+			return into, err
+		}
+		if err := writer.LetIn(place.ID, user.PK, channel); err != nil {
 			return into, err
 		}
 		into = append(into, channel)
@@ -196,7 +206,7 @@ func joinMore(writer *store.Writer, user store.User, channels, into []int64, now
 // called on them, to rewrite once kept).
 func takeInvitation(writer *store.Writer, place store.Workspace, user store.User, invite store.Invite, into []int64, claimed []store.Claimed,
 	now time.Time) ([]int64, []store.Claimed, error) {
-	into, err := joinMore(writer, user, invite.Channels, into, now)
+	into, err := joinMore(writer, place, user, invite.Channels, into, now)
 	if err != nil {
 		return into, claimed, err
 	}

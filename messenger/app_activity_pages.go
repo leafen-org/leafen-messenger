@@ -61,7 +61,7 @@ var appActivityKinds = []appActivityKind{
 type activityLine struct {
 	created int64
 	key     string
-	line    map[string]any
+	line    appActivityWire
 }
 
 // activityAsked is what a call asks of an app's activity.
@@ -82,7 +82,7 @@ type activityAsked struct {
 
 // activityPage is a page of the apps' activity as asked, and the cursor
 // of the page after it, "" at the end.
-func (w *web) activityPage(ctx context.Context, me caller, asked activityAsked, admin bool) ([]map[string]any, string, error) {
+func (w *web) activityPage(ctx context.Context, me caller, asked activityAsked) ([]appActivityWire, string, error) {
 	lines := []activityLine{}
 	titles := map[string]map[string]string{}
 	for _, kind := range appActivityKinds {
@@ -90,7 +90,7 @@ func (w *web) activityPage(ctx context.Context, me caller, asked activityAsked, 
 		if !ok {
 			continue
 		}
-		read, err := activityOf(ctx, me, kind, page, asked, titles, admin)
+		read, err := activityOf(ctx, me, kind, page, asked, titles)
 		if err != nil {
 			return nil, "", err
 		}
@@ -109,7 +109,7 @@ func (w *web) activityPage(ctx context.Context, me caller, asked activityAsked, 
 		last := lines[len(lines)-1]
 		next = base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, "%d:%s", last.created, last.key))
 	}
-	page := make([]map[string]any, len(lines))
+	page := make([]appActivityWire, len(lines))
 	for at, one := range lines {
 		page[at] = one.line
 	}
@@ -224,12 +224,11 @@ func floorDiv(a, b int64) int64 {
 
 // activityOf reads a page of a kind of line and says each as the app's
 // activity does.
-func activityOf(ctx context.Context, me caller, kind appActivityKind, page store.ActivityPage, asked activityAsked, titles map[string]map[string]string,
-	admin bool) ([]activityLine, error) {
+func activityOf(ctx context.Context, me caller, kind appActivityKind, page store.ActivityPage, asked activityAsked, titles map[string]map[string]string) ([]activityLine, error) {
 	apps := asked.apps
 	lines := []activityLine{}
-	add := func(id string, one map[string]any) {
-		lines = append(lines, activityLine{created: one["created"].(int64), key: kind.name + ":" + id, line: one})
+	add := func(id string, one appActivityWire) {
+		lines = append(lines, activityLine{created: one.Created, key: kind.name + ":" + id, line: one})
 	}
 	switch kind.from {
 	case functionRuns:
@@ -248,7 +247,7 @@ func activityOf(ctx context.Context, me caller, kind appActivityKind, page store
 				}
 				titles[run.App] = title
 			}
-			said := runActivities(run.App, run, cmpOr(title[run.Callback], run.Callback), admin)
+			said := runActivities(run.App, run, cmpOr(title[run.Callback], run.Callback))
 			if kind.failing {
 				add(run.ID, said[len(said)-1])
 			} else {
@@ -266,7 +265,7 @@ func activityOf(ctx context.Context, me caller, kind appActivityKind, page store
 		}
 		for _, run := range runs {
 			said := workflowActivities(apps[run.App], store.Run{ID: run.ID, Workflow: run.Workflow, Status: run.Status, Error: run.Error,
-				StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt}, of[run.Workflow], actor(run), admin)
+				StartedAt: run.StartedAt, UpdatedAt: run.UpdatedAt}, of[run.Workflow], actor(run))
 			if one, ok := said[kind.name]; ok {
 				add(run.ID, one)
 			}
@@ -283,11 +282,11 @@ func activityOf(ctx context.Context, me caller, kind appActivityKind, page store
 		for _, one := range kept {
 			switch kind.name {
 			case "function_deployment":
-				add(fmt.Sprintf("%020d", one.ID), deploymentActivity(one.App, one.Deployment(), admin))
+				add(fmt.Sprintf("%020d", one.ID), deploymentActivity(one.App, one.Deployment()))
 			case "function_execution_output":
-				add(fmt.Sprintf("%020d", one.ID), outputActivity(one.App, one.Output(), admin))
+				add(fmt.Sprintf("%020d", one.ID), outputActivity(one.App, one.Output()))
 			default:
-				add(fmt.Sprintf("%020d", one.ID), keptActivity(one.App, kind, one.Step(), admin))
+				add(fmt.Sprintf("%020d", one.ID), keptActivity(one.App, kind, one.Step()))
 			}
 		}
 	}

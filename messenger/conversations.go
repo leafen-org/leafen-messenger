@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"leafen.org/leafen/internal/account"
+	"leafen.org/leafen/internal/clockback"
 	"leafen.org/leafen/internal/signinreturn"
 	"leafen.org/leafen/leafen-messenger/messenger/huddle"
 	"leafen.org/leafen/leafen-messenger/messenger/huddle/media"
@@ -33,6 +34,8 @@ type web struct {
 	checks account.Checks
 	people *people
 	now    func() time.Time
+	// clock finds the clock put back, for what comes again (clock_back.go).
+	clock clockback.Watch
 	// canvases is where people edit canvases together.
 	canvases *canvasRooms
 	// lists keeps the lists' versions.
@@ -54,6 +57,8 @@ type web struct {
 	// cliTickets the Slack CLI's tickets to log in with.
 	bundles    uploads
 	cliTickets authTickets
+	// blurs are the pictures that stay, as those who may not see them do.
+	blurs *blurredPictures
 	// handed are the windows on their way to a browser window of their own.
 	handed handedWindows
 	// asking are the people sent to sign in to a service an app works with,
@@ -62,9 +67,9 @@ type web struct {
 	asking     authAsking
 	returns    *signinreturn.Returns
 	refreshing eachInTurn
-	// tellingPrefs has a person's windows told of their preferences one
-	// change at a time (tellPref).
-	tellingPrefs eachInTurn
+	// telling has what is told whole — a person, their preferences, a user
+	// group, a to-do — told one change at a time (inTurn).
+	telling eachInTurn
 	// sentWords are what people here said through other servers lately
 	// (federation_words.go).
 	sentWords sentWords
@@ -86,6 +91,9 @@ type web struct {
 	own *ownFiles
 	// previews are the pages read for links' previews lately.
 	previews previewsRead
+	// iconsAsked is when the icon of a link at a conversation's top was last
+	// looked for in vain (link_tabs.go).
+	iconsAsked sync.Map
 	// profiles are when the profiles of other servers' people were last asked.
 	profiles profilesAsked
 	// federationRates count the federation's callers by the minute, and
@@ -108,8 +116,8 @@ type web struct {
 	huddles  *huddle.Relay
 	media    *media.Server
 	huddleMu sync.Mutex
-	// seenOrigin is the server's address as its last request named it, while
-	// the server's own settings name none.
+	// seenOrigin is the server's address as its last request named it and the
+	// server knows it (seen), while the server's own settings name none.
 	seenOrigin atomic.Value
 	// outbox writes down what goes out to apps and bridges as it comes.
 	outbox *outbox
@@ -136,7 +144,7 @@ func changing(run func(context.Context, *slackapi.Call) (slackapi.Result, error)
 func (w *web) register(api *slackapi.API) {
 	api.Handle(teamInfoMethod, reading(w.teamInfo))
 	api.Handle(teamBillingInfoMethod, reading(w.teamBilling))
-	api.Handle("admin.teams.create", changing(w.teamsCreate))
+	api.Handle(adminTeamsCreateMethod, changing(w.teamsCreate))
 	api.Handle(usersListMethod, reading(w.usersList))
 	api.Handle(usersInfoMethod, reading(w.usersInfo))
 	api.Handle(usersInfosMethod, reading(w.usersInfos))
@@ -309,101 +317,23 @@ func channelName(call *slackapi.Call) (string, error) {
 // makes one through it, as a code channel started from a public channel's
 // message.
 func (w *web) conversationsCreate(ctx context.Context, call *slackapi.Call) (slackapi.Result, error) {
-	return w.makeConversation(ctx, call, true, false)
+	return w.makeConversation(ctx, call, true)
 }
 
-// makeConversation makes a channel; byKind asks the caller's kind of
-// account whether they may make a public one, which an administrator's own
-// tool (admin.conversations.create) doesn't. A code channel (code) is named
-// as its session is (agent_channel_name.go), beside others of the same
-// name, and begins with no line of its maker coming in. That tool's org_wide
-// makes it the whole organization's, whose people are told of it once.
-func (w *web) makeConversation(ctx context.Context, call *slackapi.Call, byKind, code bool) (slackapi.Result, error) {
-	me, err := w.people.member(ctx, call)
+// makeConversation makes a channel as asked (madeAs), and answers it.
+func (w *web) makeConversation(ctx context.Context, call *slackapi.Call, byKind bool) (slackapi.Result, error) {
+	me, one, err := w.madeAs(ctx, call, byKind, false)
 	if err != nil {
 		return nil, err
 	}
-	// team_id is the workspace to make it in, one the caller is in (the
-	// first when none is given, and an app's token makes it where the app is
-	// installed).
-	place := me.workspace
-	if team := arg(call, "team_id"); team != "" && me.app == "" && me.bot == "" {
-		found, ok := me.in(team)
-		if !ok {
-			return nil, slackapi.Refuse("team_access_not_granted")
-		}
-		place = found
+	if err := me.data.Write(ctx, func(writer *store.Writer) error { return w.keepMade(writer, me, &one) }); err != nil {
+		return nil, err
 	}
-	kind := "public"
-	if flag(call, "is_private") {
-		kind = "private"
-	} else if byKind {
-		there := me
-		there.workspace = place
-		if err := w.accountMay(ctx, there, "create_public_channel"); err != nil {
-			return nil, err
-		}
-	}
-	name := arg(call, "name")
-	if !code {
-		if name, err = channelName(call); err != nil {
-			return nil, err
-		}
-		if taken, err := me.data.NameTakenIn(ctx, me.workspace.Org, name, []string{place.ID}, 0); err != nil {
-			return nil, err
-		} else if taken {
-			return nil, slackapi.Refuse("name_taken")
-		}
-	}
-	now := w.now()
-	var made store.Made
-	var joined int64
-	err = me.data.Write(ctx, func(writer *store.Writer) error {
-		made, err = writer.Conversation(store.Conversation{
-			Kind: kind, Org: me.workspace.Org, Workspaces: []string{place.ID}, Name: name,
-			CreatedBy: me.user.PK, At: now, Members: []int64{me.user.PK},
-		})
-		if err != nil {
-			return err
-		}
-		if !byKind && !code && flag(call, "org_wide") {
-			if err := writer.PlaceChannel(made.PK, nil, true); err != nil {
-				return err
-			}
-		}
-		if err := w.audit(writer, me, "channel_created", namedChannel(store.AuditedChannel{ID: made.ID, Kind: kind, Name: name}), nil); err != nil {
-			return err
-		}
-		// Who makes a channel manages it.
-		if err := writer.SetManager(made.PK, me.user.PK, true, now.Unix()); err != nil || code {
-			return err
-		}
-		joined, err = writer.Post(store.Message{Conversation: made.PK, User: me.user.PK, Subtype: "channel_join", At: now})
-		if err != nil {
-			return err
-		}
-		return writer.ReadUpTo([]store.ReadPosition{{Conversation: made.PK, User: me.user.PK, TS: joined}})
-	})
+	channel, err := w.tellMade(ctx, me, one)
 	if err != nil {
 		return nil, err
 	}
-	channel, err := me.data.ConversationByID(ctx, me.user.PK, me.workspace, made.ID)
-	if err != nil {
-		return nil, err
-	}
-	object := conversationObject(me, channel, nil)
-	if kind == "public" {
-		w.tellChannel(ctx, me, channel, realtime.Event{"type": "channel_created", "channel": map[string]any{
-			"id": made.ID, "name": name, "created": channel.CreatedAt, "creator": me.user.ID, "context_team_id": place.ID,
-		}})
-	} else {
-		// Of a private one its maker alone hears, in each of their windows, whoever made it for them.
-		w.tellChannel(ctx, me, channel, realtime.Event{"type": "channel_joined", "channel": object})
-	}
-	if !code {
-		w.sendMessage(ctx, me, channel, joinMessage(me.user.ID, joined))
-	}
-	return slackapi.Answer(conversationsChannelAnswer{Channel: object}), nil
+	return slackapi.Answer(conversationsChannelAnswer{Channel: conversationObject(me, channel, nil)}), nil
 }
 
 func joinMessage(user string, ts int64) map[string]any {

@@ -14,6 +14,8 @@ import (
 // What a frontline member may do: they post, answer, upload and use what full
 // members made in the channels an administrator put them in, join a huddle
 // there, and write to the people they share a channel with — and nothing more.
+// Whom they would have join the workspace they ask its administrators for, and
+// no link of theirs lets anyone in (invitesAsk).
 // They make, join and leave no channel, add nobody to one and take nobody out,
 // rename and archive none, begin no huddle (a channel's nor one with a person),
 // call no @channel,

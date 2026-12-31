@@ -12,7 +12,6 @@ import { emojiTitle, loadOwnEmoji } from "./emoji";
 import { whyWords } from "./FailedLine";
 import * as I from "./icons";
 import { useLive } from "./liveBus";
-import { setNameRules, setPublicFiles, setQuick } from "./quick";
 import { unheard } from "./unheard";
 import { Under } from "./Under";
 import { listed } from "./namesSaid";
@@ -28,9 +27,6 @@ export function OwnEmoji({ t, ready, names }: { t: Words; ready: boolean; names:
   }, [ready]);
   useLive((event) => {
     if (event.type === "add_emoji") setOpen(event.mode === "alias" ? "alias" : "data");
-    if (event.type === "team_pref_change" && event.name === "quick_reactions") setQuick(event.value);
-    if (event.type === "team_pref_change" && event.name === "disallow_public_file_urls") setPublicFiles(!event.value);
-    if (event.type === "team_pref_change" && typeof event.name === "string") setNameRules({ [event.name]: event.value });
     if (ready && (event.type === "emoji_changed" || unheard(event, /^emoji_changed$/))) void loadOwnEmoji();
   });
   return open ? <AddEmoji t={t} names={names} first={open} onClose={() => setOpen("")} /> : null;

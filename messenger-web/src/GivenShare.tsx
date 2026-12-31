@@ -21,7 +21,7 @@ import type { GivenChannel, GivenUser } from "./listsWire.generated";
 import { KitPlaceContext } from "./kit/screen";
 import { broadcast } from "./liveBus";
 import { channelsByName } from "./nameOrder";
-import { calledBy } from "./peopleNames";
+import { calledBy, soCalledFirst } from "./peopleNames";
 import { PausedStrip } from "./PausedBanner";
 import { SelectField } from "./SelectField";
 import { sendLink } from "./sendLink";
@@ -90,11 +90,11 @@ export function GivenShare(props: ShareProps) {
   const called = (one: Place) => calledBy(one, wanted) || Boolean(users[one.id]?.profile?.email?.toLowerCase().includes(wanted));
   const found: Place[] = !wanted || shut
     ? []
-    : [
+    : soCalledFirst([
         ...(kind === true ? [] : Object.entries(names).map(([id, name]) => ({ id, name, channel: false }))),
         ...(kind === false ? [] : channels.map((one) => ({ id: one.id, name: one.name ?? "", channel: true }))),
       ]
-        .filter((one) => !given.has(one.id) && called(one))
+        .filter((one) => !given.has(one.id) && called(one)), find)
         .slice(0, 8);
   const methods = props.kind === "canvas" ? "canvases" : "slackLists";
   const named: Record<string, string> = props.kind === "canvas" ? { canvas_id: info.id } : { list_id: info.id };
@@ -263,7 +263,7 @@ export function GivenShare(props: ShareProps) {
                   label={t("anyoneWithLink", { workspace: props.workspace })}
                   onChange={(value) => void act(`${methods}.access.${value ? "set" : "delete"}`, { ...named, everyone: "true", ...(value ? { access_level: value } : {}) })}
                   options={[
-                    { value: "", label: t("linkNobody"), icon: <I.Lock size={16} /> },
+                    { value: "", label: t("linkInviteOnly"), icon: <I.Lock size={16} /> },
                     { value: "read", label: t("linkView", { workspace: props.workspace }), icon: <I.Eye size={16} /> },
                     ...(props.kind === "canvas" ? [{ value: "comment", label: t("linkComment", { workspace: props.workspace }), icon: <I.Thread size={16} /> }] : []),
                     { value: "write", label: t("linkEdit", { workspace: props.workspace }), icon: <I.Edit size={16} /> },

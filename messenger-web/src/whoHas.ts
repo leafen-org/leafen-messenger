@@ -7,8 +7,8 @@ import { callMethod } from "./api";
 
 const PAUSE_MS = 150;
 
-/** The ID of whoever has an address, once typing it pauses; "" for no one, and while it is asked. */
-export function useWhoHas(email: string): string {
+/** The ID of whoever has an address, once typing it pauses; "" for no one, undefined while it is asked. */
+export function useWhoHas(email: string): string | undefined {
   const [found, setFound] = useState({ email: "", id: "" });
   useEffect(() => {
     if (!email) return;
@@ -22,5 +22,5 @@ export function useWhoHas(email: string): string {
       window.clearTimeout(soon);
     };
   }, [email]);
-  return found.email === email ? found.id : "";
+  return found.email === email ? found.id : undefined;
 }

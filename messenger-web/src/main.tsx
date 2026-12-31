@@ -4,6 +4,9 @@ import { watchServiceAppFiles } from "@leafen/shared-web/appFiles";
 import "@leafen/shared-web/tabKeyNamed";
 import "@leafen/shared-web/searchWordsKept";
 import "@leafen/shared-web/typingKept";
+import "@leafen/shared-web/fingerTaps";
+import "@leafen/shared-web/pressTwice";
+import { Boxes } from "@leafen/shared-web/boxFault";
 import { sayNewBuild } from "@leafen/shared-web/newBuildCard";
 import { sayWhoseSignIn } from "@leafen/shared-web/signedInByLink";
 import { followSessionRenewals, followStoredSession, loadSession, signInsRead } from "@leafen/shared-web/authSessionStore";
@@ -185,7 +188,7 @@ function Root() {
   if (!session || another) return null;
   if (file) return <Suspense fallback={null}><FilePage file={file} /></Suspense>;
   // A window taken out of the messenger, in a browser window of its own (apart/takeOut.ts).
-  return <>{apart ? <Suspense fallback={null}><ApartPage /></Suspense> : <App />}<Tips /><LinkPeeks /></>;
+  return <>{apart ? <Suspense fallback={null}><ApartPage /></Suspense> : <App />}<Boxes><Tips /><LinkPeeks /></Boxes></>;
 }
 
 // Started with the sign-in this browser holds, as the disk has it where the page's storage lost it (signInsOnDisk.ts).

@@ -10,6 +10,7 @@ import { whyWords } from "./FailedLine";
 import * as I from "./icons";
 import { SetupLogo } from "./SetupLogo";
 import type { Words } from "./words";
+import type { AdminTeamSettings } from "./adminWorkspaceWire.generated";
 import "./workspaceDetails.css";
 
 // The most a name holds, and an address's own part.
@@ -17,7 +18,7 @@ const NAME_MOST = 80;
 const DOMAIN_MOST = 21;
 
 export function WorkspaceDetails({ t, workspace, onClose }: { t: Words; workspace: string; onClose: () => void }) {
-  const [was, setWas] = useState<{ name: string; domain: string; url: string } | null>(null);
+  const [was, setWas] = useState<AdminTeamSettings | null>(null);
   const [name, setName] = useState(workspace);
   const [domain, setDomain] = useState("");
   const [why, setWhy] = useState("");
@@ -26,8 +27,8 @@ export function WorkspaceDetails({ t, workspace, onClose }: { t: Words; workspac
   useEffect(() => {
     void callMethod("admin.teams.settings.info", { team_id: teamHere() }).then((answer) => {
       if (!answer.ok) return setWhy(answer.error);
-      setWas(answer.team as { name: string; domain: string; url: string });
-      setDomain(String((answer.team as { domain: string }).domain));
+      setWas(answer.team);
+      setDomain(answer.team.domain);
     });
   }, []);
   const named = name.trim(), at = domain.trim();

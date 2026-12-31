@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"leafen.org/leafen/internal/searchengine"
 	"leafen.org/leafen/leafen-messenger/messenger/canvasdoc"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
 	"leafen.org/leafen/leafen-messenger/messenger/store"
@@ -45,7 +46,8 @@ func (rooms *canvasRooms) settleOthers(ctx context.Context, data *store.Store, f
 
 // settle reads what a canvas's document says of itself — its title, its
 // words, which of its lines were edited — and keeps it with its file,
-// telling whoever it reaches when the title changed.
+// telling whoever it reaches when the title changed, and whoever has it on
+// their screen when it begins otherwise.
 func (rooms *canvasRooms) settle(id string) { rooms.settleAs(id, true) }
 
 // settleAs settles a canvas, its lines that say something else since the
@@ -81,7 +83,7 @@ func (rooms *canvasRooms) settleAs(id string, edited bool) {
 	if err != nil {
 		return
 	}
-	lines, gone, err := linesEdited(ctx, data, file.PK, state, canvas)
+	lines, gone, begins, err := linesEdited(ctx, data, file.PK, state, canvas)
 	guard.Failed("whose a canvas's lines are", err)
 	if !edited || record.EditedBy == 0 {
 		lines = nil
@@ -90,6 +92,7 @@ func (rooms *canvasRooms) settleAs(id string, edited bool) {
 	rooms.tellMentions(ctx, data, file, canvas, record.EditedBy)
 	alerts, err := rooms.web.canvasCaught(ctx, data, file, record.EditedBy, record.Words, words)
 	guard.Failed("canvas looked over", err)
+	searchengine.LoadKoreanFor(title, words)
 	if err := data.Write(ctx, func(w *store.Writer) error {
 		if renamed, err = w.SettleCanvas(file.PK, title, words, state, time.Unix(record.EditedAt, 0)); err != nil {
 			return err
@@ -122,6 +125,9 @@ func (rooms *canvasRooms) settleAs(id string, edited bool) {
 	rooms.web.live.Send(accounts, changed)
 	if renamed {
 		rooms.web.tellServers(ctx, data, id, changed)
+	}
+	if begins {
+		rooms.web.tellWatching(ctx, data, file, fileEvent(fileEventWire{Type: canvasChangedEvent, FileID: id}))
 	}
 }
 
@@ -184,16 +190,17 @@ func canvasEdited(ctx context.Context, data *store.Store, canvas int64) (store.C
 }
 
 // linesEdited are the lines of a canvas that say something else than when it
-// was last settled, and those gone since.
-func linesEdited(ctx context.Context, data *store.Store, canvas int64, state []byte, now canvasdoc.Canvas) (edited, gone []string, err error) {
+// was last settled, and those gone since; and whether it begins otherwise, as
+// its cards draw it.
+func linesEdited(ctx context.Context, data *store.Store, canvas int64, state []byte, now canvasdoc.Canvas) (edited, gone []string, begins bool, err error) {
 	before, err := data.SettledCanvas(ctx, canvas)
 	if err != nil || bytes.Equal(before, state) {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	was, err := canvasdoc.Read(before)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, false, err
 	}
 	edited, gone = canvasdoc.Edited(was.Blocks, now.Blocks)
-	return edited, gone, nil
+	return edited, gone, !canvasdoc.SameBeginning(was.Blocks, now.Blocks), nil
 }

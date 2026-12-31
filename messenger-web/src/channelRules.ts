@@ -19,6 +19,7 @@ export type Prefs = ConversationPrefs;
 export type MemberAct = "can_archive" | "can_invite_external" | "can_manage_workflows" | "can_set_purpose" | "can_set_topic" | "can_add_people";
 // mayCall: which of @here, @channel and @everyone the reader makes there; the others go as their words.
 // mayAct: which of what its members do themselves the reader does (can_archive, can_set_topic…, ChannelActs.tsx).
+// mayTab: whether the reader changes its tabs, theirs alone who post there; what its folders hold is everyone's who does.
 // mayRename: whether the reader gives it another name, its managers' to do: not offered until it is read.
 // mayTakeOut: whether the reader takes its people and apps out of it, not offered until it is read either.
 // bots: the workflows and apps its rules let post there, by their names.
@@ -62,7 +63,7 @@ function read(channel: string, one: Kept) {
     // quiet: what is known stands; the server says no to who may not.
     if (turn !== one.asked || !answer.ok) return;
     one.rules = {
-      prefs: answer.prefs, mayPost: answer.may_post !== false, mayThread: answer.may_thread !== false, mayTab: answer.may_change_tabs !== false, stays: answer.stays ?? "",
+      prefs: answer.prefs, mayPost: answer.may_post !== false, mayThread: answer.may_thread !== false, mayTab: answer.may_change_tabs !== false && answer.may_post !== false, stays: answer.stays ?? "",
       reacts: answer.stays !== "parted" && !answer.no_reactions, mayReopen: answer.may_reopen === true,
       mayCall: answer.may_call ?? {}, mayAct: answer.may_act ?? {}, mayRename: answer.may_rename === true, mayTakeOut: answer.may_take_out === true, bots: answer.bots ?? [],
     };
@@ -98,6 +99,12 @@ export const tells = (rules: ChannelRules, act: "can_set_topic" | "can_set_purpo
 
 /** The same of a channel shown now, where no hook runs. */
 export const actsNow = (channel: string, act: MemberAct) => acts(kept.get(channel)?.rules ?? ANYONE, act) && !(act === "can_add_people" && channelFixedNow(channel));
+
+/** What the reader may put at the top of a channel shown now, where no hook runs: a tab of its own, and what its folders hold. */
+export function putsAtTopNow(channel: string): { tab: boolean; folder: boolean } {
+  const { mayTab, mayPost, stays } = kept.get(channel)?.rules ?? ANYONE;
+  return { tab: mayTab && !stays, folder: mayPost && !stays };
+}
 
 /** Whether the reader renames a channel shown now, where no hook runs. */
 export const renamesNow = (channel: string) => Boolean(kept.get(channel)?.rules.mayRename);

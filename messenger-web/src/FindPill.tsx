@@ -1,8 +1,9 @@
 // The pill that offers a search of the channel, where its days' names come to
 // rest: once the reader has gone two of the list's heights up in it by
 // themselves — led somewhere by a link, a day or a key, they are where they
-// meant to be. It stays as they go down again, until its ✕, the end of the
-// list, or another conversation opened.
+// meant to be. It stays as they go down again, until the end of the list or
+// another conversation opened; its ✕ puts it away there until the messenger is
+// loaded anew.
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 
 import * as I from "./icons";
@@ -17,19 +18,20 @@ const HEIGHTS = 2;
 // How long after the wheel turns the list may go on moving by it.
 const GLIDES_MS = 600;
 const NEAR = 40;
+// The conversations whose pill was put away.
+const away = new Set<string>();
 
 /** Whether the reader has gone far up in a conversation's list, since it was opened or they were led somewhere in it (led);
  * moved is told of each scroll, by how much. */
 export function useGoneUp(box: RefObject<HTMLElement | null>, conversation: string, led?: number) {
   const [on, setOn] = useState("");
-  const own = useRef({ at: 0, up: 0, closed: false });
+  const own = useRef({ at: 0, up: 0 });
   useEffect(() => {
     Object.assign(own.current, { at: 0, up: 0 });
     setOn("");
   }, [conversation, led]);
   useEffect(() => {
     const list = box.current;
-    own.current.closed = false;
     if (!list) return;
     const turned = () => void (own.current.at = performance.now());
     const keyed = (event: KeyboardEvent) => event.key === "PageUp" && !event.shiftKey && !event.ctrlKey && turned();
@@ -46,13 +48,13 @@ export function useGoneUp(box: RefObject<HTMLElement | null>, conversation: stri
     on: on === conversation,
     moved: (by: number) => {
       const list = box.current, now = own.current;
-      if (!list || now.closed) return;
+      if (!list || away.has(conversation)) return;
       if (list.scrollHeight - list.scrollTop - list.clientHeight < NEAR) return void ((now.up = 0), setOn(""));
       if (!barHeldIn(list) && performance.now() - now.at > GLIDES_MS) return;
       now.up = Math.max(0, now.up - by);
       if (now.up >= HEIGHTS * list.clientHeight && !narrow()) setOn(conversation);
     },
-    close: () => ((own.current.closed = true), setOn("")),
+    close: () => (away.add(conversation), setOn("")),
   };
 }
 

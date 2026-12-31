@@ -29,7 +29,7 @@ func (w *web) workflowsDuplicate(ctx context.Context, call *slackapi.Call) (slac
 	if !workflowdoc.Titled(title, workflow.About) {
 		return nil, slackapi.Refuse("invalid_name")
 	}
-	made, err := w.newWorkflow(ctx, me, store.Workflow{Title: title, About: workflow.About, Draft: draft})
+	made, err := w.newWorkflow(ctx, me, store.Workflow{Title: title, About: workflow.About, Draft: draft, Brought: workflow.Brought})
 	if err != nil {
 		return nil, err
 	}

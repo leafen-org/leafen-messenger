@@ -9,6 +9,7 @@ import type { Node as DocNode } from "@tiptap/pm/model";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Apart } from "@leafen/shared-web/boxFault";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 
 import { sayTodo } from "../act";
@@ -119,7 +120,7 @@ function DayPick(props: { names: CanvasNames; day: Date; due: Date | null; onClo
     <>
       <div className="m-menu-catch m-day-catch" role="presentation" onClick={props.onClose} />
       <div className="m-day-pick" role="dialog" aria-label={t("dayOptions")}>
-        <MonthPicker t={t} language={names.language} value={day} onPick={pick} />
+        <MonthPicker t={t} language={names.language} value={day} takesKeys onPick={pick} />
         <RemindField names={names} day={day} due={due} onDue={setDue} />
         <div className="m-modal-buttons">
           <button type="button" className="m-outline" onClick={props.onClose}>{t("cancel")}</button>
@@ -215,13 +216,15 @@ function DateMark({ node, updateAttributes, editor, getPos }: NodeViewProps) {
         document.body,
       )}
       {picking && createPortal(
-        <DayPick
-          names={names}
-          day={day}
-          due={todo?.due ? new Date(todo.due * 1000) : null}
-          onClose={() => (setPicking(false), goOn())}
-          onSave={(next, due) => (setPicking(false), remind(next, due), goOn())}
-        />,
+        <Apart onClose={() => (setPicking(false), goOn())}>
+          <DayPick
+            names={names}
+            day={day}
+            due={todo?.due ? new Date(todo.due * 1000) : null}
+            onClose={() => (setPicking(false), goOn())}
+            onSave={(next, due) => (setPicking(false), remind(next, due), goOn())}
+          />
+        </Apart>,
         document.body,
       )}
     </NodeViewWrapper>

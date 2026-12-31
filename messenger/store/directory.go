@@ -135,19 +135,23 @@ type Person struct {
 // PersonBot is an app's bot: its ID as a bot ("" for anyone else), when it
 // was installed (Unix seconds), and whether its app was taken out since; or
 // one an import or a joined channel brought over, whose app is none of the
-// apps here.
+// apps here, a workflow's there or not (BroughtWorkflow).
 type PersonBot struct {
-	ID      string
-	Updated int64
-	Gone    bool
-	Brought bool
+	ID       string
+	Updated  int64
+	Gone     bool
+	Brought  bool
+	Workflow bool
 }
 
 // IsWorkflow says whether a user of an organization is a workflow's bot,
-// which is what a bot is that is of no app — here, taken out since, or
-// where it was brought over from — and of no service.
+// which is what a bot is that is of no app — here, or taken out since — and of
+// no service; one brought over is what it was where it came from.
 func (person Person) IsWorkflow(org string) bool {
-	return person.Kind == "bot" && person.App == "" && !person.Bot.Brought && !IsServiceBot(org, person.ID)
+	if person.Bot.Brought {
+		return person.Bot.Workflow
+	}
+	return person.Kind == "bot" && person.App == "" && !IsServiceBot(org, person.ID)
 }
 
 // Profile is what a person's profile in an organization shows beyond their
@@ -208,7 +212,7 @@ const personColumns = `u.pk, u.id, u.kind, ifnull(u.account_id, ''),
 	CASE WHEN u.kind = 'bot' THEN ifnull((SELECT printf('%s %d %d', b.id, ifnull(i.installed_at, b.created_at), b.deleted_at IS NOT NULL)
 		FROM bots AS b LEFT JOIN app_installations AS i ON i.id = b.installation
 		WHERE b.user = u.pk ORDER BY b.deleted_at IS NOT NULL, b.created_at DESC LIMIT 1), '') ELSE '' END,
-	u.kind = 'bot' AND u.tomb_name IS NOT NULL,
+	u.kind = 'bot' AND u.tomb_name IS NOT NULL, u.workflow,
 	` + inviteeWhere
 
 func scanPerson(scan func(...any) error) (Person, error) {
@@ -218,7 +222,7 @@ func scanPerson(scan func(...any) error) (Person, error) {
 		&person.Role, &person.Deactivated, &profile.Title, &profile.Phone, &profile.Pronouns, &profile.Email,
 		&profile.NamePronunciation, &profile.StartDate, &profile.StatusText, &profile.StatusEmoji, &profile.StatusExpires, &profile.StatusCanonical,
 		&profile.PhotoKey, &profile.PhotoChanged, &profile.OutsidePhotoKey, &profile.NameRecording.Key, &profile.NameRecording.Type, &profile.NameRecording.Duration,
-		&profile.NameRecording.Shape, &profile.TZ, &person.App, &bot, &person.Bot.Brought, &person.Invited)
+		&profile.NameRecording.Shape, &profile.TZ, &person.App, &bot, &person.Bot.Brought, &person.Bot.Workflow, &person.Invited)
 	if err == nil && bot != "" {
 		_, err = fmt.Sscanf(bot, "%s %d %t", &person.Bot.ID, &person.Bot.Updated, &person.Bot.Gone)
 	}
@@ -393,6 +397,13 @@ func (store *Store) OrganizationName(ctx context.Context, org string) (string, e
 		return "", ErrNotFound
 	}
 	return name, err
+}
+
+// EverInOrg says whether a person is one of an organization's, or was until
+// they were deactivated.
+func (store *Store) EverInOrg(ctx context.Context, org string, user int64) (in bool, err error) {
+	err = store.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM org_members WHERE org = ? AND user = ?)`, org, user).Scan(&in)
+	return in, err
 }
 
 // OrgRole is a person's role in an organization (primary_owner, owner,

@@ -68,6 +68,12 @@ func keepAtRest(ctx context.Context, rest account.Rest) (account.Keep, error) {
 	return keepFor(keeping), err
 }
 
+// HoldsInForce are the legal holds in force in the messenger's file, which the
+// server asks of before all of it goes: as it resets.
+func HoldsInForce(ctx context.Context, db *sql.DB, hold func(of, name string)) error {
+	return store.HoldsInForce(ctx, db, hold)
+}
+
 func keepFor(keeping store.Keeping) account.Keep {
 	switch {
 	case keeping.LegalHold:

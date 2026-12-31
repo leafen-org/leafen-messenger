@@ -11,7 +11,8 @@ import (
 // working hours: enabled or not; the days it holds — every day, or weekdays
 // with Saturday and Sunday paused all day (the default); notifications paused
 // from Start to End each day ("17:00" to "09:00" by default: allowed 9 to 5),
-// in their time zone.
+// in their time zone — nil for one whose screens haven't said it yet: when it
+// is evening where they are nobody knows, and no hours pause anything for them.
 type dndSchedule struct {
 	Enabled    bool
 	Weekdays   bool
@@ -23,7 +24,7 @@ type dndSchedule struct {
 // they set nothing.
 func scheduleFrom(prefs map[string]string) dndSchedule {
 	schedule := dndSchedule{Enabled: prefs["dnd_enabled"] != "false", Weekdays: prefs["dnd_days"] != "every_day",
-		Start: 17 * 60, End: 9 * 60, Location: personZone(prefs, time.UTC)}
+		Start: 17 * 60, End: 9 * 60, Location: personZone(prefs, nil)}
 	if minutes, ok := clockMinutes(prefs["dnd_start_hour"]); ok {
 		schedule.Start = minutes
 	}
@@ -96,12 +97,12 @@ type dndState struct {
 	ScheduledPauseUntil time.Time
 }
 
-// dndAt works out a person's Do Not Disturb at now: their schedule, a
-// snooze until snoozeEnd, and a scheduled pause they ended until
-// resumedUntil.
+// dndAt works out a person's Do Not Disturb at now: their schedule, where
+// their time zone is known, a snooze until snoozeEnd, and a scheduled pause
+// they ended until resumedUntil.
 func dndAt(schedule dndSchedule, now, snoozeEnd, resumedUntil time.Time) dndState {
 	state := dndState{Enabled: schedule.Enabled, Snoozed: snoozeEnd.After(now), SnoozeEnd: snoozeEnd}
-	if schedule.Enabled {
+	if schedule.Enabled && schedule.Location != nil {
 		stretches := schedule.allowed(now)
 		if resumedUntil.After(now) {
 			stretches = append(stretches, [2]time.Time{now, resumedUntil})

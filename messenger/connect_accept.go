@@ -103,6 +103,9 @@ func (w *web) acceptSharedInvite(ctx context.Context, call *slackapi.Call) (slac
 	if err := refuseBeforeCut(ctx, me.data, "S"+strings.ToUpper(fingerprint(key)), made); err != nil {
 		return nil, err
 	}
+	if err := w.federation.cutsFirst(ctx, me.data, "S"+strings.ToUpper(fingerprint(key))); err != nil {
+		return nil, err
+	}
 	if told.DM {
 		answer, err := w.federate(ctx, me.data, host, "invite.accept", asked)
 		if err != nil {

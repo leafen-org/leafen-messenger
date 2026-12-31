@@ -38,7 +38,7 @@
       "goName": "windowViewWire",
       "tsName": "WindowView",
       "fields": [
-        { "goName": "View", "jsonName": "view", "goType": "map[string]any", "tsType": "Record<string, unknown>", "about": "The view object, as views.open answers it." },
+        { "goName": "View", "jsonName": "view", "goType": "map[string]any", "tsType": "AppView", "about": "The view object, as views.open answers it." },
         { "goName": "State", "jsonName": "state", "goType": "json.RawMessage", "tsType": "Record<string, unknown>", "optional": true }
       ]
     },
@@ -83,7 +83,7 @@
       "tsName": "HomeOpenAnswer",
       "about": "An app's home as someone opens it: what the app drew there last for\nthem, none where it drew nothing yet.",
       "fields": [
-        { "goName": "View", "jsonName": "view", "goType": "map[string]any", "tsType": "Record<string, unknown>", "optional": true, "about": "The view object, as views.publish answers it." }
+        { "goName": "View", "jsonName": "view", "goType": "map[string]any", "tsType": "AppView", "optional": true, "about": "The view object, as views.publish answers it." }
       ]
     },
     {

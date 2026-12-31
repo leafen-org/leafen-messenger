@@ -349,6 +349,11 @@ func (w *web) todosRemove(ctx context.Context, call *slackapi.Call) (slackapi.Re
 
 // answerTodo answers a changed to-do and tells the person's devices.
 func (w *web) answerTodo(ctx context.Context, me caller, call *slackapi.Call, id string) (slackapi.Result, error) {
+	ctx, done, err := w.inTurn(ctx, "todo", id)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
 	todo, err := me.data.TodoOf(ctx, me.user.PK, id)
 	if err != nil {
 		return nil, found(err, "todo_not_found")

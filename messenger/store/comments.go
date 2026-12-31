@@ -99,15 +99,22 @@ func (w *Writer) AddComment(one Comment) error {
 	return err
 }
 
-// EditComment puts other words in a comment.
-func (w *Writer) EditComment(id, text, blocks string, at time.Time) error {
+// EditComment puts other words in a comment, as someone does; filed says its
+// files change with them (FilesOfComment).
+func (w *Writer) EditComment(id, text, blocks string, filed bool, by int64, at time.Time) error {
+	if err := w.keepComments(`c.id = ? AND (? OR (c.text, c.blocks) IS NOT (?, ?))`, by, at, false, id, filed, text, blocks); err != nil {
+		return err
+	}
 	_, err := w.exec(`UPDATE file_comments SET text = ?, blocks = ?, edited_at = ? WHERE id = ?`, text, blocks, at.UnixMilli(), id)
 	return err
 }
 
 // DeleteComment lets go of a comment, a thread's first with its replies, and
-// of the activity about it.
-func (w *Writer) DeleteComment(id string) error {
+// of the activity about it, as someone deletes it.
+func (w *Writer) DeleteComment(id string, by int64, at time.Time) error {
+	if err := w.keepComments(`(c.id = ? OR c.thread = ?)`, by, at, true, id, id); err != nil {
+		return err
+	}
 	if _, err := w.exec(`DELETE FROM activity WHERE key IN (SELECT '`+namedKey("")+`' || id FROM file_comments WHERE id = ?1 OR thread = ?1 UNION ALL SELECT ?2) AND key != ''`, id, commentKey(id)); err != nil {
 		return err
 	}

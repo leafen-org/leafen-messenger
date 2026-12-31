@@ -1,0 +1,2 @@
+/* The window every service has for letting other Leafens take something (shared-web takeLink.css), in the messenger's colours. */
+.m-take { --leafen-take-accent: var(--m-send); --leafen-take-accent-ink: var(--m-on-accent); --leafen-take-link: var(--m-link); --leafen-take-danger: var(--m-danger-words); display: block; }

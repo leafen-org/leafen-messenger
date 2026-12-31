@@ -30,7 +30,7 @@ var ownThere = map[string]bool{
 	conversationsCloseMethod: true, conversationsLeaveMethod: true, conversationsMarkMethod: true, conversationsOpenMethod: true,
 	starsAddMethod: true, starsRemoveMethod: true, todosCreateMethod: true, remindersAddMethod: true,
 	"subscriptions.thread.add": true, "subscriptions.thread.mark": true, "subscriptions.thread.remove": true, "users.prefs.setNotifications": true,
-	reactionsRemoveMethod: true, "entities.open": true, "entities.comments": true, appsShortcutsRunMethod: true, "huddles.join": true,
+	reactionsRemoveMethod: true, entitiesOpenMethod: true, entitiesCommentsMethod: true, appsShortcutsRunMethod: true, "huddles.join": true,
 }
 
 // writtenIn refuses what a call would write in a conversation that only stays

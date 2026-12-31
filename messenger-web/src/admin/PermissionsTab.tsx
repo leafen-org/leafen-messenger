@@ -8,70 +8,20 @@
 import { sayWhy } from "./adminCalls";
 import * as I from "../icons";
 import { callMethod } from "./adminCalls";
+import { ListPick } from "../ListPick";
 import { PeoplePicker, type Choice } from "../PeoplePicker";
 import type { Word } from "../words";
 import type { AdminShared } from "./AdminPage";
 import { ConnectRequestsRow, InvitesRow } from "./InvitesRow";
 import { Choices, SettingLink, SettingRow, Tick } from "./SettingRow";
+import { usePeopleHere } from "./peopleHere";
 import { useFrontline } from "./useFrontline";
-import { isOutsider } from "../outsiders";
 import { ReadFailed } from "../FailedLine";
 import { useEvery } from "./adminCalls";
 import { SelectField } from "../SelectField";
 import { AppsRow } from "./AppsRow";
-import { ConnectWorkflowsRow, type WorkflowUsage } from "./ConnectWorkflowsRow";
-
-export type Permits = WorkflowUsage & {
-  slackbot_responses_enabled: boolean;
-  invite_requests_channel: string;
-  slack_connect_approval_required: boolean;
-  slack_connect_invite_requests: boolean;
-  slack_connect_requests_channel: string;
-  slack_connect_canvases: boolean;
-  slack_connect_lists: boolean;
-  slack_connect_file_upload: boolean;
-  slack_connect_dms: boolean;
-  slack_connect_dms_who: "" | "admins" | "admins_and" | "owners";
-  slack_connect_dms_chosen?: string[] | null;
-  slack_connect_discoverable: boolean;
-  slack_connect_auto_accept: boolean;
-  slack_connect_enabled: boolean;
-  slack_connect_auto_accept_private: boolean;
-  slack_connect_mpim_to_private: "" | "on" | "off";
-  warn_before_at_channel: string;
-  stats_only_admins: boolean;
-  member_analytics: boolean;
-  change_team_profile: string;
-  workflow_publish: string;
-  workflow_publishers: string[];
-  workflows_webhook_trigger_enabled: boolean;
-  workflows_export_csv_enabled: boolean;
-  workflow_messages_edit: string;
-  workflow_messages_delete: string;
-  subteams_auto_create_admin: boolean;
-  subteams_auto_create_owner: boolean;
-  guests_create_private_channels: boolean;
-  app_managers: string;
-  app_managers_chosen: string[];
-  app_requests_allowed: boolean;
-  app_requests_comment: boolean;
-  app_requests_channel: string;
-  guests_builtin_commands_only: boolean;
-};
-
-export type Rules = {
-  invites: string;
-  emoji: string;
-  auto_replies: string;
-  apps: string;
-  groups: string;
-  deletes: string;
-  everyone: string;
-  edits: number;
-  public_file_sharing: boolean;
-  keep_messages: number;
-  keep_files: number;
-};
+import { ConnectWorkflowsRow } from "./ConnectWorkflowsRow";
+import type { WorkspaceRules as Rules, WorkspaceSettings as Permits } from "../adminRulesWire.generated";
 
 // How often calling everyone in a large channel is asked about first.
 const CALL_ASKS: [string, Word][] = [["always", "permCallAskAlways"], ["daily", "permCallAskDaily"], ["once", "permCallAskOnce"], ["never", "permCallAskNever"]];
@@ -86,16 +36,18 @@ export function PermissionsTab(o: AdminShared & {
   save: (change: Partial<Rules>) => Promise<boolean>;
   saveAsking: (change: Partial<Rules>) => Promise<boolean>;
   savePermits: (change: Partial<Permits>) => Promise<boolean>;
+  // Whether the reader looks after the workspace's apps, whose settings are theirs alone.
+  approvesApps: boolean;
 }) {
   const { t, rules, permits } = o;
   // Who may: every full member, or the administrators.
   const who = (name: keyof Rules, title: Word, help: Word) => (
     <SettingRow key={name} t={t} title={t(title)} help={t(help)} value={rules ? String(rules[name]) : null} save={(value) => o.save({ [name]: value })}>
       {(value, put) => (
-        <select aria-label={t(title)} value={value} onChange={(event) => put(event.target.value)}>
+        <ListPick aria-label={t(title)} value={value} onChange={(event) => put(event.target.value)}>
           <option value="all">{t("ruleAll")}</option>
           <option value="admins">{t("ruleAdmins")}</option>
-        </select>
+        </ListPick>
       )}
     </SettingRow>
   );
@@ -105,8 +57,10 @@ export function PermissionsTab(o: AdminShared & {
     </SettingRow>
   );
   const { choices: groups, ...read } = useGroupChoices();
-  // The workspace's own, picked for what they may do: none of another organization's.
-  const members = o.people.filter((one) => !isOutsider(one.id));
+  // The workspace's own, picked for what they may do; and those picked before who are in it no more, to be named and taken out.
+  const own = usePeopleHere(o);
+  const picked = permits ? [...permits.app_managers_chosen, ...permits.workflow_publishers, ...(permits.slack_connect_dms_chosen ?? [])] : [];
+  const members = [...own, ...o.people.filter((one) => picked.includes(one.id) && !own.some((here) => here.id === one.id))];
   // The organization's own, for its administrators alone.
   const [frontline, setFrontline, frontlineRead] = useFrontline();
   return (
@@ -117,9 +71,9 @@ export function PermissionsTab(o: AdminShared & {
         {(often, put) => (
           <label className="m-setting-line">
             <span>{t("permCallAskOften")}</span>
-            <select aria-label={t("permCallAsk")} value={often} onChange={(event) => put(event.target.value)}>
+            <ListPick aria-label={t("permCallAsk")} value={often} onChange={(event) => put(event.target.value)}>
               {CALL_ASKS.map(([value, word]) => <option key={value} value={value}>{t(word)}</option>)}
-            </select>
+            </ListPick>
           </label>
         )}
       </SettingRow>
@@ -133,10 +87,10 @@ export function PermissionsTab(o: AdminShared & {
           <>
             <label className="m-setting-line">
               <span>{t("ruleGroups")}</span>
-              <select aria-label={t("ruleGroups")} value={given.who} onChange={(event) => put({ ...given, who: event.target.value })}>
+              <ListPick aria-label={t("ruleGroups")} value={given.who} onChange={(event) => put({ ...given, who: event.target.value })}>
                 <option value="all">{t("ruleAll")}</option>
                 <option value="admins">{t("ruleAdmins")}</option>
-              </select>
+              </ListPick>
             </label>
             <Tick label={t("permGroupsAdmins")} value={given.admins} set={(admins) => put({ ...given, admins })} />
             <Tick label={t("permGroupsOwners")} value={given.owners} set={(owners) => put({ ...given, owners })} />
@@ -147,10 +101,10 @@ export function PermissionsTab(o: AdminShared & {
         {(edits, put) => (
           <label className="m-setting-line">
             <span>{t("ruleEditsAllow")}</span>
-            <select aria-label={t("ruleEdits")} value={edits} onChange={(event) => put(Number(event.target.value))}>
+            <ListPick aria-label={t("ruleEdits")} value={edits} onChange={(event) => put(Number(event.target.value))}>
               {!EDITS.some(([minutes]) => minutes === edits) && <option value={edits}>{t("ruleEditsMinutes", { count: edits })}</option>}
               {EDITS.map(([minutes, word, given]) => <option key={minutes} value={minutes}>{t(word, given)}</option>)}
-            </select>
+            </ListPick>
           </label>
         )}
       </SettingRow>
@@ -159,10 +113,10 @@ export function PermissionsTab(o: AdminShared & {
         {(value, put) => (
           <label className="m-setting-line">
             <span>{t("permProfileWho")}</span>
-            <select aria-label={t("permProfileWho")} value={value} onChange={(event) => put(event.target.value)}>
+            <ListPick aria-label={t("permProfileWho")} value={value} onChange={(event) => put(event.target.value)}>
               <option value="admins">{t("permProfileAdmins")}</option>
               <option value="owners">{t("permProfileOwners")}</option>
-            </select>
+            </ListPick>
           </label>
         )}
       </SettingRow>
@@ -172,10 +126,10 @@ export function PermissionsTab(o: AdminShared & {
           <>
             <label className="m-setting-line">
               <span>{t("permAnalyticsWho")}</span>
-              <select aria-label={t("permAnalyticsWho")} value={seen.admins ? "admins" : "all"} onChange={(event) => put({ ...seen, admins: event.target.value === "admins" })}>
+              <ListPick aria-label={t("permAnalyticsWho")} value={seen.admins ? "admins" : "all"} onChange={(event) => put({ ...seen, admins: event.target.value === "admins" })}>
                 <option value="all">{t("permAnalyticsAll")}</option>
                 <option value="admins">{t("permAnalyticsAdmins")}</option>
-              </select>
+              </ListPick>
             </label>
             <Tick label={t("permAnalyticsMembers")} value={seen.members} set={(members) => put({ ...seen, members })} />
           </>
@@ -316,8 +270,10 @@ export function PermissionsTab(o: AdminShared & {
           </>
         )}
       </SettingRow>
-      <AppsRow t={t} place={o.place} owner={o.owner} rules={rules} permits={permits} people={[...groups, ...members]} save={o.save} savePermits={o.savePermits} />
-      {tick("guests_builtin_commands_only", "permGuestCommands", "permGuestCommandsHelp", "permGuestCommandsTick")}
+      {o.approvesApps && (
+        <AppsRow t={t} place={o.place} owner={o.owner} rules={rules} permits={permits} people={[...groups, ...members]} save={o.save} savePermits={o.savePermits} />
+      )}
+      {o.approvesApps && tick("guests_builtin_commands_only", "permGuestCommands", "permGuestCommandsHelp", "permGuestCommandsTick")}
       <SettingLink title={t("permApps")} help="" link={t("permAppsLink")} onClick={() => o.onPart("apps")} />
     </>
   );

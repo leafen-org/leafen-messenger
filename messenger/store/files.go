@@ -51,6 +51,8 @@ type File struct {
 	// Wide and High are a picture's size as it is shown, in pixels: 0 for one
 	// not read yet and for what is no picture, -1 for one that can't be read.
 	Wide, High int64
+	// Lines is how many lines a file of words has, 0 while it isn't known.
+	Lines int64
 	// Hidden says a rule on what must not leak hid it: nobody reads it until
 	// an administrator shows it again.
 	Hidden bool
@@ -84,13 +86,13 @@ type Upload struct {
 
 const fileColumns = `f.pk, f.id, ifnull(f.user, 0), f.org, f.name, f.title, f.mimetype, f.filetype, f.size, ifnull(f.stored_key, ''),
 	f.created_at, f.deleted_at IS NOT NULL, f.media, ifnull(f.thumb_key, ''), ifnull(f.home, 0), f.everyone, f.owner_shares,
-	ifnull(f.remote_app, ''), ifnull(f.external_id, ''), ifnull(f.external_url, ''), ifnull(f.public_at, 0), f.alt_txt, f.hidden, f.everyone_comments, f.picture_w, f.picture_h, ` + ownColumns
+	ifnull(f.remote_app, ''), ifnull(f.external_id, ''), ifnull(f.external_url, ''), ifnull(f.public_at, 0), f.alt_txt, f.hidden, f.everyone_comments, f.picture_w, f.picture_h, f.word_lines, ` + ownColumns
 
 func scanFile(scan func(...any) error) (File, error) {
 	file := File{}
 	err := scan(&file.PK, &file.ID, &file.User, &file.Org, &file.Name, &file.Title, &file.Mimetype, &file.Filetype, &file.Size,
 		&file.StoredKey, &file.CreatedAt, &file.Deleted, &file.Media, &file.ThumbKey, &file.Home, &file.Everyone, &file.OwnerShares,
-		&file.App, &file.External, &file.URL, &file.PublicAt, &file.Alt, &file.Hidden, &file.EveryoneComments, &file.Wide, &file.High, &file.OwnKey, &file.Apart, &file.CutOff)
+		&file.App, &file.External, &file.URL, &file.PublicAt, &file.Alt, &file.Hidden, &file.EveryoneComments, &file.Wide, &file.High, &file.Lines, &file.OwnKey, &file.Apart, &file.CutOff)
 	return file, err
 }
 
@@ -131,9 +133,9 @@ func (w *Writer) Uploaded(id, key string) (bool, error) {
 // organization, by the upload's ID, and forgets the upload.
 func (w *Writer) CompleteUpload(id string, user int64, org, title, mimetype, filetype string, at time.Time) (File, error) {
 	var name, key, alt string
-	var length, wide, high int64
-	err := w.row(`SELECT filename, length, ifnull(stored_key, ''), alt_txt, picture_w, picture_h FROM file_uploads WHERE id = ? AND user = ?`, id, user).
-		Scan(&name, &length, &key, &alt, &wide, &high)
+	var length, wide, high, lines int64
+	err := w.row(`SELECT filename, length, ifnull(stored_key, ''), alt_txt, picture_w, picture_h, word_lines FROM file_uploads WHERE id = ? AND user = ?`, id, user).
+		Scan(&name, &length, &key, &alt, &wide, &high, &lines)
 	if errors.Is(err, sql.ErrNoRows) {
 		return File{}, ErrNotFound
 	}
@@ -146,9 +148,9 @@ func (w *Writer) CompleteUpload(id string, user int64, org, title, mimetype, fil
 	if title = filenames.Kept(title); title == "" {
 		title = name
 	}
-	result, err := w.exec(`INSERT INTO files (id, user, org, name, title, mimetype, filetype, size, stored_key, search_terms, created_at, updated_at, alt_txt, picture_w, picture_h)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, user, org, name, title, mimetype, filetype, length, key,
-		searchTerms(name+" "+title), at.Unix(), at.Unix(), alt, wide, high)
+	result, err := w.exec(`INSERT INTO files (id, user, org, name, title, mimetype, filetype, size, stored_key, search_terms, created_at, updated_at, alt_txt, picture_w, picture_h, word_lines)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, user, org, name, title, mimetype, filetype, length, key,
+		searchTerms(name+" "+title), at.Unix(), at.Unix(), alt, wide, high, lines)
 	if err != nil {
 		return File{}, err
 	}
@@ -160,7 +162,7 @@ func (w *Writer) CompleteUpload(id string, user int64, org, title, mimetype, fil
 	}
 	pk, err := result.LastInsertId()
 	return File{PK: pk, ID: id, User: user, Org: org, Name: name, Title: title, Mimetype: mimetype, Filetype: filetype, Size: length,
-		StoredKey: key, CreatedAt: at.Unix(), Alt: alt, Wide: wide, High: high}, err
+		StoredKey: key, CreatedAt: at.Unix(), Alt: alt, Wide: wide, High: high, Lines: lines}, err
 }
 
 // SetMedia makes a file a clip: what it says of itself, and its still
@@ -348,7 +350,7 @@ func (w *Writer) deleteFile(file int64, at time.Time, forNow bool) ([]FileShare,
 		return nil, err
 	}
 	// What was deleted from a list before it isn't put back with it.
-	if _, err := w.exec(`DELETE FROM list_items_gone WHERE list = ?`, file); err != nil {
+	if err := w.letGoneGo(`list = ?`, file); err != nil {
 		return nil, err
 	}
 	// A canvas or a list is kept from when it last changed, not from when it
@@ -380,6 +382,10 @@ func (w *Writer) deleteFile(file int64, at time.Time, forNow bool) ([]FileShare,
 // held: their bytes, a canvas's or a list's words and versions, whom they
 // were given to, where they were shared and what was said of them.
 func (w *Writer) dropContent(list string) error {
+	// A comment of someone a hold names stays, whosever canvas it was on.
+	if err := w.keepComments(`c.file IN (SELECT value FROM json_each(?))`, 0, time.Now(), true, list); err != nil {
+		return err
+	}
 	for _, drop := range []string{`UPDATE files SET stored_key = NULL, preview_key = NULL, thumb_key = NULL WHERE pk IN (SELECT value FROM json_each(?))`,
 		`DELETE FROM canvases WHERE file IN (SELECT value FROM json_each(?))`, `DELETE FROM lists WHERE file IN (SELECT value FROM json_each(?))`,
 		`DELETE FROM file_access WHERE file IN (SELECT value FROM json_each(?))`, `DELETE FROM file_shares WHERE file IN (SELECT value FROM json_each(?))`,

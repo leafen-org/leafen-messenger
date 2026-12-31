@@ -21,6 +21,8 @@ type canvasScreen struct {
 	doc    *crdt.Doc
 	socket *websocket.Conn
 	ended  chan int
+	// told is what it was told of its canvas being saved, in turn (canvas_unsaved.go).
+	told []string
 }
 
 func openCanvas(t *testing.T, listening *httptest.Server, who, id string) *canvasScreen {
@@ -30,6 +32,12 @@ func openCanvas(t *testing.T, listening *httptest.Server, who, id string) *canva
 	if err != nil {
 		t.Fatalf("%s opens %s: %v", who, id, err)
 	}
+	return screenOn(t, socket)
+}
+
+// screenOn is a screen of a canvas on a connection to its room.
+func screenOn(t *testing.T, socket *websocket.Conn) *canvasScreen {
+	t.Helper()
 	t.Cleanup(func() { _ = socket.Close() })
 	screen := &canvasScreen{doc: crdt.New(), socket: socket, ended: make(chan int, 1)}
 	screen.send(t, ygosync.EncodeSyncStep1(screen.doc))
@@ -43,6 +51,11 @@ func openCanvas(t *testing.T, listening *httptest.Server, who, id string) *canva
 				}
 				screen.ended <- code
 				return
+			}
+			if len(message) > 2 && message[0] == byte(canvasUnsavedFrame) {
+				screen.mu.Lock()
+				screen.told = append(screen.told, string(message[2:]))
+				screen.mu.Unlock()
 			}
 			if len(message) == 0 || message[0] != 0 {
 				continue

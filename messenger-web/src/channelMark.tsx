@@ -56,10 +56,10 @@ export function ConversationMark(o: Parameters<typeof MarkOf>[0]) {
  * Words that name a channel — said with AT where its name goes —, drawn: a public channel's "#name"
  * as the words have it, a private one's name with a lock in the "#"'s place. bold sets mark and
  * name apart, as a band does; hashIcon draws a public channel's "#" as an icon, as a window's first
- * line does. A "#" the language puts there is taken for the mark, so a translation that has one
- * never shows two.
+ * line does; archived draws the archive's mark in either's place, a private one's filled. A "#" the
+ * language puts there is taken for the mark, so a translation that has one never shows two.
  */
-export function ChannelWords(o: { said: string; name: string; locked?: boolean; marking?: Marking; size?: number; bold?: boolean; hashIcon?: boolean }): ReactNode {
+export function ChannelWords(o: { said: string; name: string; locked?: boolean; archived?: boolean; marking?: Marking; size?: number; bold?: boolean; hashIcon?: boolean }): ReactNode {
   const parts = o.said.split(AT);
   if (parts.length < 2) return o.said;
   const size = o.size ?? 13;
@@ -70,7 +70,9 @@ export function ChannelWords(o: { said: string; name: string; locked?: boolean; 
     const hash = HASH.exec(part)?.[0];
     drawn.push(hash ? part.slice(0, -hash.length) : part);
     const marked = o.marking === "none" ? "" : hash || o.marking === "always" ? (hash ?? "#") : "";
-    const mark = !marked ? null : o.locked ? <ChannelMark locked size={size} said /> : o.hashIcon ? <ChannelMark size={size} /> : marked;
+    const mark = !marked ? null
+      : o.archived ? <I.Archive size={size} filled={o.locked} label={words()("adminChArchived")} />
+      : o.locked ? <ChannelMark locked size={size} said /> : o.hashIcon ? <ChannelMark size={size} /> : marked;
     const named = (
       <span key={at} dir="auto" className={mark && typeof mark !== "string" ? "m-channel-named" : undefined}>
         {mark}

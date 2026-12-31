@@ -146,6 +146,8 @@
   --m-tile-chosen: var(--m-sidebar-picked);
   --m-tile-chosen-icon: var(--m-on-picked);
   --m-tile-count: var(--m-rail-icon);
+  /* What the quiet count of messages stands on, under the veil of its own. */
+  --m-quiet-under: var(--m-theme-deep);
   --m-list-cell-line: rgb(33, 36, 40);
   --m-text-dim: rgb(171, 171, 173);
   --m-text-faint: rgb(154, 155, 158);
@@ -286,7 +288,7 @@
   --m-on-tip: rgb(248, 248, 248);
   --m-on-tip-dim: rgb(171, 171, 173);
   --m-overdue-bg: rgb(255, 250, 224);
-  --m-present: rgb(32, 162, 113);
+  --m-present: var(--m-present-own, rgb(13, 145, 96));
   --m-quiet: rgba(29, 28, 29, 0.03);
   --m-quote-bar: rgb(221, 221, 221);
   --m-raised: rgb(255, 255, 255);
@@ -323,6 +325,7 @@
   --m-tile-chosen: var(--m-tile-icon);
   --m-tile-chosen-icon: var(--m-on-accent);
   --m-tile-count: rgb(221, 221, 221);
+  --m-quiet-under: var(--m-theme-deep);
   --m-list-cell-line: rgb(234, 234, 234);
   --m-search-text: var(--m-text-bright);
   /* The color picker of a theme of one's own: its bar of hues, and the white and black its square fades to. */
@@ -397,7 +400,9 @@
   --m-hover-strong: rgba(255, 255, 255, 0.1);
   --m-icon: rgb(185, 186, 189);
   --m-line: rgba(232, 232, 232, 0.13);
-  --m-present: rgb(43, 172, 118);
+  /* Whoever is here, lighter than on the dark mode's page: these grounds are (themes.css has the
+     lightest of them). One's own color for it goes before (ownColors.ts), here and there. */
+  --m-present: var(--m-present-own, rgb(98, 218, 161));
   --m-scroll: rgba(209, 210, 211, 0.4);
   --m-text: rgb(209, 210, 211);
   --m-text-bright: rgb(248, 248, 248);

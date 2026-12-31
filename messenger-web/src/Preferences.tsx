@@ -6,6 +6,7 @@
 // list of parts, and a part pressed in it, whole, with the way back to the
 // list.
 import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
+import { useSavedAsItGoes } from "@leafen/shared-web/typedOver";
 import { useEffect, useRef, useState } from "react";
 
 import { Over } from "./Confirm";
@@ -119,6 +120,12 @@ export function Preferences(props: {
   const [typed, setTyped] = useState<string | null>(null);
   const keywords = typed ?? prefs.highlight_words ?? "";
   const set = setMyPref;
+  const keepKeywords = () => {
+    if (typed === null || typed.trim() === (prefs.highlight_words ?? "")) return setTyped(null);
+    void set("highlight_words", typed.trim()).then((went) => went && setTyped(null));
+  };
+  // Escape closes the window with the box still being written in.
+  useSavedAsItGoes(keepKeywords);
   const clock = (value: string) => new Intl.DateTimeFormat(props.language, clockShape()).format(new Date(`2000-01-01T${value}`));
   // A theme looked at and not saved is asked about as one leaves 모양 or the window (ThemeSaveBand.tsx).
   const pending = usePendingTheme();
@@ -243,10 +250,7 @@ export function Preferences(props: {
                     aria-label={t("channelKeywords")}
                     value={keywords}
                     onChange={(event) => setTyped(event.target.value)}
-                    onBlur={() => {
-                      if (typed === null || typed.trim() === (prefs.highlight_words ?? "")) return setTyped(null);
-                      void set("highlight_words", typed.trim()).then((went) => went && setTyped(null));
-                    }}
+                    onBlur={keepKeywords}
                   />
                   <p className="m-preferences-note">{t("channelKeywordsHint")}</p>
                 </>

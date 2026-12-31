@@ -57,13 +57,38 @@ export const aboutWords = (about: string): string => withEmoji(plainLines(about,
 // (messenger/admin_channels.go) hold which — a public one's, that anyone there finds it now.
 const IN_TEAMS = /^has added #(\S+) to (.+), (?:another|other) (.+) workspaces?\.(?: (Any) member of .*)?$/u;
 const IN_ORG = /^has made #(\S+) available to all of (.+?)\.(?: (Any) member of .*)?$/u;
+// One taken out of some of them, alone or as it came into others, or left in some of all of them.
+const OUT_OF_TEAMS = /^has removed #(\S+) from (.+), (?:another|other) (.+) workspaces?\.$/u;
+const ALSO_OUT = / It is no longer in (.+)\.$/u;
+const OUT_OF_ORG = /^has removed #(\S+) from all other (.+) workspaces\. It is now in (.+?)\.(?: (Only) members there .*)?$/u;
 
-/** What a line of a channel put in other workspaces says: which words of the messenger's, and the channel, the workspaces and
- * the organization they name; undefined for one it can't tell. */
-export function teamsLine(line: ConversationLine): { word: "InTeams" | "InTeamsClosed" | "InOrg" | "InOrgClosed"; channel: string; workspaces: string; org: string } | undefined {
-  const teams = IN_TEAMS.exec(line.text ?? ""), org = teams ? null : IN_ORG.exec(line.text ?? "");
-  if (teams) return { word: teams[4] && !line.locked ? "InTeams" : "InTeamsClosed", channel: teams[1]!, workspaces: namesTogether(teams[2]!.split(", ")), org: orgSaid(teams[3]!, line) };
-  return org ? { word: org[3] && !line.locked ? "InOrg" : "InOrgClosed", channel: org[1]!, workspaces: "", org: orgSaid(org[2]!, line) } : undefined;
+type TeamsLine = {
+  word: "InTeams" | "InTeamsClosed" | "InOrg" | "InOrgClosed" | "MovedTeams" | "OutOfTeams" | "OutOfOrg" | "OutOfOrgClosed";
+  channel: string;
+  workspaces: string;
+  org: string;
+  /** The workspaces it was taken out of, where it came into others with it. */
+  gone: string;
+};
+
+// Read where nobody is named, a public one's words are a private one's.
+const alone = (word: TeamsLine["word"]) => word.replace("Closed", "") as "InTeams" | "InOrg" | "MovedTeams" | "OutOfTeams" | "OutOfOrg";
+
+/** What a line of a channel put in other workspaces, or taken out of some, says: which words of the messenger's, and the
+ * channel, the workspaces and the organization they name; undefined for one it can't tell. */
+export function teamsLine(line: ConversationLine): TeamsLine | undefined {
+  const text = line.text ?? "", also = ALSO_OUT.exec(text), open = !line.locked;
+  const together = (names: string) => namesTogether(names.split(", "));
+  const said = (word: TeamsLine["word"], channel: string, workspaces: string, org: string, gone = ""): TeamsLine =>
+    ({ word, channel, workspaces: workspaces && together(workspaces), org: orgSaid(org, line), gone: gone && together(gone) });
+  const teams = IN_TEAMS.exec(also ? text.slice(0, also.index) : text);
+  if (teams) return said(also ? "MovedTeams" : teams[4] && open ? "InTeams" : "InTeamsClosed", teams[1]!, teams[2]!, teams[3]!, also?.[1]);
+  const some = OUT_OF_ORG.exec(text);
+  if (some) return said(some[4] && open ? "OutOfOrg" : "OutOfOrgClosed", some[1]!, some[3]!, some[2]!);
+  const out = OUT_OF_TEAMS.exec(text);
+  if (out) return said("OutOfTeams", out[1]!, out[2]!, out[3]!);
+  const org = IN_ORG.exec(text);
+  return org ? said(org[3] && open ? "InOrg" : "InOrgClosed", org[1]!, "", org[2]!) : undefined;
 }
 
 /** The line's words: with who did it, as the conversation says it, or without, where the name stands
@@ -89,9 +114,8 @@ export function conversationLine(t: Words, line: ConversationLine, who?: string)
     case "channel_teams": {
       const teams = teamsLine(line);
       if (!teams) return undefined;
-      const { word, workspaces, org } = teams, said = { channel: line.named ?? teams.channel, org };
-      if (word === "InTeams" || word === "InTeamsClosed") return who === undefined ? t("searchLineInTeams", { ...said, workspaces }) : t(`line${word}`, { who, ...said, workspaces });
-      return who === undefined ? t("searchLineInOrg", said) : t(`line${word}`, { who, ...said });
+      const { word, workspaces, org, gone } = teams, said = { channel: line.named ?? teams.channel, workspaces, org, gone };
+      return who === undefined ? t(`searchLine${alone(word)}`, said) : t(`line${word}`, { who, ...said });
     }
     // Who came and who went, each by themselves: the conversation tells of those one after another together (SystemLine.tsx).
     case "channel_join":

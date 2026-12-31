@@ -22,6 +22,9 @@
   align-items: flex-end;
   gap: 16px;
 }
+a.m-tab {
+  text-decoration: none;
+}
 .m-tab-words {
   max-inline-size: 180px;
   overflow: hidden;

@@ -2,6 +2,7 @@
 // offer on a message, found by its name or its app's over the message it would
 // be used on, and the way to put in more apps.
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { AppMark } from "./apps/AppMark";
@@ -34,7 +35,7 @@ export function ShortcutFinder(props: {
   const list = useRef<HTMLDivElement>(null);
   const wanted = typed.trim().toLowerCase();
   const appOf = (one: Offered) => props.apps.find((app) => app.id === one.app_id);
-  const found = props.shortcuts.filter((one) => `${one.name} ${appOf(one)?.name ?? ""}`.toLowerCase().includes(wanted));
+  const found = foundByName(props.shortcuts, typed, (one) => [one.name, `${one.name} ${appOf(one)?.name ?? ""}`]);
   const at = Math.min(chosen, Math.max(0, found.length - 1));
   // Chosen by a key, it comes into view.
   useEffect(() => void list.current?.children[at]?.scrollIntoView({ block: "nearest" }), [at]);

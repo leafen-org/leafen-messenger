@@ -132,7 +132,7 @@ func (w *web) editElsewhere(ctx context.Context, me caller, host store.RemoteSer
 	}
 	job := map[string]any{"ts": store.TS(message.TS), "text": changed.text}
 	if changed.files.changes() {
-		if err := w.refuseAcross(ctx, me, me.workspace.ID, "files"); err != nil && len(changed.files.come) > 0 {
+		if err := w.refuseAcrossIn(ctx, me, channel, "files"); err != nil && len(changed.files.come) > 0 {
 			return nil, err
 		}
 		if job["files"], job["files_gone"], err = w.carryChange(ctx, me, host, channel, changed.files); err != nil {

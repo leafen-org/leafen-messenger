@@ -10,6 +10,7 @@ import (
 
 	"modernc.org/sqlite"
 
+	"leafen.org/leafen/internal/keptroom"
 	"leafen.org/leafen/leafen-messenger/messenger/guard"
 	"leafen.org/leafen/leafen-messenger/messenger/ids"
 	"leafen.org/leafen/leafen-messenger/messenger/trial"
@@ -50,7 +51,8 @@ func (store *Store) Write(ctx context.Context, fn func(*Writer) error) error {
 		guard.Failed("file write", err)
 	}
 	if err != nil {
-		return err
+		keptroom.Refused(ctx, err)
+		return forWhom(ctx, err)
 	}
 	store.told(writer)
 	return nil
@@ -74,7 +76,7 @@ func (store *Store) write(ctx context.Context, writer *Writer, fn func(*Writer) 
 	if err := writer.keepSpreads(); err != nil {
 		return err
 	}
-	// Only tried, it is put back.
+	// Only tried, it is put back; else it is done.
 	if err := trial.Acts(ctx); err != nil {
 		return err
 	}
@@ -111,6 +113,16 @@ func (w *Writer) exec(query string, args ...any) (sql.Result, error) {
 		return nil, err
 	}
 	return stmt.ExecContext(w.ctx, args...)
+}
+
+// changes is exec, answering whether it changed any row.
+func (w *Writer) changes(query string, args ...any) (bool, error) {
+	result, err := w.exec(query, args...)
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows > 0, err
 }
 
 func (w *Writer) row(query string, args ...any) *sql.Row {
@@ -226,7 +238,9 @@ func (w *Writer) JoinOrganization(org string, user int64, role string, at time.T
 // primary_owner, owner, admin, member, multi_channel_guest or
 // single_channel_guest. One taken out of it before comes in as anyone new does,
 // in none of the channels they were in: only an administrator has them back
-// there (HaveBack), so nobody taken out lets themselves into them again.
+// there (HaveBack), so nobody taken out lets themselves into them again. Who
+// looks after the organization is made no guest of it (ComesAs):
+// ErrOrganizationRole.
 func (w *Writer) JoinWorkspace(workspace string, user int64, role string, at time.Time) error {
 	if err := w.comesIn(workspace, user, role, at); err != nil {
 		return err
@@ -235,6 +249,11 @@ func (w *Writer) JoinWorkspace(workspace string, user int64, role string, at tim
 }
 
 func (w *Writer) comesIn(workspace string, user int64, role string, at time.Time) error {
+	if as, err := w.ComesAs(workspace, user, role); err != nil {
+		return err
+	} else if as != role {
+		return ErrOrganizationRole
+	}
 	if err := w.comesAnew(workspace, user, role); err != nil {
 		return err
 	}
@@ -245,6 +264,9 @@ func (w *Writer) comesIn(workspace string, user int64, role string, at time.Time
 
 // Conversation is a conversation to make.
 type Conversation struct {
+	// ID is a channel's that is made again as it was asked for before, "" for
+	// a fresh one.
+	ID string
 	// Kind is public, private, im or mpim.
 	Kind string
 	Org  string
@@ -285,7 +307,10 @@ func (w *Writer) Conversation(conversation Conversation) (Made, error) {
 			return Made{PK: pk, ID: there, There: true}, err
 		}
 	}
-	id, err := ids.New(kind)
+	id, err := conversation.ID, error(nil)
+	if id == "" {
+		id, err = ids.New(kind)
+	}
 	if err != nil {
 		return Made{}, err
 	}

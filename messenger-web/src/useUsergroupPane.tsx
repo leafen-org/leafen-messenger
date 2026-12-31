@@ -3,6 +3,7 @@
 // the window that makes a group.
 import { useState, type ReactNode } from "react";
 
+import { askedAgain } from "./besidePane";
 import type { Channel } from "./Frame";
 import { useLive } from "./liveBus";
 import { UsergroupDialog, UsergroupPane } from "./UsergroupPane";
@@ -20,10 +21,12 @@ export function useUsergroupPane(o: {
   say: (text: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  // Asked for again, it comes before what came over it (besidePane.ts).
+  const opens = () => (o.onOpen(), askedAgain("group"));
   const [making, setMaking] = useState(false);
-  const workflow = useWorkflowPane({ t: o.t, names: o.names, onOpen: () => (o.onOpen(), setOpen(null)) });
+  const workflow = useWorkflowPane({ t: o.t, names: o.names, onOpen: () => (opens(), setOpen(null)) });
   const show = (id: string) => {
-    o.onOpen();
+    opens();
     workflow.close();
     setOpen(id);
   };

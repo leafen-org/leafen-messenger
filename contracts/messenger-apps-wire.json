@@ -19,6 +19,7 @@
     { "goName": "appsTokensRevokeAll", "tsName": "tokensRevokeAll", "name": "apps.tokens.revokeAll" },
     { "goName": "appsSettingsUpdate", "tsName": "settingsUpdate", "name": "apps.settings.update", "answer": "AppSettingsChanged" },
     { "goName": "appsWebhooksCreate", "tsName": "webhooksCreate", "name": "apps.webhooks.create", "answer": "WebhookCreateAnswer" },
+    { "goName": "appsWebhooksList", "tsName": "webhooksList", "name": "apps.webhooks.list", "answer": "WebhooksHereAnswer" },
     { "goName": "appsWebhooksDelete", "tsName": "webhooksDelete", "name": "apps.webhooks.delete" },
     { "goName": "appsCollaboratorsList", "tsName": "collaboratorsList", "name": "apps.collaborators.list", "answer": "AppCollaboratorsAnswer" },
     { "goName": "appsCollaboratorsAdd", "tsName": "collaboratorsAdd", "name": "apps.collaborators.add" },
@@ -47,7 +48,7 @@
         { "goName": "Metadata", "jsonName": "_metadata", "goType": "json.RawMessage", "tsType": "{ major_version?: number; minor_version?: number }", "optional": true },
         { "goName": "Display", "jsonName": "display_information", "goType": "json.RawMessage", "tsType": "{ name?: string; description?: string; long_description?: string; background_color?: string }" },
         { "goName": "Features", "jsonName": "features", "goType": "json.RawMessage", "optional": true,
-          "tsType": "Record<string, unknown> & { app_home?: { home_tab_enabled?: boolean; messages_tab_enabled?: boolean; messages_tab_read_only_enabled?: boolean }; bot_user?: { display_name?: string; always_online?: boolean }; shortcuts?: { name: string; type: string; callback_id: string; description?: string }[]; slash_commands?: { command: string; url?: string; description: string; usage_hint?: string; should_escape?: boolean }[]; unfurl_domains?: string[]; agent_view?: { agent_description?: string; suggested_prompts?: { title: string; message: string }[] }; rich_previews?: { is_active?: boolean; entity_types?: string[] }; user_connections?: { is_enabled?: boolean; auth_hosts?: string[] } }" },
+          "tsType": "Record<string, unknown> & { app_home?: { home_tab_enabled?: boolean; messages_tab_enabled?: boolean; messages_tab_read_only_enabled?: boolean }; bot_user?: { display_name?: string; always_online?: boolean }; shortcuts?: { name: string; type: string; callback_id: string; description?: string }[]; slash_commands?: { command: string; url?: string; description: string; usage_hint?: string; should_escape?: boolean }[]; unfurl_domains?: string[]; agent_view?: { agent_description?: string; suggested_prompts?: { title: string; message: string }[] }; rich_previews?: { is_active?: boolean; entity_types?: string[]; domain_allowlist?: string[]; allow_same_origin?: boolean }; user_connections?: { is_enabled?: boolean; auth_hosts?: string[] } }" },
         { "goName": "OAuth", "jsonName": "oauth_config", "goType": "json.RawMessage", "optional": true,
           "tsType": "{ scopes?: { bot?: string[]; user?: string[]; bot_optional?: string[]; user_optional?: string[] }; redirect_urls?: string[]; pkce_enabled?: boolean }" },
         { "goName": "Settings", "jsonName": "settings", "goType": "json.RawMessage",
@@ -344,7 +345,29 @@
         { "goName": "Apps", "jsonName": "apps", "goType": "[]appObjectWire", "tsType": "AppObject[]" },
         { "goName": "Commands", "jsonName": "commands", "goType": "[]appCommandWire", "tsType": "AppCommand[]" },
         { "goName": "Shortcuts", "jsonName": "shortcuts", "goType": "[]appShortcutWire", "tsType": "AppShortcut[]" },
-        { "goName": "Steps", "jsonName": "steps", "goType": "[]appStepWire", "tsType": "AppStep[]" }
+        { "goName": "Steps", "jsonName": "steps", "goType": "[]appStepWire", "tsType": "AppStep[]" },
+        { "goName": "TopAgents", "jsonName": "top_agents", "goType": "topAgentsWire", "tsType": "TopAgents" },
+        { "goName": "LinkPreviews", "jsonName": "rich_link_previews", "goType": "linkPreviewsWire", "tsType": "LinkPreviews" }
+      ]
+    },
+    {
+      "goName": "linkPreviewsWire",
+      "tsName": "LinkPreviews",
+      "about": "How much an app's links show of what they lead to: as the workspace's setting\nsays, and by its ID, of an app the administrators said it of alone.",
+      "fields": [
+        { "goName": "Shown", "jsonName": "shown", "goType": "string", "tsType": "\"all_details\" | \"limited_details\"" },
+        { "goName": "Apps", "jsonName": "apps", "goType": "map[string]string", "tsType": "Record<string, string>" }
+      ]
+    },
+    {
+      "goName": "topAgentsWire",
+      "tsName": "TopAgents",
+      "about": "The agents installed here that the caller may use, by their apps' IDs, the first\ninstalled first; which of them the top bar has a button for: those its\nadministrators pinned for everyone, in their order, and those it has by itself;\nand whether each may choose their own.",
+      "fields": [
+        { "goName": "Agents", "jsonName": "agents", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Pinned", "jsonName": "pinned", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Added", "jsonName": "added", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Own", "jsonName": "own", "goType": "bool", "tsType": "boolean" }
       ]
     },
     {
@@ -414,6 +437,27 @@
       "tsName": "WebhookCreateAnswer",
       "fields": [
         { "goName": "Webhook", "jsonName": "webhook", "goType": "incomingWebhookWire", "tsType": "IncomingWebhook" }
+      ]
+    },
+    {
+      "goName": "webhookHereWire",
+      "tsName": "WebhookHere",
+      "about": "An incoming webhook as the channel it posts in lists it: the app it is\nof and who added it, never its address.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "AppName", "jsonName": "app_name", "goType": "string", "tsType": "string" },
+        { "goName": "BotUser", "jsonName": "bot_user", "goType": "string", "tsType": "string", "optional": true, "about": "Who its app is in the workspace; none where that is not known there." },
+        { "goName": "Created", "jsonName": "created", "goType": "int64", "tsType": "number" },
+        { "goName": "CreatedBy", "jsonName": "created_by", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "MayRemove", "jsonName": "may_remove", "goType": "bool", "tsType": "boolean", "about": "Whether the caller may take it away." }
+      ]
+    },
+    {
+      "goName": "webhooksHereAnswer",
+      "tsName": "WebhooksHereAnswer",
+      "fields": [
+        { "goName": "Webhooks", "jsonName": "webhooks", "goType": "[]webhookHereWire", "tsType": "WebhookHere[]" }
       ]
     },
     {

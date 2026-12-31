@@ -9,6 +9,7 @@ import { useRead } from "../useRead";
 import { whyWords } from "../FailedLine";
 import { useLive } from "../liveBus";
 import type { AssistantStatusEvent, AssistantThread } from "../assistantWire.generated";
+import { useOpenNow } from "../placeTrail";
 import type { Words } from "../words";
 import { KitPlaceContext } from "./screen";
 import type { AppInfo } from "./AppHome";
@@ -17,16 +18,20 @@ import { plain } from "./Words";
 export type Assisted = { title?: string; prompts_title?: string; prompts?: { title: string; message: string }[] };
 
 /** Which of an app's conversations is open: one picked, or a new one begun
- * as its place opens. */
-export function useTalk(app: AppInfo | null, shown: boolean, channel: string, thread: string | undefined, onThread?: (ts: string) => void) {
+ * as its place opens. beside: it stands beside the conversations, and the app
+ * is told of the one open there, and each the reader goes on to. */
+export function useTalk(app: AppInfo | null, shown: boolean, channel: string, thread: string | undefined, onThread?: (ts: string) => void, beside = false) {
   const place = useContext(KitPlaceContext);
   const id = app?.assistant ? app.id : "";
   const going = useRef(false);
+  const at = useOpenNow(), told = useRef("");
   const begin = async () => {
     if (!id || going.current) return;
     going.current = true;
-    const answer = await callMethod("apps.threads.start", { app_id: id, ...(cameFrom.current ? { context_channel_id: cameFrom.current } : {}) });
+    const from = beside ? at : cameFrom.current;
+    const answer = await callMethod("apps.threads.start", { app_id: id, ...(from ? { context_channel_id: from } : {}) });
     going.current = false;
+    if (answer.ok) told.current = `${answer.thread_ts}|${from}`;
     if (answer.ok) onThread?.(String(answer.thread_ts));
     else place?.failed(answer.error);
   };
@@ -41,6 +46,11 @@ export function useTalk(app: AppInfo | null, shown: boolean, channel: string, th
   useEffect(() => {
     if (id && shown && !thread) void begin();
   }, [id, shown, Boolean(thread)]);
+  useEffect(() => {
+    if (!id || !beside || !shown || !thread || !at || told.current === `${thread}|${at}`) return;
+    told.current = `${thread}|${at}`;
+    void callMethod("apps.context.set", { app_id: id, thread_ts: thread, context_channel_id: at }).then(() => undefined);
+  }, [id, beside, shown, thread, at]);
   return { begin };
 }
 

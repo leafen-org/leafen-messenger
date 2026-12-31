@@ -46,6 +46,38 @@ func administersChannel(ctx context.Context, me caller, channel store.Channel) (
 	return whole || slices.ContainsFunc(places, func(one string) bool { return placedIn(channel, one) }), err
 }
 
+// asIn is a caller as they are where a channel is, and their role there: of
+// the workspaces of theirs it is in, the one they look after the most of, whose
+// rules it is then left to. Another workspace's administrator is a member of
+// this one's channels, or nobody ("") where none of theirs has it. Direct
+// messages are no workspace's, and an app's token is for its one: those go by the
+// caller's own.
+func asIn(ctx context.Context, me caller, channel store.Channel) (caller, string, error) {
+	places := me.places()
+	if len(places) < 2 || me.remote != "" || channel.Kind != "public" && channel.Kind != "private" {
+		self, err := me.data.PersonByID(ctx, me.workspace, me.user.ID)
+		return me, self.Role, err
+	}
+	in, err := inWorkspaces(ctx, me.data, channel)
+	if err != nil {
+		return me, "", err
+	}
+	found, role := false, ""
+	for _, place := range places {
+		if !slices.Contains(in, place.ID) {
+			continue
+		}
+		there, err := me.data.RoleIn(ctx, place.ID, me.user.PK)
+		if err != nil {
+			return me, "", err
+		}
+		if !found || above(there) > above(role) || isGuest(role) && !isGuest(there) {
+			me.workspace, role, found = place, there, true
+		}
+	}
+	return me, role, nil
+}
+
 // anyChannel is a channel an administrator looks after, whether they are in it or
 // not; another isn't there for them.
 func (w *web) anyChannel(ctx context.Context, me caller, id string) (store.Channel, error) {

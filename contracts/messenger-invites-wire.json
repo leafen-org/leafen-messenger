@@ -11,6 +11,10 @@
     { "goName": "usersInvitesLink", "tsName": "link", "name": "users.invites.link", "answer": "InviteLinkAnswer" },
     { "goName": "usersInvitesLinks", "tsName": "links", "name": "users.invites.links", "answer": "InviteLinksAnswer" },
     { "goName": "usersInvitesAccounts", "tsName": "accounts", "name": "users.invites.accounts", "answer": "InviteAccountsAnswer" },
+    { "goName": "adminUsersInvite", "tsName": "adminInvite", "name": "admin.users.invite", "answer": "InvitesSentAnswer" },
+    { "goName": "adminInviteRequestsList", "tsName": "requests", "name": "admin.inviteRequests.list", "answer": "InviteRequestsAnswer" },
+    { "goName": "adminInviteRequestsApprovedList", "tsName": "approvedRequests", "name": "admin.inviteRequests.approved.list", "answer": "ApprovedInviteRequestsAnswer" },
+    { "goName": "adminInviteRequestsDeniedList", "tsName": "deniedRequests", "name": "admin.inviteRequests.denied.list", "answer": "DeniedInviteRequestsAnswer" },
     { "goName": "adminInviteRequestsApprove", "tsName": "approveRequest", "name": "admin.inviteRequests.approve", "answer": "InviteDecidedAnswer" },
     { "goName": "adminInviteRequestsDeny", "tsName": "denyRequest", "name": "admin.inviteRequests.deny", "answer": "InviteDecidedAnswer" },
     { "goName": "usersBlockedInvitersList", "tsName": "blockedInviters", "name": "users.blockedInviters.list", "answer": "BlockedInvitersAnswer" },
@@ -67,6 +71,89 @@
         { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
         { "goName": "Link", "jsonName": "link", "goType": "string", "tsType": "string", "optional": true },
         { "goName": "Mailed", "jsonName": "mailed", "goType": "*bool", "tsType": "boolean", "optional": true }
+      ]
+    },
+    {
+      "goName": "inviteRequestWire",
+      "tsName": "InviteRequest",
+      "about": "A member's request to invite someone or let them in, as an administrator\nreads it. Its fields in the order their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Account", "jsonName": "account", "goType": "string", "tsType": "string", "optional": true, "about": "The server's account of one with no address." },
+        { "goName": "ChannelIDs", "jsonName": "channel_ids", "goType": "[]string", "tsType": "string[]", "about": "The channels asked for." },
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "DateExpire", "jsonName": "date_expire", "goType": "int64", "tsType": "number", "about": "Always 0: a request stays till it is answered." },
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "InviteType", "jsonName": "invite_type", "goType": "string", "tsType": "string" },
+        { "goName": "IsResend", "jsonName": "is_resend", "goType": "bool", "tsType": "boolean", "about": "Always false." },
+        { "goName": "RealName", "jsonName": "real_name", "goType": "*string", "tsType": "string | null", "about": "What they are called, null where nobody said." },
+        { "goName": "RequestReason", "jsonName": "request_reason", "goType": "string", "tsType": "string" },
+        { "goName": "RequesterIDs", "jsonName": "requester_ids", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Team", "jsonName": "team", "goType": "inviteRequestTeamWire", "tsType": "InviteRequestTeam" }
+      ]
+    },
+    {
+      "goName": "inviteRequestTeamWire",
+      "tsName": "InviteRequestTeam",
+      "about": "The workspace a request is about.",
+      "fields": [
+        { "goName": "Domain", "jsonName": "domain", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "decidedByWire",
+      "tsName": "DecidedBy",
+      "about": "Who answered a request.",
+      "fields": [
+        { "goName": "ActorID", "jsonName": "actor_id", "goType": "string", "tsType": "string" },
+        { "goName": "ActorType", "jsonName": "actor_type", "goType": "string", "tsType": "\"user\"" }
+      ]
+    },
+    {
+      "goName": "inviteRequestsAnswer",
+      "tsName": "InviteRequestsAnswer",
+      "about": "The requests still waiting, a page at a time.",
+      "fields": [
+        { "goName": "InviteRequests", "jsonName": "invite_requests", "goType": "[]inviteRequestWire", "tsType": "InviteRequest[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "approvedInviteRequestWire",
+      "tsName": "ApprovedInviteRequest",
+      "fields": [
+        { "goName": "ApprovedBy", "jsonName": "approved_by", "goType": "decidedByWire", "tsType": "DecidedBy" },
+        { "goName": "DateApproved", "jsonName": "date_approved", "goType": "int64", "tsType": "number" },
+        { "goName": "InviteRequest", "jsonName": "invite_request", "goType": "inviteRequestWire", "tsType": "InviteRequest" }
+      ]
+    },
+    {
+      "goName": "approvedInviteRequestsAnswer",
+      "tsName": "ApprovedInviteRequestsAnswer",
+      "about": "The requests answered yes, a page at a time.",
+      "fields": [
+        { "goName": "ApprovedRequests", "jsonName": "approved_requests", "goType": "[]approvedInviteRequestWire", "tsType": "ApprovedInviteRequest[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "deniedInviteRequestWire",
+      "tsName": "DeniedInviteRequest",
+      "fields": [
+        { "goName": "DateDenied", "jsonName": "date_denied", "goType": "int64", "tsType": "number" },
+        { "goName": "DeniedBy", "jsonName": "denied_by", "goType": "decidedByWire", "tsType": "DecidedBy" },
+        { "goName": "InviteRequest", "jsonName": "invite_request", "goType": "inviteRequestWire", "tsType": "InviteRequest" }
+      ]
+    },
+    {
+      "goName": "deniedInviteRequestsAnswer",
+      "tsName": "DeniedInviteRequestsAnswer",
+      "about": "The requests answered no, a page at a time.",
+      "fields": [
+        { "goName": "DeniedRequests", "jsonName": "denied_requests", "goType": "[]deniedInviteRequestWire", "tsType": "DeniedInviteRequest[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
       ]
     },
     {
@@ -175,7 +262,7 @@
     {
       "goName": "invitesChangedEventWire",
       "tsName": "InvitesChangedEvent",
-      "about": "A workspace's invitations changed, told to its administrators, whose\nopen lists of them are read again.",
+      "about": "A workspace's invitations changed, told to its administrators, whose\nopen lists of them are read again, and to those who made the ones that did,\nwhose links to hand on are looked at again.",
       "fields": [
         { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"invites_changed\"" }
       ]

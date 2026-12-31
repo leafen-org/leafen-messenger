@@ -115,7 +115,7 @@ func (w *web) reactInCanvas(ctx context.Context, call *slackapi.Call, add bool) 
 	} else if !changed {
 		return nil, slackapi.Refuse("no_reaction")
 	}
-	w.tellWatching(ctx, me, file, realtime.Event(slackapi.Fields(fileReactionEventWire{
+	w.tellWatching(ctx, me.data, file, realtime.Event(slackapi.Fields(fileReactionEventWire{
 		Type: fileReactionEvent, FileID: file.ID, Anchor: one.Anchor, Name: one.Name, Quote: one.Quote, User: me.user.ID, Added: add})))
 	return slackapi.Result{}, nil
 }

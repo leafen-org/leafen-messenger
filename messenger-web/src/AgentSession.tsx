@@ -5,13 +5,15 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fieldEnter, fieldGivesUp } from "@leafen/shared-web/fieldKeyBoundary";
+import { useSavedAsItGoes } from "@leafen/shared-web/typedOver";
 import { leftSaying } from "@leafen/shared-web/writtenTogether";
 import { act } from "./act";
+import type { AgentSession, AgentSessionEvent } from "./agentsWire.generated";
 import { callMethod } from "./api";
 import { useLive } from "./liveBus";
 import type { Words } from "./words";
 
-type Session = { title: string; status: "active" | "processing" | "suspended" | "closed"; stoppable: boolean };
+type Session = Pick<AgentSession, "title" | "status" | "stoppable">;
 
 // The answers that say there is no session here: no bar, nothing to ask again.
 const NONE = ["session_not_found", "channel_not_found", "thread_ts_not_allowed", "thread_ts_required"];
@@ -30,7 +32,7 @@ export function useSession(channel: string, thread?: string): Session | null {
     const read = () =>
       void callMethod("agents.sessions.info", placeOf(channel, thread)).then((answer) => {
         if (!alive) return;
-        if (answer.ok) setSession(answer.session as Session);
+        if (answer.ok) setSession(answer.session);
         else if (!NONE.includes(answer.error)) again = window.setTimeout(read, READ_AGAIN);
       });
     read();
@@ -40,8 +42,8 @@ export function useSession(channel: string, thread?: string): Session | null {
     };
   }, [channel, thread]);
   useLive((event) => {
-    if (event.type !== "agent_session" || event.channel !== channel || (event.thread_ts ?? undefined) !== thread) return;
-    setSession({ title: String(event.title ?? ""), status: event.status as Session["status"], stoppable: Boolean(event.stoppable) });
+    if (event.type !== "agent_session" || event.channel !== channel || event.thread_ts !== thread) return;
+    setSession(event as unknown as AgentSessionEvent);
   });
   return session;
 }
@@ -52,6 +54,9 @@ export function SessionBar({ t, channel, thread }: { t: Words; channel: string; 
   const session = useSession(channel, thread);
   const [naming, setNaming] = useState<string | null>(null);
   const opened = useRef("");
+  // Its thread closed with the name still being written, the name is kept as if it were left.
+  const goes = useRef(() => {});
+  useSavedAsItGoes(() => goes.current());
   const place = placeOf(channel, thread);
   if (!session) return null;
   const rename = async () => {
@@ -61,6 +66,7 @@ export function SessionBar({ t, channel, thread }: { t: Words; channel: string; 
     const said = title && leftSaying(opened.current, title, session.title);
     if (said) await act("agents.sessions.setTitle", { ...place, title: said });
   };
+  goes.current = () => { if (naming !== null) void rename(); };
   return (
     <div className="m-session" role="group" aria-label={t("sessionLabel")}>
       <div className="m-session-head">

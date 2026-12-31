@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 
 import * as I from "./icons";
+import { Menu } from "./Under";
 import type { Words } from "./words";
 
 export type PickBy = "all" | "read" | "unread" | "none";
@@ -40,12 +41,9 @@ export function ActivityBar(o: {
             onChange={(event) => o.onPick(event.target.checked ? "all" : null)} /></label>
           <button type="button" aria-label={t("selectOptions")} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><I.Caret size={16} /></button>
           {menu && (
-            <>
-              <div className="m-menu-catch" role="presentation" onClick={() => setMenu(false)} />
-              <div className="m-menu m-activity-pickmenu" role="menu">
-                {PICKS.map(([word, by]) => <button key={word} type="button" role="menuitem" onClick={() => (setMenu(false), o.onPick(by))}>{t(word)}</button>)}
-              </div>
-            </>
+            <Menu className="m-activity-pickmenu" onClose={() => setMenu(false)}>{() => <>
+              {PICKS.map(([word, by]) => <button key={word} type="button" role="menuitem" onClick={() => (setMenu(false), o.onPick(by))}>{t(word)}</button>)}
+            </>}</Menu>
           )}
         </span>
         {picked !== null ? (

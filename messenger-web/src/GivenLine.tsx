@@ -21,7 +21,6 @@ import * as I from "./icons";
 import { MenuParts } from "./MenuParts";
 import { fileTodo } from "./list/ListHead";
 import { broadcast } from "./liveBus";
-import { useNameRules } from "./quick";
 import type { Filed } from "./readFiles";
 import { isFileSaved, saveFile } from "./SavedFiles";
 import { FoundName } from "./search/lit";
@@ -41,19 +40,23 @@ export type GivenAround = {
 };
 
 // Whom one is given to, and whether the reader may share it, read as it is
-// asked for: as its own head has it (canvases.info, slackLists.info).
-async function readGiven(kind: "canvas" | "list", id: string): Promise<{ given: Given; mine: boolean; writes: boolean } | null> {
+// asked for: as its own head has it (canvases.info, slackLists.info); kept, where the workspaces it stands in leave
+// that to its owner.
+async function readGiven(kind: "canvas" | "list", id: string): Promise<{ given: Given; mine: boolean; writes: boolean; kept: boolean } | null> {
   if (kind === "canvas") {
     const answer = await callMethod("canvases.info", { canvas_id: id });
     if (!answer.ok) return null;
     const given = answer.canvas as Given & { access: string };
-    return { given, mine: given.access === "owner", writes: given.access !== "read" };
+    return { given, mine: given.access === "owner", writes: given.access !== "read", kept: answer.canvas.kept_to_owner };
   }
   const answer = await callMethod("slackLists.info", { list_id: id });
   if (!answer.ok) return null;
   const list = answer.list as { id: string; title: string; user?: string; access: string };
   const { users, channels, everyone, owner_shares } = answer;
-  return { given: { id, title: list.title, owner: list.user ?? "", users, channels, everyone, owner_shares }, mine: list.access === "owner", writes: list.access === "write" || list.access === "owner" };
+  return {
+    given: { id, title: list.title, owner: list.user ?? "", users, channels, everyone, owner_shares }, mine: list.access === "owner", writes: list.access === "write" || list.access === "owner",
+    kept: answer.kept_to_owner,
+  };
 }
 
 /** Sharing one from where it is shown: whether the reader may (look reads it, for another's), asking for it, and its window while it is open. */
@@ -61,15 +64,13 @@ export function useGivenSharing(o: Pick<GivenAround, "t" | "me" | "names" | "cha
   const { kind, id } = o;
   const [sharing, setSharing] = useState<Given | null>(null);
   const [may, setMay] = useState(false);
-  const rules = useNameRules();
-  const ownerShares = kind === "list" ? rules.listOwnerShares : rules.canvasOwnerShares;
   const looked = useRef(false);
   const look = () => {
     if (looked.current) return;
     looked.current = true;
     void readGiven(kind, id).then((read) => {
       looked.current = read !== null;
-      setMay(Boolean(read && (read.mine || (read.writes && !ownerShares && !read.given.owner_shares))));
+      setMay(Boolean(read && (read.mine || (read.writes && !read.kept && !read.given.owner_shares))));
     });
   };
   return {
@@ -105,19 +106,19 @@ export function GivenMenu(props: GivenAround & { file: Filed; kind: "canvas" | "
       <button type="button" className="m-icon-button" aria-label={t("moreActions")} title={t("moreActions")} aria-haspopup="menu" aria-expanded={open}
         onClick={show}><I.Kebab size={18} /></button>
       {open && (
-        <Under label={t("moreActions")} className="m-file-under" onClose={() => setOpen(false)}>
+        <Under label={t("moreActions")} className="m-file-under" onClose={() => setOpen(false)}>{() => <>
           <div role="menu">
             <MenuParts t={t} menu="given" rows={{
               share: sharing.may && item(kind === "list" ? "rowShareList" : "rowShareCanvas", sharing.ask),
               "copy-link": item(kind === "list" ? "rowCopyListLink" : "rowCopyCanvasLink", () => void copyText(link).then((copied) => copied && sayDone(t("linkCopied")))),
               details: item("fileDetailsView", () => openFileDetails(file, props.names[file.user] ?? file.user, new Date(file.created * 1000))),
               split: offered && item("openInSplit", () => openInSplit({ kind: "given", view: `${kind}:${file.id}` }), I.SidePane),
-              save: item(isFileSaved(file.id) ? "removeFromSaved" : "addToSaved", () => saveFile(t, file.id, sayDone), I.Bookmark),
+              save: item(isFileSaved(file.id) ? "removeFromSaved" : "addToSaved", () => saveFile(t, file.id, sayDone), isFileSaved(file.id) ? I.Bookmarked : I.Bookmark),
               todo: item("addTodo", () => fileTodo(t, file.id, sayDone), I.CheckCircle),
               delete: mine && item(kind === "list" ? "rowDeleteList" : "deleteCanvas", () => setAsking(true), undefined, true),
             }} />
           </div>
-        </Under>
+        </>}</Under>
       )}
       {sharing.window}
       {asking && (

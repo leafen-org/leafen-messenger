@@ -10,7 +10,8 @@ import (
 )
 
 // Where a workspace's administrators approve each invitation first
-// (rules.Invites), a member lets nobody in on their own say. What they send is
+// (rules.Invites), a member lets nobody in on their own say; a frontline
+// member never does, whatever the rule (frontline_limits.go). What they send is
 // asked of the administrators (invites.go, invite_requests.go), and what would
 // let someone in with nobody asked isn't theirs to use: a link, whether they
 // made it before the rule or ask for one now, and an invitation of theirs sent
@@ -24,7 +25,11 @@ import (
 // its administrators.
 func invitesAsk(ctx context.Context, data *store.Store, place store.Workspace, by int64) (bool, error) {
 	set, err := rulesOf(ctx, data, place.ID)
-	if err != nil || set.Invites != "admins" {
+	waits := set.Invites == "admins"
+	if err == nil && !waits {
+		waits, err = data.IsFrontline(ctx, place.Org, by)
+	}
+	if err != nil || !waits {
 		return false, err
 	}
 	runs, err := invitesAsOwner(ctx, data, place, by)
@@ -105,23 +110,25 @@ func membersLinks(ctx context.Context, data *store.Store, place store.Workspace,
 }
 
 // endMembersLinks turns those off, a record of each in the audit log, and says
-// how many. It goes in the write that turns the rule on, so neither is without
+// whose they were. It goes in the write that turns the rule on, so neither is without
 // the other, and a link is made in a write of its own that looks at the rule
 // (invitesLink): none is made in between.
-func endMembersLinks(ctx context.Context, writer *store.Writer, me caller, now time.Time) (int, error) {
+func endMembersLinks(ctx context.Context, writer *store.Writer, me caller, now time.Time) ([]int64, error) {
 	links, err := membersLinks(ctx, me.data, me.workspace, now)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
+	makers := []int64{}
 	for _, link := range links {
 		if err := writer.EndInvite(link.ID, now); err != nil {
-			return 0, err
+			return nil, err
 		}
 		if err := auditInvite(writer, me, link, "invite_link_revoked", now); err != nil {
-			return 0, err
+			return nil, err
 		}
+		makers = append(makers, link.InvitedBy)
 	}
-	return len(links), nil
+	return makers, nil
 }
 
 // invitesUnasked refuses what lets someone in with nobody asked to a caller

@@ -28,7 +28,7 @@ func (imports *importer) goOn() {
 		imports.going, imports.stop = "", nil
 		imports.mu.Unlock()
 	}()
-	for {
+	for imports.web.unheld() {
 		data := imports.web.service.Data()
 		if data == nil {
 			return
@@ -52,6 +52,9 @@ func (imports *importer) resume() {
 	for imports.web.service.Data() == nil {
 		time.Sleep(2 * time.Second)
 	}
+	if !imports.web.unheld() {
+		return
+	}
 	data := imports.web.service.Data()
 	guard.Go("workspace exports gone on with", func() { imports.web.goOnExporting(data) })
 	imports.web.goOnTakingBack(data)
@@ -74,6 +77,10 @@ func (imports *importer) run(ctx context.Context, data *store.Store, one store.I
 			one.Status, one.FinishedAt = "canceled", w.now().Unix()
 			_ = w.keepImport(context.WithoutCancel(ctx), data, &one, plan)
 		}
+		return
+	}
+	// Held meanwhile, it is the other server's to go on with, and so is its file.
+	if w.held() {
 		return
 	}
 	one.Status, one.FinishedAt = "completed", w.now().Unix()

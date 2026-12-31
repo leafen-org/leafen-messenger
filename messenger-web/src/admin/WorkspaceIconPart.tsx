@@ -15,7 +15,7 @@ export function WorkspaceIconPart({ t, place, workspace, upload }: { t: Words; p
   useEffect(() => {
     void callMethod("admin.teams.settings.info", { team_id: place }).then((answer) => {
       if (!answer.ok) return setWhy(answer.error);
-      setPictured(!(answer.team as { icon?: { image_default?: boolean } }).icon?.image_default);
+      setPictured(!answer.team.icon.image_default);
     });
   }, [place]);
   const setIcon = async (file?: File) => {

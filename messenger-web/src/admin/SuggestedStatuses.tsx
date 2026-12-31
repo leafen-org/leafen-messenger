@@ -50,7 +50,10 @@ export function SuggestedStatuses({ t, face, save }: {
             <div key={at} className="m-admin-preset">
               {face(`status-${at}`, one[0], t("statusEmoji"), (picked) => change(at, { 0: `:${picked}:` }))}
               <input value={statusWords(t, one[1], one[2])} maxLength={100} required aria-label={t("whatStatus")} onChange={(event) => change(at, { 1: event.target.value, 2: "" })} />
-              <SelectField small label={t("clearAfter")} value={one[3]} onChange={(last) => change(at, { 3: last })} options={LASTS.map(([id, word]) => ({ value: id, label: t(word) }))} />
+              <div className="m-admin-preset-lasts">
+                <span aria-hidden="true">{t("clearAfter")}</span>
+                <SelectField small label={t("clearAfter")} value={one[3]} onChange={(last) => change(at, { 3: last })} options={LASTS.map(([id, word]) => ({ value: id, label: t(word) }))} />
+              </div>
               <button type="button" className="m-icon-button" aria-label={t("delete")} title={t("delete")} onClick={() => setPresets(presets.filter((_, i) => i !== at))}><I.Close size={16} /></button>
             </div>
           ))}

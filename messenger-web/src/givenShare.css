@@ -59,15 +59,6 @@
   color: var(--m-text-bright);
   font-size: 15px;
 }
-.m-canvas-share select {
-  block-size: 36px;
-  padding-inline: 12px 8px;
-  border: 1px solid var(--m-line);
-  border-radius: 8px;
-  background: var(--m-view);
-  color: var(--m-text-bright);
-  font: 15px var(--m-font);
-}
 .m-menu.m-canvas-share-found {
   position: absolute;
   inset-block-start: calc(100% + 2px);
@@ -134,15 +125,6 @@
 .m-canvas-share-list > li > small {
   color: var(--m-text-dim);
   font-size: 13px;
-}
-.m-canvas-share-list > li > select {
-  block-size: 28px;
-  padding-inline: 8px 4px;
-  border-color: var(--m-clear);
-  font-size: 13px;
-}
-.m-canvas-share-list > li > select:is(:hover, :focus-visible) {
-  border-color: var(--m-line);
 }
 .m-canvas-share-way > svg:first-child {
   flex: none;

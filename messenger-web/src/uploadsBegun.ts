@@ -8,6 +8,8 @@ import { randomUUID } from "@leafen/shared-web/browserCrypto";
 import { changeWritten, readWritten } from "@leafen/shared-web/writtenHere";
 
 import { pageReader } from "./api";
+import { isThere, PAGE } from "./pageThere";
+import { placeNow } from "./renumbered";
 import type { WaitingFile } from "./waitingFiles";
 
 /** One begun: the box it is in, by its place, its name, the page that puts it up, and whether it can be chosen anew — a
@@ -16,42 +18,19 @@ type Begun = { place: string; name: string; page: string; anew: boolean; said?: 
 type Said = { text: string; blocks: string; files: WaitingFile[] };
 
 const NAME = "leafen-messenger-begun-uploads";
-/** This page, by a name no other has. */
-export const PAGE = randomUUID();
-// How long another tab has to say that it is there.
-const ANSWER_MS = 1_000;
 const whose = () => (loadSession() ? pageReader() : "");
-
-// A page that is there still puts up what it began: asked by its name, it says so.
-const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel(NAME) : null;
-tabs?.addEventListener("message", (event: MessageEvent<{ asks?: string }>) => event.data?.asks === PAGE && tabs.postMessage({ here: PAGE }));
-/** Whether a page is there still, in this tab or another. */
-export function isThere(page: string): Promise<boolean> {
-  if (!tabs) return Promise.resolve(false);
-  return new Promise((done) => {
-    const heard = (event: MessageEvent<{ here?: string }>) => event.data?.here === page && end(true);
-    const end = (there: boolean) => {
-      window.clearTimeout(timer);
-      tabs.removeEventListener("message", heard);
-      done(there);
-    };
-    const timer = window.setTimeout(() => end(false), ANSWER_MS);
-    tabs.addEventListener("message", heard);
-    tabs.postMessage({ asks: page });
-  });
-}
 
 /** Keeps the name of a file begun in a place's box; the ID it goes by until it ends. */
 export function uploadBegun(place: string, name: string, anew: boolean): string {
   const id = randomUUID(), by = whose();
-  if (by) void changeWritten<Begun>(NAME, by, (all) => void (all[id] = { place, name, page: PAGE, anew }));
+  if (by) void changeWritten<Begun>(NAME, by, (all) => void (all[id] = { place: placeNow(place), name, page: PAGE, anew }));
   return id;
 }
 
 /** A message sent from a box while its files go up, kept as they do (id: as it was kept before). */
 export function messageKept(id: string | undefined, place: string, said: Said): string {
   const kept = id ?? randomUUID(), by = whose();
-  if (by) void changeWritten<Begun>(NAME, by, (all) => void (all[kept] = { place, name: "", page: PAGE, anew: false, said }));
+  if (by) void changeWritten<Begun>(NAME, by, (all) => void (all[kept] = { place: placeNow(place), name: "", page: PAGE, anew: false, said }));
   return kept;
 }
 
@@ -61,6 +40,12 @@ export function uploadEnded(id: string | undefined): void {
   if (id && by) void changeWritten<Begun>(NAME, by, (all) => void delete all[id]);
 }
 
+/** A conversation goes by another ID (renumbered.ts): what is begun in its boxes is there by that one. */
+export function settleBegun(): void {
+  const by = whose();
+  if (by) void changeWritten<Begun>(NAME, by, (all) => Object.values(all).forEach((one) => void (one.place = placeNow(one.place))));
+}
+
 type Left = { names: { id: string; name: string; anew: boolean }[]; said: Said[] };
 
 /** Those a page that is gone left unfinished in a place's box, and the messages that waited for them: this page's from
@@ -68,14 +53,14 @@ type Left = { names: { id: string; name: string; anew: boolean }[]; said: Said[]
 export async function uploadsLeft(place: string, still: () => boolean): Promise<Left> {
   const by = whose(), left: Left = { names: [], said: [] };
   if (!by) return left;
-  const others = Object.values(await readWritten<Begun>(NAME, by)).filter((one) => one.place === place && one.page !== PAGE);
+  const others = Object.values(await readWritten<Begun>(NAME, by)).filter((one) => one.place === placeNow(place) && one.page !== PAGE);
   const gone = new Set<string>();
   await Promise.all([...new Set(others.map((one) => one.page))].map(async (page) => void ((await isThere(page)) || gone.add(page))));
   if (gone.size === 0) return left;
   await changeWritten<Begun>(NAME, by, (all) => {
     if (!still()) return;
     for (const [id, one] of Object.entries(all)) {
-      if (one.place !== place || !gone.has(one.page)) continue;
+      if (one.place !== placeNow(place) || !gone.has(one.page)) continue;
       if (one.said) {
         left.said.push(one.said);
         delete all[id];

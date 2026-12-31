@@ -168,12 +168,12 @@ func (store *Store) ChannelMates(ctx context.Context, user int64, others []int64
 	return mates, rows.Err()
 }
 
-// InOtherChannel says whether a person is in a channel, public or private,
-// besides one.
-func (store *Store) InOtherChannel(ctx context.Context, user, conversation int64) (bool, error) {
+// InOtherChannel says whether a person is in a channel by a workspace
+// (ofPlace) besides one.
+func (store *Store) InOtherChannel(ctx context.Context, user int64, workspace string, conversation int64) (bool, error) {
 	var found int
 	err := store.db.QueryRowContext(ctx, `SELECT 1 FROM conversation_members AS cm JOIN conversations AS c ON c.pk = cm.conversation
-		WHERE cm.user = ? AND cm.conversation != ? AND c.kind IN ('public', 'private') LIMIT 1`, user, conversation).Scan(&found)
+		WHERE cm.user = ?1 AND cm.conversation != ?3 AND `+ofPlace("?1", "?2")+` LIMIT 1`, user, workspace, conversation).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

@@ -17,19 +17,19 @@ import (
 // from a file.
 
 func (w *web) registerAdminPlaces(api *slackapi.API) {
-	api.Handle("admin.teams.settings.setDiscoverability", changing(w.adminDiscoverability))
-	api.Handle("admin.users.assign", changing(w.adminAssign))
+	api.Handle(adminTeamsSettingsSetDiscoverabilityMethod, changing(w.adminDiscoverability))
+	api.Handle(adminUsersAssignMethod, changing(w.adminAssign))
 	// The messenger's own, for its screens: what goes with the workspace as
 	// it is deleted, and deleting it (the Web API has neither).
-	api.Handle("admin.workspace.deletion", reading(w.workspaceDeletion))
-	api.Handle("admin.workspace.delete", changing(w.workspaceDelete))
+	api.Handle(adminWorkspaceDeletionMethod, reading(w.workspaceDeletion))
+	api.Handle(adminWorkspaceDeleteMethod, changing(w.workspaceDelete))
 	// Likewise what every member may know of the workspace.
 	api.Handle("workspaces.about", reading(w.workspaceAbout))
 	// Likewise handing the workspace on to another primary owner.
-	api.Handle("admin.workspace.ownership", reading(w.workspaceOwnership))
-	api.Handle("admin.workspace.transferOwnership", changing(w.workspaceTransfer))
-	api.Handle("admin.conversations.bulkMove", changing(w.adminBulkMove))
-	api.Handle("admin.usergroups.uploadUsers", slackapi.Method{Authed: true, Effect: slackapi.Changing, MaxBody: groupFileMost + 1<<20, Run: w.adminGroupUpload})
+	api.Handle(adminWorkspaceOwnershipMethod, reading(w.workspaceOwnership))
+	api.Handle(adminWorkspaceTransferOwnershipMethod, changing(w.workspaceTransfer))
+	api.Handle(adminConversationsBulkMoveMethod, changing(w.adminBulkMove))
+	api.Handle(adminUsergroupsUploadUsersMethod, slackapi.Method{Authed: true, Effect: slackapi.Changing, MaxBody: groupFileMost + 1<<20, Run: w.adminGroupUpload})
 	// The messenger's own, for its screens: the organization's workspaces a
 	// person may find, and joining an open one (the workspace directory).
 	api.Handle("workspaces.list", reading(w.workspacesList))
@@ -184,7 +184,7 @@ func (w *web) putIn(ctx context.Context, me caller, place store.Workspace, perso
 			join = writer.JoinWorkspace
 		}
 		if err := join(place.ID, person.PK, role, now); err != nil {
-			return err
+			return roleRefusal(err)
 		}
 		var into []int64
 		if !strings.HasSuffix(role, "_guest") {
@@ -201,11 +201,19 @@ func (w *web) putIn(ctx context.Context, me caller, place store.Workspace, perso
 				}
 				into = append(into, channel.PK)
 			}
+			if err := writer.LetIn(place.ID, person.PK, channel.PK); err != nil {
+				return err
+			}
 		}
 		if err := sayJoined(writer, into, person.PK, me.user.PK, now, joined, shown); err != nil {
 			return err
 		}
-		return w.audit(writer, me, action, userEntity(person), map[string]any{"team_id": place.ID})
+		// By the name they have by now: who is new to the organization had none as they were found.
+		who, err := writer.AuditedPerson(place.Org, person.PK)
+		if err != nil {
+			return err
+		}
+		return w.audit(writer, me, action, auditedUser(who), map[string]any{"team_id": place.ID})
 	})
 	if err != nil {
 		return err
@@ -215,6 +223,9 @@ func (w *web) putIn(ctx context.Context, me caller, place store.Workspace, perso
 	w.people.tellCame(ctx, me.data, user, place)
 	w.people.announceJoins(ctx, me.data, user, place, joined)
 	w.live.Send([]string{person.AccountID}, workspaceChanged(workspaceChangedEventWire{}))
+	if err := w.leadsCame(ctx, me, place, person.PK); err != nil {
+		return err
+	}
 	_, err = w.personChanged(ctx, me, person.PK)
 	return err
 }
@@ -274,11 +285,7 @@ func (w *web) adminBulkMove(ctx context.Context, call *slackapi.Call) (slackapi.
 		}
 		w.tellMoved(ctx, me, channel, target.ID, readers)
 	}
-	answer := slackapi.Result{"bulk_action_id": bulkActionID()}
-	if len(notMoved) > 0 {
-		answer["not_moved_ids"] = notMoved
-	}
-	return answer, nil
+	return slackapi.Answer(adminChannelsMovedAnswer{BulkActionID: bulkActionID(), NotMovedIDs: notMoved}), nil
 }
 
 // groupFileMost is how large a CSV of a group's people may be: 15,000 lines,
@@ -301,20 +308,39 @@ func (w *web) adminGroupUpload(ctx context.Context, call *slackapi.Call) (slacka
 	if group.Company != "" {
 		return nil, slackapi.Refuse("restricted_action")
 	}
-	raw, err := uploadedText(call, "file", groupFileMost)
+	added, invalid, err := groupFile(ctx, me, call)
 	if err != nil {
 		return nil, err
+	}
+	if len(added) == 0 {
+		return slackapi.Answer(adminGroupUploadAnswer{InvalidUsers: invalid}), slackapi.Refuse("no_valid_users")
+	}
+	// Beside those in it, who may be of the organization's other workspaces.
+	if _, err := w.changeUsergroup(ctx, me, group, func(writer *store.Writer) error {
+		return writer.AddUsergroupUsers(group.ID, numbersOf(added), w.now())
+	}, nil, "subteam_updated"); err != nil {
+		return nil, err
+	}
+	return slackapi.Answer(adminGroupUploadAnswer{SuccessfulUserCount: len(added), InvalidUsers: invalid}), nil
+}
+
+// groupFile reads whom a CSV puts in a group, a line each by ID or address,
+// and whom it names and doesn't.
+func groupFile(ctx context.Context, me caller, call *slackapi.Call) ([]store.Person, []adminUserRefusedWire, error) {
+	raw, err := uploadedText(call, "file", groupFileMost)
+	if err != nil {
+		return nil, nil, err
 	}
 	lines, err := csv.NewReader(strings.NewReader(raw)).ReadAll()
 	if err != nil {
-		return nil, slackapi.Refuse("unable_to_parse_csv")
+		return nil, nil, slackapi.Refuse("unable_to_parse_csv")
 	}
 	if len(lines) > 15000 {
-		return nil, slackapi.Refuse("subteam_limit_exceeded")
+		return nil, nil, slackapi.Refuse("subteam_limit_exceeded")
 	}
 	people, err := me.data.People(ctx, me.workspace)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	byID, byMail := map[string]store.Person{}, map[string]store.Person{}
 	for _, person := range people {
@@ -323,7 +349,7 @@ func (w *web) adminGroupUpload(ctx context.Context, call *slackapi.Call) (slacka
 			byMail[mail] = person
 		}
 	}
-	added, invalid := []store.Person{}, []map[string]string{}
+	added, invalid := []store.Person{}, []adminUserRefusedWire{}
 	for _, line := range lines {
 		id, mail := "", ""
 		if len(line) > 0 {
@@ -338,23 +364,14 @@ func (w *web) adminGroupUpload(ctx context.Context, call *slackapi.Call) (slacka
 		}
 		switch {
 		case !ok || person.Deactivated || person.Kind != "person":
-			invalid = append(invalid, map[string]string{"user_id": id, "reason": "user_not_found"})
+			invalid = append(invalid, adminUserRefusedWire{UserID: id, Reason: "user_not_found"})
 		case isGuest(person.Role):
-			invalid = append(invalid, map[string]string{"user_id": person.ID, "reason": "guest_user"})
+			invalid = append(invalid, adminUserRefusedWire{UserID: person.ID, Reason: "guest_user"})
 		default:
 			added = append(added, person)
 		}
 	}
-	if len(added) == 0 {
-		return slackapi.Result{"invalid_users": invalid}, slackapi.Refuse("no_valid_users")
-	}
-	// Beside those in it, who may be of the organization's other workspaces.
-	if _, err := w.changeUsergroup(ctx, me, group, func(writer *store.Writer) error {
-		return writer.AddUsergroupUsers(group.ID, numbersOf(added), w.now())
-	}, nil, "subteam_updated"); err != nil {
-		return nil, err
-	}
-	return slackapi.Result{"successful_user_count": len(added), "invalid_users": invalid}, nil
+	return added, invalid, nil
 }
 
 // uploadedText is the text of a file a call uploads (a form's field), or

@@ -18,24 +18,26 @@
     {
       "goName": "conversationTabWire",
       "tsName": "ConversationTab",
-      "about": "One of a conversation's tabs, as Slack's properties.tabs has one: a\ncanvas, a list or a file of its own put at its top, a folder of its links\nand files, or one of its built-in tabs (its pins, its files and links, its\nworkflows). Its fields in name order, as a map's.",
+      "about": "One of a conversation's tabs, as Slack's properties.tabs has one: a\ncanvas, a list, a file of its own or a link put at its top, a folder of its\nlinks and files, or one of its built-in tabs (its pins, its files and links, its\nworkflows). Its fields in name order, as a map's.",
       "fields": [
-        { "goName": "Data", "jsonName": "data", "goType": "*conversationTabDataWire", "tsType": "ConversationTabData", "optional": true, "about": "What a tab of a file or a folder stands for; none for a built-in one." },
+        { "goName": "Data", "jsonName": "data", "goType": "*conversationTabDataWire", "tsType": "ConversationTabData", "optional": true, "about": "What a tab of a file, a link or a folder stands for; none for a built-in one." },
         { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
         { "goName": "IsHidden", "jsonName": "is_hidden", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "A built-in tab's, where its tab manager showed or hid it on purpose:\nwhether it is hidden. One left as it was is shown once it holds\nsomething." },
-        { "goName": "Label", "jsonName": "label", "goType": "string", "tsType": "string", "about": "The name it was given at the top, \"\" for its file's own." },
+        { "goName": "Label", "jsonName": "label", "goType": "string", "tsType": "string", "about": "The name it was given at the top, \"\" for its file's own, or for what whoever\nreads it knows the link's to be called." },
         { "goName": "PostUpdates", "jsonName": "post_updates", "goType": "*bool", "tsType": "boolean", "optional": true, "about": "A canvas's: whether its updates are said in the conversation." },
-        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"canvas\" | \"list\" | \"file\" | \"folder\" | \"pins\" | \"files\" | \"workflows\"" }
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"canvas\" | \"list\" | \"file\" | \"link\" | \"folder\" | \"pins\" | \"files\" | \"workflows\"" }
       ]
     },
     {
       "goName": "conversationTabDataWire",
       "tsName": "ConversationTabData",
-      "about": "What a tab stands for: a canvas's, a list's or a file's ID, whether it\nholds anything yet and its title; a folder's ID and name (\"\" for one\nwithout). Its fields in name order, as a map's.",
+      "about": "What a tab stands for: a canvas's, a list's or a file's ID, whether it\nholds anything yet and its title; a link's address; a folder's ID and name\n(\"\" for one without). Its fields in name order, as a map's.",
       "fields": [
         { "goName": "FileID", "jsonName": "file_id", "goType": "string", "tsType": "string", "optional": true },
         { "goName": "FolderID", "jsonName": "folder_id", "goType": "string", "tsType": "string", "optional": true },
+        { "goName": "Icon", "jsonName": "icon", "goType": "string", "tsType": "string", "optional": true, "about": "Where the icon is of the site a link leads to." },
         { "goName": "IsEmpty", "jsonName": "is_empty", "goType": "*bool", "tsType": "boolean", "optional": true },
+        { "goName": "Link", "jsonName": "link", "goType": "string", "tsType": "string", "optional": true },
         { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" }
       ]
     },
@@ -51,10 +53,11 @@
     {
       "goName": "tabsListAnswer",
       "tsName": "TabsListAnswer",
-      "about": "A conversation's tabs in their order, a folder's only where they are\nasked for (folders), its own canvas where it has one, and whether files\nor links were shared in it.",
+      "about": "A conversation's tabs in their order, a folder's and a link's only\nwhere they are asked for (folders, links), its own canvas where it has one, and whether files\nor links were shared in it.",
       "fields": [
         { "goName": "Canvas", "jsonName": "canvas", "goType": "*conversationOwnCanvasWire", "tsType": "ConversationOwnCanvas", "optional": true },
         { "goName": "HasFiles", "jsonName": "has_files", "goType": "bool", "tsType": "boolean" },
+        { "goName": "IsFull", "jsonName": "is_full", "goType": "bool", "tsType": "boolean", "optional": true, "about": "Whether it keeps as many tabs as one may, so that none can be put there." },
         { "goName": "IsOrdered", "jsonName": "is_ordered", "goType": "bool", "tsType": "boolean", "about": "Whether its people put them in an order of their own: till then they\nstand as they came, and a screen shows them as it lists tabs." },
         { "goName": "Tabs", "jsonName": "tabs", "goType": "[]conversationTabWire", "tsType": "ConversationTab[]" }
       ]

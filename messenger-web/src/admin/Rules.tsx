@@ -12,12 +12,15 @@ import { whyWords } from "../FailedLine";
 import { PageTabs } from "../PickOne";
 import type { Word } from "../words";
 import { AdminHead, type AdminShared } from "./AdminPage";
-import { PermissionsTab, type Permits, type Rules } from "./PermissionsTab";
-import { SettingsTab, type Settings, type Team } from "./SettingsTab";
+import { PermissionsTab } from "./PermissionsTab";
+import type { AskFirst } from "./RetentionRow";
+import { SettingsTab } from "./SettingsTab";
+import type { WorkspaceRules as Rules, WorkspaceSettings as Settings } from "../adminRulesWire.generated";
+import type { AdminTeamSettings as Team } from "../adminWorkspaceWire.generated";
 
 type Tab = "settings" | "permissions" | "attachments";
 
-export default function RulesPage(props: AdminShared) {
+export default function RulesPage(props: AdminShared & { approvesApps: boolean }) {
   const { t } = props;
   // Opened at the workflows' permissions (…/admin/rules#workflows, the
   // workflows page's ⋮), that tab and its place.
@@ -27,15 +30,15 @@ export default function RulesPage(props: AdminShared) {
     if (atWorkflows) document.getElementById("workflows")?.scrollIntoView({ block: "start" });
   }, [atWorkflows]);
   const [rules, setRules] = useState<Rules | null>(null);
-  const [settings, setSettings] = useState<(Settings & Permits) | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
   const [team, setTeam] = useState<Team | null>(null);
   const [why, setWhy] = useState("");
   // A change that deletes something, until it is meant.
   const [asking, setAsking] = useState<{ change: Partial<Rules>; done: (kept: boolean) => void } | null>(null);
   useEffect(() => {
-    void callMethod("admin.rules.get", { team_id: props.place }).then((answer) => (answer.ok ? setRules(answer.rules as Rules) : setWhy(answer.error)));
-    void callMethod("admin.settings.get", { team_id: props.place }).then((answer) => (answer.ok ? setSettings(answer.settings as Settings & Permits) : setWhy(answer.error)));
-    void callMethod("admin.teams.settings.info", { team_id: props.place }).then((answer) => (answer.ok ? setTeam(answer.team as Team) : setWhy(answer.error)));
+    void callMethod("admin.rules.get", { team_id: props.place }).then((answer) => (answer.ok ? setRules(answer.rules) : setWhy(answer.error)));
+    void callMethod("admin.settings.get", { team_id: props.place }).then((answer) => (answer.ok ? setSettings(answer.settings) : setWhy(answer.error)));
+    void callMethod("admin.teams.settings.info", { team_id: props.place }).then((answer) => (answer.ok ? setTeam(answer.team) : setWhy(answer.error)));
   }, [props.place]);
   const answered = (answer: { ok: boolean; error?: string }) => {
     setWhy(answer.ok ? "" : answer.error ?? "");
@@ -43,22 +46,16 @@ export default function RulesPage(props: AdminShared) {
   };
   const save = async (change: Partial<Rules>) => {
     const answer = await callMethod("admin.rules.set", { team_id: props.place, rules: JSON.stringify(change) });
-    if (answer.ok) setRules(answer.rules as Rules);
+    if (answer.ok) setRules(answer.rules);
     return answered(answer);
   };
-  // What deletes something asks first: a shorter keeping, links for anyone
-  // taken away.
-  const deleting = (change: Partial<Rules>) => {
-    const [name, value] = Object.entries(change)[0] as [keyof Rules, number | boolean];
-    if (name === "public_file_sharing") return value === false && rules?.public_file_sharing === true;
-    const was = rules?.[name] as number;
-    return typeof value === "number" && value > 0 && (was === 0 || value < was);
-  };
+  // Links for anyone taken away ask first, as a shorter keeping does by its
+  // own line (RetentionRow.tsx).
   const saveAsking = (change: Partial<Rules>) =>
-    deleting(change) ? new Promise<boolean>((done) => setAsking({ change, done })) : save(change);
-  const saveSettings = async (change: Partial<Settings & Permits>) => {
+    change.public_file_sharing === false && rules?.public_file_sharing ? new Promise<boolean>((done) => setAsking({ change, done })) : save(change);
+  const saveSettings = async (change: Partial<Settings>) => {
     const answer = await callMethod("admin.settings.set", { team_id: props.place, settings: JSON.stringify(change) });
-    if (answer.ok) setSettings(answer.settings as Settings & Permits);
+    if (answer.ok) setSettings(answer.settings);
     return answered(answer);
   };
   const saveDefaults = async (channels: string[]) => {
@@ -69,8 +66,8 @@ export default function RulesPage(props: AdminShared) {
   const tabs: [Tab, Word][] = [["settings", "setTabSettings"], ["permissions", "setTabPermissions"], ["attachments", "setTabAttachments"]];
   const asked = asking?.change;
   // A change of the settings that deletes something, until it is meant.
-  const [confirming, setConfirming] = useState<{ help: string; done: (yes: boolean) => void } | null>(null);
-  const askFirst = (help: string) => new Promise<boolean>((done) => setConfirming({ help, done }));
+  const [confirming, setConfirming] = useState<{ title: string; help: string; yes: string; done: (yes: boolean) => void } | null>(null);
+  const askFirst: AskFirst = (help, title, yes) => new Promise<boolean>((done) => setConfirming({ title, help, yes, done }));
   return (
     <>
       <AdminHead title={t("adminRules")} help={t("adminRulesHelp", { workspace: props.workspace })}>
@@ -82,7 +79,7 @@ export default function RulesPage(props: AdminShared) {
       {why && <p className="m-kit-wrong" role="alert">{whyWords(t, why)}</p>}
       <div className="m-settings" role="tabpanel">
         {tab === "settings" && (
-          <SettingsTab {...props} settings={settings} keeping={rules} team={team} saveSettings={saveSettings} keep={saveAsking} saveDefaults={saveDefaults} askFirst={askFirst} />
+          <SettingsTab {...props} settings={settings} keeping={rules} team={team} saveSettings={saveSettings} keep={save} saveDefaults={saveDefaults} askFirst={askFirst} />
         )}
         {tab === "permissions" && (
           <PermissionsTab {...props} rules={rules} permits={settings} save={save} saveAsking={saveAsking} savePermits={saveSettings} />
@@ -109,16 +106,15 @@ export default function RulesPage(props: AdminShared) {
         <Confirm
           t={t}
           danger
-          title={t(asked.public_file_sharing === false ? "rulePublicFilesOffTitle" : asked.keep_messages ? "ruleKeepMessages" : "ruleKeepFiles")}
-          help={asked.public_file_sharing === false ? t("rulePublicFilesOffHelp")
-            : t(asked.keep_messages ? "ruleKeepMessagesAsk" : "ruleKeepFilesAsk", { count: asked.keep_messages ?? asked.keep_files ?? 0 })}
-          yes={t(asked.public_file_sharing === false ? "rulePublicFilesOffYes" : "ruleKeepYes")}
+          title={t("rulePublicFilesOffTitle")}
+          help={t("rulePublicFilesOffHelp")}
+          yes={t("rulePublicFilesOffYes")}
           onClose={() => (asking.done(false), setAsking(null))}
           onYes={() => (setAsking(null), void save(asked).then(asking.done))}
         />
       )}
       {confirming && (
-        <Confirm t={t} danger title={t("setRetention")} help={confirming.help} yes={t("ruleKeepYes")}
+        <Confirm t={t} danger title={confirming.title} help={confirming.help} yes={confirming.yes}
           onClose={() => (confirming.done(false), setConfirming(null))} onYes={() => (confirming.done(true), setConfirming(null))} />
       )}
     </>

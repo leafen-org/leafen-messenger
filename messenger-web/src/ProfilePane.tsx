@@ -7,11 +7,12 @@
 // they are called where it was pressed; and say of an account deactivated, or
 // not made yet, that it is. "다음으로 보기" shows one's own as a coworker or
 // someone of another organization sees it, until "미리보기 종료".
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ACCOUNT_PAGE_PATH } from "@leafen/shared-web/commonSignIn";
 import { openOwnPlace } from "@leafen/shared-web/ownPlaces";
 import { sidesOf } from "@leafen/shared-web/readingSides";
 
+import { acted } from "./act";
 import { EmojiFace } from "./EmojiFace";
 import { HidePerson, useHiddenPeople } from "./hidePeople";
 import { useAccountMay } from "./accountMay";
@@ -28,21 +29,22 @@ import { useOutsiderNow, zoneKnown } from "./outsiderNow";
 import { useTheirOrganization } from "./theirOrganization";
 import { PausedLine, PresenceDot, PresenceMark, presenceWords, statusWords } from "./Presence";
 import { useProfileNames } from "./profileNames";
-import { useNameRules } from "./quick";
 import { usePresence } from "./usePresence";
 import type { RawChannel } from "./raw";
 import { RecentTalks, talkWith } from "./RecentTalks";
 import { Avatar } from "./ui";
 import { usePaneHead } from "./sidePane";
 import { PeopleContext, statusOf, type User } from "./usePeople";
+import type { ProfileOutside } from "./usersWire.generated";
 import type { Words } from "./words";
 import { MenuParts } from "./MenuParts";
 import { clockShape } from "./myPrefs";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import { useGuest } from "./guest";
 import { GuestBand, GuestFacts, guestWords } from "./GuestFacts";
 import { noted } from "./namesSaid";
 import { useVips } from "./vips";
+import { EVERY, useRules } from "./workspaceRules";
 
 type Shown = { t: Words; language: string; me: string };
 
@@ -56,7 +58,7 @@ export function localTime(o: { language: string }, user: User): string {
 }
 
 // The menu under its button, over it where the pane has no room below.
-function Menu({ t, rows, onClose }: { t: Words; rows: Parameters<typeof MenuParts>[0]["rows"]; onClose: () => void }) {
+function PersonMore({ t, rows, onClose }: { t: Words; rows: () => Parameters<typeof MenuParts>[0]["rows"]; onClose: () => void }) {
   const own = useRef<HTMLDivElement>(null);
   const [up, setUp] = useState(false);
   useLayoutEffect(() => {
@@ -66,10 +68,7 @@ function Menu({ t, rows, onClose }: { t: Words; rows: Parameters<typeof MenuPart
     if (box && box.bottom > end - 8 && box.top - box.height - 40 > 8) setUp(true);
   }, []);
   return (
-    <>
-      <div className="m-menu-catch" role="presentation" onClick={onClose} />
-      <div ref={own} className={`m-menu m-profile-more${up ? " m-profile-more-up" : ""}`} role="menu"><MenuParts t={t} menu="person" rows={rows} /></div>
-    </>
+    <Menu box={own} className={`m-profile-more${up ? " m-profile-more-up" : ""}`} onClose={onClose}>{() => <MenuParts t={t} menu="person" rows={rows()} />}</Menu>
   );
 }
 
@@ -78,19 +77,16 @@ type ViewAs = "" | "coworker" | "external";
 /** "다음으로 보기": whom one's own profile is shown as seen by. */
 function ViewAsMenu({ t, workspace, icon, onPick, onClose }: { t: Words; workspace: string; icon?: string; onPick: (as: ViewAs) => void; onClose: () => void }) {
   return (
-    <>
-      <Catch onClose={onClose} />
-      <div className="m-menu m-profile-view-as" role="menu">
-        <button type="button" role="menuitem" onClick={() => (onClose(), onPick("coworker"))}>
-          <span className="m-profile-org-icon">{icon ? <img src={icon} alt="" /> : initialsOf(workspace)}</span>
-          <span>{t("viewAsCoworker", { workspace })}</span>
-        </button>
-        <button type="button" role="menuitem" onClick={() => (onClose(), onPick("external"))}>
-          <I.People size={18} />
-          <span>{t("viewAsExternal")}</span>
-        </button>
-      </div>
-    </>
+    <Menu className="m-profile-view-as" onClose={onClose}>{() => <>
+      <button type="button" role="menuitem" onClick={() => (onClose(), onPick("coworker"))}>
+        <span className="m-profile-org-icon">{icon ? <img src={icon} alt="" /> : initialsOf(workspace)}</span>
+        <span>{t("viewAsCoworker", { workspace })}</span>
+      </button>
+      <button type="button" role="menuitem" onClick={() => (onClose(), onPick("external"))}>
+        <I.People size={18} />
+        <span>{t("viewAsExternal")}</span>
+      </button>
+    </>}</Menu>
   );
 }
 
@@ -115,9 +111,20 @@ export function ProfilePane(o: Shown & {
   onCopy: (text: string, said: string) => void;
 }) {
   const { t } = o;
-  const user = usePersonIn(o.user, o.place);
-  // Whom one's own is shown as seen by; "" for one's own view.
-  const [viewAs, setViewAs] = useState<ViewAs>("");
+  const whole = usePersonIn(o.user, o.place);
+  // Whom one's own is shown as seen by; "" for one's own view. As another organization sees it, it is what the server
+  // lets out of it, which the server says: nothing here chooses.
+  const [viewAs, setView] = useState<ViewAs>("");
+  const [outside, setOutside] = useState<ProfileOutside | null>(null);
+  const setViewAs = (as: ViewAs) => {
+    if (as !== "external") return setView(as);
+    void acted("users.profile.outside").then((answer) => {
+      if (!answer.ok) return;
+      setOutside(answer.profile);
+      setView(as);
+    });
+  };
+  const user = viewAs === "external" && outside ? seenOutside(whole, outside) : whole;
   const [asMenu, setAsMenu] = useState<"" | "button" | "band">("");
   const mine = user.id === o.me && !viewAs;
   const [more, setMore] = useState(false);
@@ -135,11 +142,11 @@ export function ProfilePane(o: Shown & {
   const vip = useVips().ids.includes(user.id);
   // Another's profile says what the workspace shows of it, as the server tells it (personIn.ts); one's own is told whole, what
   // others don't see of it left out.
-  const rules = useNameRules();
-  const may = useAccountMay();
+  const rules = useRules(o.place || EVERY);
+  const may = useAccountMay(EVERY);
   const self = user.id === o.me;
   const pronouns = !self || rules.pronouns ? profile.pronouns : "";
-  const phone = !self || rules.phones ? profile.phone : "";
+  const phone = !self || (rules.phones && viewAs !== "external") ? profile.phone : "";
   // The parts the workspace turned off (admin › 프로필).
   const off = self ? rules.profileHidden.split(",") : [];
   const said = off.includes("name_pronunciation") ? "" : profile.name_pronunciation;
@@ -156,8 +163,8 @@ export function ProfilePane(o: Shown & {
       <OwnFields t={t} language={o.language} user={user.id} place={o.place} section={section} mine={mine} onAdd={() => o.onEdit("about")} />
     </section>
   );
-  // Contact information is there while there is some: an address the workspace shows, a phone number or a field of its own.
-  const emailed = Boolean(profile.email) && !off.includes("email") && (mine || !self || rules.emails !== "none");
+  // Contact information is there while there is some: an address the workspace shows (or, seen from outside, lets out), a phone number or a field of its own.
+  const emailed = Boolean(profile.email) && (viewAs === "external" || !off.includes("email") && (mine || !self || rules.emails !== "none"));
   // A guest here, as whoever is here sees them.
   const guestHere = viewAs !== "external" && guestWords(t, user) !== "";
   const link = profileLink(user.id);
@@ -173,7 +180,7 @@ export function ProfilePane(o: Shown & {
     <span className="m-activity-filterholder">
       <button type="button" className="m-outline m-profile-dots" aria-label={t("moreActions")} onClick={() => setMore(!more)}><I.Kebab size={20} /></button>
       {more && (
-        <Menu t={t} onClose={() => setMore(false)} rows={{
+        <PersonMore t={t} onClose={() => setMore(false)} rows={() => ({
           // Someone else's with an account in use, by a member and not a guest.
           share: user.id !== o.me && !guest && inUse(user)
             && line(t("shareContact"), () => broadcast({ type: "share_contact", user: user.id, name: calledName(user), org: user.is_external ? theirOrg : o.workspace })),
@@ -188,7 +195,7 @@ export function ProfilePane(o: Shown & {
           // Undone in Preferences.
           hide: user.id !== o.me && inUse(user) && !hidden
             && line(t("hidePersonNamed", { name: calledName(user) }), () => setHiding(true), "danger"),
-        }} />
+        })} />
       )}
     </span>
   );
@@ -231,7 +238,9 @@ export function ProfilePane(o: Shown & {
         )}
         <div className="m-profile-body">
           <div className="m-profile-photo">
-            <Avatar name={calledName(user)} size={256} id={user.id} />
+            {viewAs === "external" && profile.outside_image_512
+              ? <img className="m-avatar m-avatar-photo" src={profile.outside_image_512} alt="" style={{ width: 256, height: 256 }} />
+              : <Avatar name={calledName(user)} size={256} id={user.id} />}
             {mine && may("edit_profile_photo") && <button type="button" className="m-profile-upload" onClick={o.onPhoto}>{t("uploadPhoto")}</button>}
             {viewAs === "external" && (
               <span className="m-profile-org">
@@ -257,12 +266,12 @@ export function ProfilePane(o: Shown & {
           </div>
           {profile.title && <p className="m-profile-title">{profile.title}</p>}
           {(pronouns || said) && <p className="m-profile-quiet m-profile-said">{[pronouns, said].filter(Boolean).join(" · ")}</p>}
-          <OwnFields t={t} language={o.language} user={user.id} place={o.place} section="header" />
+          {viewAs !== "external" && <OwnFields t={t} language={o.language} user={user.id} place={o.place} section="header" />}
           {mine && !profile.name_pronunciation && !profile.name_recording && !(off.includes("name_pronunciation") && off.includes("name_recording")) && (
             <button type="button" className="m-link-button m-profile-add" onClick={() => o.onEdit("profile")}><I.Plus size={15} />{t("addPronunciation")}</button>
           )}
           <div className="m-profile-facts">
-            {user.deleted ? null : user.is_external ? <PausedLine t={t} id={user.id} />
+            {user.deleted ? null : viewAs === "external" ? outside?.dnd && <PausedLine t={t} id={user.id} /> : user.is_external ? <PausedLine t={t} id={user.id} />
               : <p className="m-profile-line"><span className="m-profile-icon"><PresenceDot presence={presence} size={16} label="" /></span> {presenceWords(t, presence)}</p>}
             {status && !user.deleted && (
               <p className="m-profile-line">
@@ -272,7 +281,7 @@ export function ProfilePane(o: Shown & {
                 )}
               </p>
             )}
-            {viewAs !== "external" && !user.deleted && zoneKnown(user) && <p className="m-profile-line"><span className="m-profile-icon"><I.Clock size={20} /></span> {t("localTime", { time: localTime(o, user) })}</p>}
+            {!user.deleted && (viewAs === "external" ? Boolean(user.tz) : zoneKnown(user)) && <p className="m-profile-line"><span className="m-profile-icon"><I.Clock size={20} /></span> {t("localTime", { time: localTime(o, user) })}</p>}
           </div>
           {mine ? (
             <div className="m-profile-buttons">
@@ -291,7 +300,7 @@ export function ProfilePane(o: Shown & {
             <PersonButtons t={t} user={user} me={o.me} talk={talkWith(o.channels, user.id)} icon={20} onMessage={() => o.onMessage(user.id)} onCopy={o.onCopy}>{dots}</PersonButtons>
           )}
         </div>
-        {(mine || emailed || phone || guestHere || sectionHas(own.fields, own.values, "contact", false)) && <section className="m-profile-section">
+        {(mine || emailed || phone || guestHere || (viewAs !== "external" && sectionHas(own.fields, own.values, "contact", false))) && <section className="m-profile-section">
           <div className="m-profile-section-head">
             <h3>{names.name("contact")}</h3>
             {mine && <button type="button" className="m-link-button" onClick={() => o.onEdit("contact")}>{t("edit")}</button>}
@@ -316,7 +325,7 @@ export function ProfilePane(o: Shown & {
           ) : (
             mine && rules.phones && <button type="button" className="m-link-button m-profile-add" onClick={() => o.onEdit("contact")}><I.Plus size={15} />{t("addPhoneNumber")}</button>
           )}
-          <OwnFields t={t} language={o.language} user={user.id} place={o.place} section="contact" />
+          {viewAs !== "external" && <OwnFields t={t} language={o.language} user={user.id} place={o.place} section="contact" />}
           {guestHere && <GuestFacts t={t} user={user} by={own.by} onOpen={o.onOpen} />}
         </section>}
         {user.id !== o.me && <RecentTalks t={t} id={user.id} me={o.me} channels={o.channels} onOpen={o.onOpen} />}
@@ -352,6 +361,16 @@ export function ProfilePane(o: Shown & {
   );
 }
 
+/** Someone as another organization is told of them: no more than that, with the photo of theirs for outside. */
+const seenOutside = (user: User, told: ProfileOutside): User => ({
+  ...user, name: told.real_name, real_name: told.real_name, tz: told.tz ?? "", tz_offset: told.tz ? user.tz_offset : undefined,
+  profile: {
+    email: told.email, outside_image_512: user.profile?.outside_image_512, real_name: told.real_name, display_name: told.display_name ?? "", title: told.title,
+    pronouns: told.pronouns, name_pronunciation: told.name_pronunciation, status_text: told.status_text ?? "", status_text_canonical: told.status_text_canonical,
+    status_emoji: told.status_emoji ?? "", status_expiration: told.status_expiration ?? 0,
+  } as User["profile"],
+});
+
 /** Whether it is an app's bot, the app in use. */
 const isApp = (user: User) => Boolean(user.is_bot && user.profile?.api_app_id && !user.deleted);
 
@@ -360,6 +379,8 @@ type CardProps = Shown & {
   user: User;
   channels: RawChannel[];
   anchor: DOMRect;
+  /** Opened by the keys, which are its own then. */
+  keys: boolean;
   onKeep: (keep: boolean) => void;
   onMessage: (id: string) => void;
   onOpen: (id: string) => void;
@@ -372,22 +393,46 @@ type CardProps = Shown & {
 // Its width (person.css).
 const CARD = 342;
 
+/** Where a card stands at the name it is of (anchor): over it, under it where
+ * there is no room over it, and where neither has, as low as the window takes it
+ * whole. By its own height, which grows as what it says is read. */
+function useCardPlace(anchor: DOMRect) {
+  const own = useRef<HTMLDivElement>(null);
+  const start = Math.max(8, Math.min(sidesOf(anchor).start, window.innerWidth - CARD - 8));
+  const [place, setPlace] = useState<CSSProperties>({ insetInlineStart: start, top: anchor.bottom + 6, visibility: "hidden" });
+  useLayoutEffect(() => {
+    const box = own.current;
+    if (!box) return;
+    const set = () => {
+      const lowest = window.innerHeight - box.offsetHeight - 8;
+      setPlace({ insetInlineStart: start, ...(anchor.top - box.offsetHeight - 6 >= 8 ? { bottom: window.innerHeight - anchor.top + 6 } : { top: Math.max(8, Math.min(anchor.bottom + 6, lowest)) }) });
+    };
+    set();
+    const sized = new ResizeObserver(set);
+    sized.observe(box);
+    return () => sized.disconnect();
+  }, [anchor]);
+  return [own, place] as const;
+}
+
 export function ProfileCard(o: CardProps) {
   const { t, user } = o;
   useOutsiderNow(user);
   const mine = user.id === o.me;
-  const may = useAccountMay();
+  const may = useAccountMay(EVERY);
   const status = statusOf(user);
-  // Above the name; below it where there is no room above.
-  const up = o.anchor.top > 290 ? { bottom: window.innerHeight - o.anchor.top + 6 } : { top: o.anchor.bottom + 6 };
-  const place = { ...up, insetInlineStart: Math.max(8, Math.min(sidesOf(o.anchor).start, window.innerWidth - CARD - 8)) };
+  const [own, place] = useCardPlace(o.anchor), stands = place.visibility !== "hidden";
+  // Till its place is known it isn't seen, and what isn't seen takes no keys: opened by a key, that was when it was given them.
+  useEffect(() => {
+    if (o.keys && stands) own.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [o.keys, o.anchor, stands]);
   if (isApp(user)) return (
-    <div className="m-profile-card" style={place} onMouseEnter={() => o.onKeep(true)} onMouseLeave={() => o.onKeep(false)}>
+    <div ref={own} className="m-profile-card" style={place} onMouseEnter={() => o.onKeep(true)} onMouseLeave={() => o.onKeep(false)}>
       <AppCard t={t} user={user} onMessage={() => o.onMessage(user.id)} onClose={o.onCalled} />
     </div>
   );
   return (
-    <div className={`m-profile-card${user.deleted ? " m-profile-card-gone" : ""}`} style={place}
+    <div ref={own} className={`m-profile-card${user.deleted ? " m-profile-card-gone" : ""}`} style={place}
       onMouseEnter={() => o.onKeep(true)} onMouseLeave={() => o.onKeep(false)}>
       {user.deleted ? <div className="m-profile-card-role"><I.Archive size={12} /> {t("deactivatedAccount")}</div>
         : user.is_primary_owner || user.is_owner ? <div className="m-profile-card-role">{t("workspaceOwner")}</div>

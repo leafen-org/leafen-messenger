@@ -15,7 +15,7 @@ import { Confirm, Over } from "./Confirm";
 import { EmojiPicker } from "./EmojiPicker";
 import * as I from "./icons";
 import { LinkCalled, LinkMark } from "./LinkMark";
-import { nameToKeep, useLinkNamed } from "./linkNamed";
+import { NAME_MOST, nameToKeep, useLinkNamed } from "./linkNamed";
 import { linkTarget } from "./mrkdwn";
 import { SelectField } from "./SelectField";
 import { Under } from "./Under";
@@ -64,9 +64,6 @@ export function FolderWindow(o: { t: Words; title: string; yes: string; ready: b
   );
 }
 
-// The longest name a link is given.
-const NAME_MOST = 80;
-
 /** "링크 추가" into a folder, or one of `folders` when none is named, or "링크 편집" of one there. */
 export function LinkWindow(o: { t: Words; channel: string; folder?: Folder; folders?: Folder[]; link?: KeptLink; onClose: () => void; onAdded?: (folder: string) => void }) {
   const { t, link } = o;
@@ -109,7 +106,7 @@ export function LinkWindow(o: { t: Words; channel: string; folder?: Folder; fold
           <div className="m-name-field m-link-name">
             <span className="m-menu-holder">
               <button type="button" className="m-icon-button" aria-label={t("emoji")} aria-expanded={picking} onClick={() => setPicking(!picking)}>
-                <LinkMark link={kept} emoji={emoji} icon={page.icon} size={16} />
+                <LinkMark link={kept} emoji={emoji} icon={page.icon || (kept === link?.link && link.icon_url) || undefined} size={16} />
                 <I.Caret size={12} />
               </button>
               {picking && (

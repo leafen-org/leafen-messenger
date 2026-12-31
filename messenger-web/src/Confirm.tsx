@@ -1,13 +1,14 @@
 // A window over everything that asks before a change (a person's place in a
 // channel, drafts deleted): its question, what it means, Cancel and the
 // change's own word — red when it can't be undone.
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { focusBefore } from "./dialogFocus";
+import { Apart } from "@leafen/shared-web/boxFault";
+import { noSecondPress } from "@leafen/shared-web/pressTwice";
+import { focusBack, focusBefore } from "./dialogFocus";
 import { boxComing } from "./focusPlaces";
 import { giveBack } from "./focusRing";
 import * as I from "./icons";
-import { drawnAgain } from "./treeFocus";
 import type { Words } from "./words";
 
 /** The dimmed backdrop a window stands on; a press on it closes the window.
@@ -16,10 +17,15 @@ import type { Words } from "./words";
  * that was a menu's row gone with its menu, to what the window is of where
  * it says (back — a message's windows give them to the message). A clear one
  * dims nothing: what is behind is what the window changes (a theme). One
- * that nothing closes is fixed: a phone's back isn't kept by it. */
-export function Over(props: { onClose: () => void; children: ReactNode; back?: () => HTMLElement | null | undefined; clear?: boolean; fixed?: boolean }) {
+ * that nothing closes is fixed: a phone's back isn't kept by it. One that
+ * can't be drawn closes alone (shared-web boxFault.tsx). The press that
+ * opened it, made twice, answers nothing in it (shared-web pressTwice.ts). */
+export const Over = (its: Shown) => <Apart onClose={its.onClose}><OpenOver {...its} /></Apart>;
+type Shown = { onClose: () => void; children: ReactNode; back?: () => HTMLElement | null | undefined; clear?: boolean; fixed?: boolean };
+function OpenOver(props: Shown) {
   const back = useRef<HTMLDivElement>(null);
   const of = useRef(props.back);
+  const [notTwice] = useState(noSecondPress);
   useEffect(() => {
     const before = focusBefore(back.current);
     const shown = back.current?.querySelector<HTMLElement>("[role=dialog], [role=alertdialog]");
@@ -29,8 +35,7 @@ export function Over(props: { onClose: () => void; children: ReactNode; back?: (
     }
     return () => {
       if (boxComing()) return;
-      const to = before.at?.isConnected ? before.at : of.current?.() ?? drawnAgain(before.menuOf);
-      if (document.activeElement === document.body || shown?.contains(document.activeElement)) giveBack(to, before.keys);
+      if (document.activeElement === document.body || shown?.contains(document.activeElement)) giveBack(focusBack(before, of.current), before.keys);
     };
   }, []);
   return (
@@ -39,6 +44,7 @@ export function Over(props: { onClose: () => void; children: ReactNode; back?: (
       className={`m-modal-back m-modal-front${props.clear ? " m-modal-clear" : ""}`}
       role="presentation"
       data-fixed={props.fixed ? "" : undefined}
+      {...notTwice}
       onClick={(event) => {
         event.stopPropagation();
         props.onClose();

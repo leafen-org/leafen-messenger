@@ -62,3 +62,13 @@ func (w *web) filePermalink(file store.File, team, first, address string) string
 func messageLink(channel string, ts int64) string {
 	return Prefix + "archives/" + channel + "/p" + strings.ReplaceAll(store.TS(ts), ".", "")
 }
+
+// messagePermalink is the address of a message where it stands: a reply kept in
+// its thread, with the thread and its channel after it.
+func messagePermalink(channel string, message store.Stored) string {
+	link := messageLink(channel, message.TS)
+	if message.ThreadTS != 0 && message.ThreadTS != message.TS && message.Subtype != "thread_broadcast" && !message.Broadcast {
+		link += "?thread_ts=" + store.TS(message.ThreadTS) + "&cid=" + channel
+	}
+	return link
+}

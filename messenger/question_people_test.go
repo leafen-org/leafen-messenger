@@ -71,3 +71,30 @@ func TestQuestionsTellNamesakesApart(t *testing.T) {
 	set(admin, "conversations.invite", map[string]string{"channel": other, "users": ids[member]})
 	says(ask(third, "canvases.access.set", shares), "kim ("+ids[admin]+")")
 }
+
+// TestAppManagersAskedByName: what an agent asks before it changes who looks
+// after a workspace's apps names who would, whatever part of it is sent.
+func TestAppManagersAskedByName(t *testing.T) {
+	routes, service, ids := listServer(t)
+	const admin, member = "admin00000000001", "member0000000002"
+	group := ok(t, call(t, routes, admin, "usergroups.create", map[string]string{"name": "Builders", "handle": "builders"}), "a group")["usergroup"].(map[string]any)["id"].(string)
+	asks := func(settings, want string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, Prefix+"api/admin.settings.set", strings.NewReader(url.Values{"settings": {settings}}.Encode()))
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		got, err := service.AppQuestion(request.WithContext(account.NewContext(request.Context(), account.Identity{UserID: admin, SessionID: "s"})), "en")
+		if err != nil {
+			t.Fatalf("%s: %v", settings, err)
+		}
+		if said := strings.Join(got.Details, "\n"); want == "" && strings.Contains(said, "App managers") || !strings.Contains(said, want) {
+			t.Errorf("%s: %q doesn't say %q", settings, said, want)
+		}
+	}
+	asks(`{"stats_only_admins":true}`, "")
+	asks(`{"app_managers":""}`, "App managers: Workspace owners only → Owners and admins")
+	asks(`{"app_managers":"owners"}`, "App managers: Workspace owners only")
+	asks(`{"app_managers":"chosen"}`, "App managers: Workspace owners only")
+	asks(`{"app_managers":"chosen","app_managers_chosen":["`+ids[member]+`","`+group+`"]}`, "you choose — Mo Member, Builders")
+	ok(t, call(t, routes, admin, "admin.settings.set", map[string]string{"settings": `{"app_managers":"chosen","app_managers_chosen":["` + ids[member] + `"]}`}), "choose")
+	asks(`{"app_managers_chosen":["`+group+`"]}`, "you choose — Builders")
+}

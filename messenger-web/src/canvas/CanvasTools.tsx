@@ -14,7 +14,7 @@ import { EmojiPicker } from "../EmojiPicker";
 import { unseenIn, type GivenPut } from "../givenAtTop";
 import * as I from "../icons";
 import { broadcast } from "../liveBus";
-import { Catch } from "../Under";
+import { Catch, InPlace, Menu } from "../Under";
 import { PeopleContext } from "../usePeople";
 import { WorkflowPick } from "../workflow/WorkflowPick";
 import type { Word, Words } from "../words";
@@ -127,22 +127,19 @@ export function CanvasTools(props: {
           <button type="button" className="m-icon-button m-canvas-aa" aria-label={t("openFormatMenu")} title={t("openFormatMenu")} aria-haspopup="menu" aria-expanded={kinds}
             disabled={!kind && !kinds} onMouseDown={(event) => event.preventDefault()} onClick={() => setKinds(!kinds)}>Aa</button>
           {kinds && (
-            <>
-              <Catch onClose={() => setKinds(false)} keepFocus />
-              <div className="m-menu m-canvas-up m-canvas-formats" role="menu" onMouseDown={(event) => event.preventDefault()}>
-                {FORMATS.map((word) => {
-                  if (word === null) return <div key="line" className="m-menu-line" role="separator" />;
-                  const Mark = MARKS[word]!;
-                  return (
-                    <button key={word} type="button" role="menuitemradio" aria-checked={kind === word} onClick={() => (setKinds(false), KINDS.find(([one]) => one === word)![2](editor))}>
-                      <span className="m-menu-check">{kind === word && <I.Check size={14} />}</span>
-                      <Mark size={18} />
-                      <span>{t(word === "blockCode" ? "codeBlock" : word)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
+            <Menu className="m-canvas-up m-canvas-formats" onMouseDown={(event) => event.preventDefault()} keepFocus onClose={() => setKinds(false)}>{() => <>
+              {FORMATS.map((word) => {
+                if (word === null) return <div key="line" className="m-menu-line" role="separator" />;
+                const Mark = MARKS[word]!;
+                return (
+                  <button key={word} type="button" role="menuitemradio" aria-checked={kind === word} onClick={() => (setKinds(false), KINDS.find(([one]) => one === word)![2](editor))}>
+                    <span className="m-menu-check">{kind === word && <I.Check size={14} />}</span>
+                    <Mark size={18} />
+                    <span>{t(word === "blockCode" ? "codeBlock" : word)}</span>
+                  </button>
+                );
+              })}
+            </>}</Menu>
           )}
         </span>
         {bar("emoji", I.Smile, (event) => setEmoji(over(event.currentTarget)))}
@@ -152,28 +149,21 @@ export function CanvasTools(props: {
         <span className="m-menu-holder">
           {bar("layoutMenu", I.Board, () => setLayout(!layout), layout)}
           {layout && (
-            <>
-              <div className="m-menu-catch" role="presentation" onClick={() => setLayout(false)} />
-              <div className="m-menu m-canvas-up" role="menu">
-                {[2, 3].map((count) => (
-                  <button key={count} type="button" role="menuitem" onClick={() => (setLayout(false), putBlock(editor, columns(count)))}><span>{t("columnsCount", { count })}</span></button>
-                ))}
-              </div>
-            </>
+            <Menu className="m-canvas-up" onClose={() => setLayout(false)}>{() => <>
+              {[2, 3].map((count) => (
+                <button key={count} type="button" role="menuitem" onClick={() => (setLayout(false), putBlock(editor, columns(count)))}><span>{t("columnsCount", { count })}</span></button>
+              ))}
+            </>}</Menu>
           )}
         </span>
       </div>}
       {menu && (
-        <>
-          <div className="m-menu-catch" role="presentation" onClick={() => onMenu(null)} />
-          <InsertMenu t={t} editor={editor} groups={slashMenu(asks)} find={props.find} line={menu} keys={props.keys} onDone={closeMenu} />
-        </>
+        <InPlace onClose={() => onMenu(null)}>
+          {() => <InsertMenu t={t} editor={editor} groups={slashMenu(asks)} find={props.find} line={menu} keys={props.keys} onDone={closeMenu} />}
+        </InPlace>
       )}
       {adding && (
-        <>
-          <Catch keepFocus onClose={() => setAdding(null)} />
-          <BarMenu t={t} editor={editor} groups={barMenu(asks)} place={adding} onDone={() => setAdding(null)} />
-        </>
+        <InPlace keepFocus onClose={() => setAdding(null)}>{() => <BarMenu t={t} editor={editor} groups={barMenu(asks)} place={adding} onDone={() => setAdding(null)} />}</InPlace>
       )}
       {emoji && (
         <>

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"leafen.org/leafen/internal/searchengine"
@@ -37,6 +38,33 @@ const calledMost = 200
 // a word of letters whole, the last up to where it ends (search_words.go), and
 // one of a paired script anywhere in a word, a name's spaces left out.
 func calledBy(everyone []Called, asked string, how ending) []string {
+	return calledWhere(everyone, asked, func(name string, words []string) bool {
+		return names(name, words, how) || len(words) == 1 && numberedName(name, words[0], how)
+	})
+}
+
+// calledByPhrase are the IDs of those a phrase names, as it names what is said.
+func calledByPhrase(everyone []Called, phrase string) []string {
+	return calledWhere(everyone, phrase, func(name string, words []string) bool { return names(name, words, phraseEnds(phrase)) })
+}
+
+// numberedName is whether a word stands in a name from a number written onto the
+// word before it (numberedIn).
+func numberedName(name, word string, how ending) bool {
+	if first, _ := utf8.DecodeRuneInString(word); !unicode.IsDigit(first) || !strings.Contains(name, word) {
+		return false
+	}
+	for _, held := range searchengine.Words(name) {
+		for rest := range numberedIn(held) {
+			if how.at(rest, word) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func calledWhere(everyone []Called, asked string, holds func(name string, words []string) bool) []string {
 	words := searchengine.Words(searchengine.Fold(asked))
 	if len(words) == 0 {
 		return nil
@@ -46,7 +74,7 @@ func calledBy(everyone []Called, asked string, how ending) []string {
 		switch {
 		case slices.Contains(one.Names, strings.Join(words, " ")):
 			whole = append(whole, one.ID)
-		case slices.ContainsFunc(one.Names, func(name string) bool { return names(name, words, how) }):
+		case slices.ContainsFunc(one.Names, func(name string) bool { return holds(name, words) }):
 			some = append(some, one.ID)
 		}
 	}
@@ -81,7 +109,7 @@ func (store *Store) GroupsCalled(ctx context.Context, org string) ([]Called, err
 // letter the database can't fold as a search does.
 func (store *Store) channelsCalled(ctx context.Context, conversations string, query Query) ([]Called, error) {
 	holding, args := []string{`c.name GLOB '*[^ -~가-힣]*'`}, []any{}
-	for _, asked := range slices.Concat(append([][]string{query.Words, query.Phrases, query.Without}, query.Clauses...)...) {
+	for _, asked := range slices.Concat(append([][]string{query.Words, query.Phrases, query.Without, query.WithoutPhrases}, query.Clauses...)...) {
 		for _, word := range searchengine.Words(searchengine.Fold(asked)) {
 			if first := []rune(word)[0]; first >= utf8.RuneSelf {
 				word = string(first)

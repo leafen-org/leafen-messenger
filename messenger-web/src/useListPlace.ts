@@ -6,6 +6,7 @@
 // it (listPlaces.ts).
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { saidOfOwn } from "./aloneLines";
 import { goToPlace, keepPlace, letGoOfPlace, placeIn, rowOf, type Jump } from "./listPlaces";
 import type { ShownMessage } from "./Message";
 import { newestThere, rowKey } from "./outgoing";
@@ -146,7 +147,7 @@ export function useListPlace(o: {
       const was = messages.findIndex((message) => rowKey(message) === before.last);
       const came = was >= 0 ? messages.slice(was + 1) : messages.filter((message) => Number(message.ts) > Number(before.lastAt));
       // Files sent leave the reader where they read; words sent take them to the end.
-      const others = came.filter((message) => message.user !== o.me);
+      const others = came.filter((message) => message.user !== o.me && !saidOfOwn(message));
       if (came.some((message) => message.user === o.me && !message.files?.length)) {
         atEnd.current = true;
         end.current?.scrollIntoView({ block: "end" });

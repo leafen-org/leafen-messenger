@@ -77,7 +77,7 @@
   font: 400 13px/16.25px var(--m-font);
 }
 .m-submenu-holder > .m-menu.m-admin-tools-sub {
-  width: 325px;
+  min-width: 325px;
 }
 /* The workspace menu's 도구 및 설정 (ToolsSubmenu.tsx): the line saying the admin tools moved, in
    the dim words under its row, as wide as the rows' words. */

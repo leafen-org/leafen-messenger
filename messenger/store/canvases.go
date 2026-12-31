@@ -100,7 +100,7 @@ type Canvas struct {
 func (w *Writer) NewCanvas(id string, owner int64, org, title string, conversation int64, state []byte, words string, at time.Time) (File, error) {
 	result, err := w.exec(`INSERT INTO files (id, user, org, name, title, mimetype, filetype, size, search_terms, home, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), ?, ?)`, id, owner, org, title, title, CanvasMimetype, CanvasFiletype, len(state),
-		searchTerms(title), conversation, at.Unix(), at.Unix())
+		canvasTerms(title, words), conversation, at.Unix(), at.Unix())
 	if err != nil {
 		return File{}, err
 	}
@@ -197,6 +197,9 @@ func (w *Writer) AddCanvasUpdates(file int64, updates [][]byte, by int64, at tim
 	if err := w.canvasThere(file); err != nil {
 		return err
 	}
+	if err := w.keepAsMade(file); err != nil {
+		return err
+	}
 	for _, update := range updates {
 		if _, err := w.exec(`INSERT INTO canvas_updates (canvas, data) VALUES (?, ?)`, file, update); err != nil {
 			return err
@@ -273,7 +276,7 @@ func (w *Writer) SettleCanvas(file int64, title, words string, state []byte, at 
 		return false, err
 	}
 	if _, err := w.exec(`UPDATE files SET name = ?, title = ?, size = ?, search_terms = ? WHERE pk = ?`, title, title, len(state),
-		searchTerms(title+" "+words), file); err != nil {
+		canvasTerms(title, words), file); err != nil {
 		return false, err
 	}
 	var last, began, lastBy, by int64
@@ -304,6 +307,20 @@ func (w *Writer) SettleCanvas(file int64, title, words string, state []byte, at 
 	return before != title, err
 }
 
+// neverEdited are the canvases of a query (c) nothing was written in since
+// they were made.
+const neverEdited = `NOT EXISTS (SELECT 1 FROM canvas_versions WHERE canvas = c.file) AND NOT EXISTS (SELECT 1 FROM canvas_updates WHERE canvas = c.file)`
+
+// keepAsMade keeps a canvas as it was made as its first version, by who made
+// it and at when they did, before the first edit of it; edited by them in
+// that minute, that version is the edited one (SettleCanvas).
+func (w *Writer) keepAsMade(file int64) error {
+	_, err := w.exec(`INSERT INTO canvas_versions (canvas, version, state, title, edited_by, began_at, edited_at)
+		SELECT c.file, 1, c.state, f.title, c.edited_by, c.edited_at, c.edited_at FROM canvases AS c JOIN files AS f ON f.pk = c.file
+		WHERE c.file = ? AND `+neverEdited, file)
+	return err
+}
+
 // CanvasVersion is an earlier state of a canvas, or of a list.
 type CanvasVersion struct {
 	Version  int64
@@ -312,13 +329,16 @@ type CanvasVersion struct {
 	EditedAt int64
 }
 
-// CanvasVersions are a canvas's kept versions, the newest first.
+// CanvasVersions are a canvas's kept versions, the newest first. One nobody
+// has edited yet has one, as it was made (keepAsMade).
 func (store *Store) CanvasVersions(ctx context.Context, file int64, before int64, limit int) ([]CanvasVersion, error) {
 	if before == 0 {
 		before = 1 << 60
 	}
 	return scanVersions(store.db.QueryContext(ctx, `SELECT version, title, ifnull(edited_by, 0), edited_at FROM canvas_versions
-		WHERE canvas = ? AND version < ? ORDER BY version DESC LIMIT ?`, file, before, limit))
+		WHERE canvas = ?1 AND version < ?2
+		UNION ALL SELECT 1, f.title, ifnull(c.edited_by, 0), c.edited_at FROM canvases AS c JOIN files AS f ON f.pk = c.file
+		WHERE c.file = ?1 AND ?2 > 1 AND `+neverEdited+` ORDER BY version DESC LIMIT ?3`, file, before, limit))
 }
 
 func scanVersions(rows *sql.Rows, err error) ([]CanvasVersion, error) {

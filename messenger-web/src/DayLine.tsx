@@ -57,7 +57,7 @@ export function DayLine({ t, language, at, ways, onDay }: { t: Words; language: 
         )}
         {open === "month" && (
           <Under label={t("dayPick")} onClose={() => setOpen("")} plain>
-            <MonthPicker t={t} language={language} value={startOfDay(at)} onPick={(day) => (setOpen(""), from(day))} />
+            <MonthPicker t={t} language={language} value={startOfDay(at)} takesKeys onPick={(day) => (setOpen(""), from(day))} />
           </Under>
         )}
       </span>

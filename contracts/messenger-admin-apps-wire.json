@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "name": "messenger-admin-apps",
+  "methods": [
+    { "goName": "adminAppsInstalledList", "tsName": "installed", "name": "admin.apps.installed.list", "answer": "InstalledAppsAnswer" },
+    { "goName": "adminAppsTeamsAdd", "tsName": "addTeams", "name": "admin.apps.teams.add" },
+    { "goName": "adminAppsTeamsRemove", "tsName": "removeTeams", "name": "admin.apps.teams.remove" },
+    { "goName": "adminAppsUninstall", "tsName": "uninstall", "name": "admin.apps.uninstall" },
+    { "goName": "adminAppsRequestsList", "tsName": "requests", "name": "admin.apps.requests.list", "answer": "AppRequestsAnswer" },
+    { "goName": "adminAppsApprovedList", "tsName": "approved", "name": "admin.apps.approved.list", "answer": "ApprovedAppsAnswer" },
+    { "goName": "adminAppsRestrictedList", "tsName": "restricted", "name": "admin.apps.restricted.list", "answer": "RestrictedAppsAnswer" },
+    { "goName": "adminAppsRequestsCancel", "tsName": "cancelRequest", "name": "admin.apps.requests.cancel" },
+    { "goName": "adminAppsApprove", "tsName": "approve", "name": "admin.apps.approve" },
+    { "goName": "adminAppsRestrict", "tsName": "restrict", "name": "admin.apps.restrict" },
+    { "goName": "adminAppsClearResolution", "tsName": "clearResolution", "name": "admin.apps.clearResolution" },
+    { "goName": "adminAppsPermissionsSet", "tsName": "setPermissions", "name": "admin.apps.permissions.set", "answer": "AdminAppPermissionsAnswer" },
+    { "goName": "adminAppsPermissionsAdd", "tsName": "addPermissions", "name": "admin.apps.permissions.add", "answer": "AdminAppPermissionsAnswer" },
+    { "goName": "adminAppsPermissionsRemove", "tsName": "removePermissions", "name": "admin.apps.permissions.remove", "answer": "AdminAppPermissionsAnswer" },
+    { "goName": "adminAppsPermissionsList", "tsName": "listPermissions", "name": "admin.apps.permissions.list", "answer": "AdminAppPermissionsAnswer" },
+    { "goName": "adminAppsConfigLookup", "tsName": "lookupConfig", "name": "admin.apps.config.lookup", "answer": "AdminAppConfigsAnswer" },
+    { "goName": "adminAppsConfigSet", "tsName": "setConfig", "name": "admin.apps.config.set" },
+    { "goName": "adminAppsCollaboratorsRemove", "tsName": "removeCollaborator", "name": "admin.apps.collaborators.remove" },
+    { "goName": "adminAppsTakeOver", "tsName": "takeOver", "name": "admin.apps.takeOver" },
+    { "goName": "adminFunctionsList", "tsName": "functions", "name": "admin.functions.list", "answer": "AdminFunctionsAnswer" },
+    { "goName": "adminFunctionsPermissionsLookup", "tsName": "lookupFunctionPermissions", "name": "admin.functions.permissions.lookup", "answer": "AdminFunctionPermissionsAnswer" },
+    { "goName": "adminFunctionsPermissionsSet", "tsName": "setFunctionPermissions", "name": "admin.functions.permissions.set" }
+  ],
+  "records": [
+    {
+      "goName": "namedWire",
+      "tsName": "Named",
+      "about": "Something by its ID and its name.",
+      "fields": [
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "installedAppAdministersWire",
+      "tsName": "InstalledAppAdministers",
+      "about": "What an app administers of the organization, by whose yes and since when.",
+      "fields": [
+        { "goName": "By", "jsonName": "by", "goType": "namedWire", "tsType": "Named" },
+        { "goName": "Date", "jsonName": "date", "goType": "int64", "tsType": "number" },
+        { "goName": "Scopes", "jsonName": "scopes", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "installedAppWire",
+      "tsName": "InstalledApp",
+      "about": "An app installed in the workspace, or over its whole organization. Its\nfields in the order their names sort, as the answer writes them.",
+      "fields": [
+        { "goName": "Access", "jsonName": "access", "goType": "*appAccessWire", "tsType": "AppAccess", "optional": true, "about": "Who it is open to, of one the caller may change." },
+        { "goName": "Administers", "jsonName": "administers", "goType": "*installedAppAdministersWire", "tsType": "InstalledAppAdministers", "optional": true },
+        { "goName": "App", "jsonName": "app", "goType": "appObjectWire", "tsType": "AppObject" },
+        { "goName": "DateInstalled", "jsonName": "date_installed", "goType": "int64", "tsType": "number" },
+        { "goName": "DefaultForFutureTeams", "jsonName": "default_for_future_teams", "goType": "bool", "tsType": "boolean", "about": "Whether each workspace made in the organization from now on gets it." },
+        { "goName": "IsEnterpriseInstall", "jsonName": "is_enterprise_install", "goType": "bool", "tsType": "boolean" },
+        { "goName": "ManagerApp", "jsonName": "manager_app", "goType": "*namedWire", "tsType": "Named", "optional": true, "about": "The app that manages it." },
+        { "goName": "OrgDeployEnabled", "jsonName": "org_deploy_enabled", "goType": "bool", "tsType": "boolean", "about": "Whether it is made to be installed over an organization." },
+        { "goName": "Resolution", "jsonName": "resolution", "goType": "string", "tsType": "\"approved\" | \"restricted\" | \"requested\" | \"\"", "about": "What the administrators said of it, \"\" where nothing." },
+        { "goName": "RichLinkPreviewType", "jsonName": "rich_link_preview_type", "goType": "string", "tsType": "\"all_details\" | \"limited_details\" | \"no_preview\" | \"default_to_global_setting\"", "optional": true,
+          "about": "How much its links show of what they lead to, of one that shows any and\nthat the caller may change." },
+        { "goName": "Scopes", "jsonName": "scopes", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Source", "jsonName": "source", "goType": "string", "tsType": "\"internal\" | \"distributed\"" },
+        { "goName": "TeamIDs", "jsonName": "team_ids", "goType": "[]string", "tsType": "string[]", "about": "The workspaces it is in." }
+      ]
+    },
+    {
+      "goName": "installedAppsAnswer",
+      "tsName": "InstalledAppsAnswer",
+      "fields": [
+        { "goName": "CanManageOrg", "jsonName": "can_manage_org", "goType": "bool", "tsType": "boolean", "about": "Whether the caller looks after the whole organization." },
+        { "goName": "EnterpriseID", "jsonName": "enterprise_id", "goType": "string", "tsType": "string" },
+        { "goName": "InstalledApps", "jsonName": "installed_apps", "goType": "[]installedAppWire", "tsType": "InstalledApp[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "appScopeWire",
+      "tsName": "AppScope",
+      "about": "A scope an app asks for, and whether for its bot or for people.",
+      "fields": [
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "TokenType", "jsonName": "token_type", "goType": "string", "tsType": "\"bot\" | \"user\"" }
+      ]
+    },
+    {
+      "goName": "appRequestTeamWire",
+      "tsName": "AppRequestTeam",
+      "fields": [
+        { "goName": "Domain", "jsonName": "domain", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "appRequestUserWire",
+      "tsName": "AppRequestUser",
+      "fields": [
+        { "goName": "Email", "jsonName": "email", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "appResolutionWire",
+      "tsName": "AppResolution",
+      "about": "What the administrators said of an app before.",
+      "fields": [
+        { "goName": "Scopes", "jsonName": "scopes", "goType": "[]appScopeWire", "tsType": "AppScope[]" },
+        { "goName": "Status", "jsonName": "status", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "appRequestWire",
+      "tsName": "AppRequest",
+      "about": "A member's request for an app that waits. Its fields in the order their\nnames sort, as the answer writes them.",
+      "fields": [
+        { "goName": "App", "jsonName": "app", "goType": "*appObjectWire", "tsType": "AppObject", "optional": true, "about": "Said of it apart where it is told to apps (app_requested)." },
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "Message", "jsonName": "message", "goType": "string", "tsType": "string", "about": "Why, as they wrote it." },
+        { "goName": "PreviousResolution", "jsonName": "previous_resolution", "goType": "*appResolutionWire", "tsType": "AppResolution", "optional": true },
+        { "goName": "Scopes", "jsonName": "scopes", "goType": "[]appScopeWire", "tsType": "AppScope[]" },
+        { "goName": "Team", "jsonName": "team", "goType": "appRequestTeamWire", "tsType": "AppRequestTeam" },
+        { "goName": "User", "jsonName": "user", "goType": "appRequestUserWire", "tsType": "AppRequestUser" }
+      ]
+    },
+    {
+      "goName": "appRequestsAnswer",
+      "tsName": "AppRequestsAnswer",
+      "about": "The requests for apps still waiting, a page at a time.",
+      "fields": [
+        { "goName": "AppRequests", "jsonName": "app_requests", "goType": "[]appRequestWire", "tsType": "AppRequest[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "decidedAppWire",
+      "tsName": "DecidedApp",
+      "about": "An app the administrators said something of.",
+      "fields": [
+        { "goName": "App", "jsonName": "app", "goType": "appObjectWire", "tsType": "AppObject" },
+        { "goName": "DateUpdated", "jsonName": "date_updated", "goType": "int64", "tsType": "number" },
+        { "goName": "LastResolvedBy", "jsonName": "last_resolved_by", "goType": "decidedByWire", "tsType": "DecidedBy" },
+        { "goName": "Scopes", "jsonName": "scopes", "goType": "[]appScopeWire", "tsType": "AppScope[]" }
+      ]
+    },
+    {
+      "goName": "approvedAppsAnswer",
+      "tsName": "ApprovedAppsAnswer",
+      "about": "The apps let in, a page at a time.",
+      "fields": [
+        { "goName": "ApprovedApps", "jsonName": "approved_apps", "goType": "[]decidedAppWire", "tsType": "DecidedApp[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "restrictedAppsAnswer",
+      "tsName": "RestrictedAppsAnswer",
+      "about": "The apps kept out, a page at a time.",
+      "fields": [
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" },
+        { "goName": "RestrictedApps", "jsonName": "restricted_apps", "goType": "[]decidedAppWire", "tsType": "DecidedApp[]" }
+      ]
+    },
+    {
+      "goName": "adminAppPermissionsAnswer",
+      "tsName": "AdminAppPermissionsAnswer",
+      "about": "Who may use an app, and in which channels, as the administrators said it.",
+      "fields": [
+        { "goName": "ChannelIDs", "jsonName": "channel_ids", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "ChannelRestrictionMode", "jsonName": "channel_restriction_mode", "goType": "string", "tsType": "\"all_channels\" | \"specific_channels\" | \"all_channels_except\" | \"no_one\"" },
+        { "goName": "PermissionType", "jsonName": "permission_type", "goType": "string", "tsType": "\"everyone\" | \"no_one\" | \"named_entities\" | \"named_entities_exclude\"" },
+        { "goName": "UserIDs", "jsonName": "user_ids", "goType": "[]string", "tsType": "string[]", "optional": true, "keepsEmpty": true, "about": "Those named, where it goes by them; usergroup_ids too." },
+        { "goName": "UsergroupIDs", "jsonName": "usergroup_ids", "goType": "[]string", "tsType": "string[]", "optional": true, "keepsEmpty": true }
+      ]
+    },
+    {
+      "goName": "adminAppDomainsWire",
+      "tsName": "AdminAppDomains",
+      "about": "The domains of the addresses and email accounts people may connect an app to.",
+      "fields": [
+        { "goName": "Emails", "jsonName": "emails", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "URLs", "jsonName": "urls", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminAppConfigWire",
+      "tsName": "AdminAppConfig",
+      "about": "An app's connector setup.",
+      "fields": [
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "DomainRestrictions", "jsonName": "domain_restrictions", "goType": "adminAppDomainsWire", "tsType": "AdminAppDomains" },
+        { "goName": "RichLinkPreviewType", "jsonName": "rich_link_preview_type", "goType": "*string", "tsType": "\"all_details\" | \"limited_details\" | \"no_preview\" | \"default_to_global_setting\" | null", "about": "null while the administrators said nothing." },
+        { "goName": "WorkflowAuthStrategy", "jsonName": "workflow_auth_strategy", "goType": "string", "tsType": "\"builder_choice\" | \"end_user_only\"" }
+      ]
+    },
+    {
+      "goName": "adminAppConfigsAnswer",
+      "tsName": "AdminAppConfigsAnswer",
+      "fields": [
+        { "goName": "Configs", "jsonName": "configs", "goType": "[]adminAppConfigWire", "tsType": "AdminAppConfig[]" }
+      ]
+    },
+    {
+      "goName": "adminFunctionParameterWire",
+      "tsName": "AdminFunctionParameter",
+      "about": "What a function takes or gives.",
+      "fields": [
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "IsRequired", "jsonName": "is_required", "goType": "bool", "tsType": "boolean" },
+        { "goName": "Name", "jsonName": "name", "goType": "string", "tsType": "string" },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "string" }
+      ]
+    },
+    {
+      "goName": "adminFunctionWire",
+      "tsName": "AdminFunction",
+      "about": "A function of an app. Its fields in the order their names sort, as the\nanswer writes them.",
+      "fields": [
+        { "goName": "AppID", "jsonName": "app_id", "goType": "string", "tsType": "string" },
+        { "goName": "CallbackID", "jsonName": "callback_id", "goType": "string", "tsType": "string" },
+        { "goName": "DateCreated", "jsonName": "date_created", "goType": "int64", "tsType": "number" },
+        { "goName": "DateDeleted", "jsonName": "date_deleted", "goType": "int64", "tsType": "number", "about": "Always 0." },
+        { "goName": "DateUpdated", "jsonName": "date_updated", "goType": "int64", "tsType": "number" },
+        { "goName": "Description", "jsonName": "description", "goType": "string", "tsType": "string" },
+        { "goName": "ID", "jsonName": "id", "goType": "string", "tsType": "string" },
+        { "goName": "InputParameters", "jsonName": "input_parameters", "goType": "[]adminFunctionParameterWire", "tsType": "AdminFunctionParameter[]" },
+        { "goName": "OutputParameters", "jsonName": "output_parameters", "goType": "[]adminFunctionParameterWire", "tsType": "AdminFunctionParameter[]" },
+        { "goName": "Title", "jsonName": "title", "goType": "string", "tsType": "string" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"app\"" }
+      ]
+    },
+    {
+      "goName": "adminFunctionsAnswer",
+      "tsName": "AdminFunctionsAnswer",
+      "about": "The functions of apps, a page at a time.",
+      "fields": [
+        { "goName": "Functions", "jsonName": "functions", "goType": "[]adminFunctionWire", "tsType": "AdminFunction[]" },
+        { "goName": "ResponseMetadata", "jsonName": "response_metadata", "goType": "conversationsCursorWire", "tsType": "ConversationsCursor" }
+      ]
+    },
+    {
+      "goName": "functionReachWire",
+      "tsName": "FunctionReach",
+      "about": "Who may use a function: everyone, those named, those who look after its\napp, or no one.",
+      "fields": [
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"everyone\" | \"app_collaborators\" | \"named_entities\" | \"no_one\"" },
+        { "goName": "UserIDs", "jsonName": "user_ids", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "functionEntitiesWire",
+      "tsName": "FunctionEntities",
+      "about": "Who may use a function, by every kind of them.",
+      "fields": [
+        { "goName": "ChannelIDs", "jsonName": "channel_ids", "goType": "[]string", "tsType": "string[]", "about": "Always empty." },
+        { "goName": "OrgIDs", "jsonName": "org_ids", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "TeamIDs", "jsonName": "team_ids", "goType": "[]string", "tsType": "string[]" },
+        { "goName": "Type", "jsonName": "type", "goType": "string", "tsType": "\"everyone\" | \"app_collaborators\" | \"named_entities\" | \"no_one\"" },
+        { "goName": "UserIDs", "jsonName": "user_ids", "goType": "[]string", "tsType": "string[]" }
+      ]
+    },
+    {
+      "goName": "adminFunctionPermissionsWire",
+      "tsName": "AdminFunctionPermissions",
+      "about": "Who may use a function, by its makers and by an administrator.",
+      "fields": [
+        { "goName": "AllowedByAdmin", "jsonName": "allowed_by_admin", "goType": "functionReachWire", "tsType": "FunctionReach" },
+        { "goName": "AllowedEntities", "jsonName": "allowed_entities", "goType": "functionEntitiesWire", "tsType": "FunctionEntities" },
+        { "goName": "Distribution", "jsonName": "distribution", "goType": "functionReachWire", "tsType": "FunctionReach" }
+      ]
+    },
+    {
+      "goName": "adminFunctionPermissionsAnswer",
+      "tsName": "AdminFunctionPermissionsAnswer",
+      "about": "Who may use each function asked of, by its ID; errors, why of those that\ncould not be read.",
+      "fields": [
+        { "goName": "Errors", "jsonName": "errors", "goType": "map[string]string", "tsType": "Record<string, string>" },
+        { "goName": "Permissions", "jsonName": "permissions", "goType": "map[string]adminFunctionPermissionsWire", "tsType": "Record<string, AdminFunctionPermissions>" }
+      ]
+    }
+  ]
+}

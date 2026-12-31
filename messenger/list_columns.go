@@ -38,6 +38,17 @@ func (w *web) listsColumnsEdit(ctx context.Context, call *slackapi.Call) (slacka
 		return slackapi.Answer(answer), nil
 	}
 	made, filled := listdoc.Column{}, false
+	var items func(*store.Writer, store.List) error
+	switch operation {
+	case "add":
+		items = func(writer *store.Writer, list store.List) error {
+			open.list = list
+			filled, err = w.fillColumn(ctx, writer, open, made)
+			return err
+		}
+	case "delete":
+		items = func(writer *store.Writer, _ store.List) error { return writer.DropColumn(open.file.PK, asked.ID) }
+	}
 	err = w.changeList(ctx, open, func(_ *store.Writer, list *store.List, _ *string) error {
 		columns := slices.Clone(list.Columns)
 		at := slices.IndexFunc(columns, func(column listdoc.Column) bool { return column.ID == asked.ID })
@@ -88,22 +99,12 @@ func (w *web) listsColumnsEdit(ctx context.Context, call *slackapi.Call) (slacka
 			}
 		}
 		return nil
-	}, func(writer *store.Writer, list store.List) error {
-		switch operation {
-		case "add":
-			open.list = list
-			filled, err = w.fillColumn(ctx, writer, open, made)
-			return err
-		case "delete":
-			return writer.DropColumn(open.file.PK, asked.ID)
-		}
-		return nil
-	})
+	}, items)
 	if err != nil {
 		return nil, err
 	}
 	if filled {
-		w.tellWatching(ctx, open.me, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
+		w.tellWatching(ctx, open.me.data, open.file, listEvent(listChangedEventWire{Type: listChangedEvent, ListID: open.file.ID, Whole: true}))
 	}
 	return slackapi.Answer(listColumnAnswer{Column: made}), nil
 }

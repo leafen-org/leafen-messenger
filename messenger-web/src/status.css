@@ -44,21 +44,28 @@
   inset-inline-end: -6px;
   bottom: -5px;
 }
-/* A group's: how many they are, on the photo's corner, a rim of the ground around it. */
+/* A group's: how many they are on a photo as large, half of one over and down from it, on the ground of the view. */
+.m-group-face {
+  width: 24px;
+  height: 24px;
+}
 .m-face.m-group-face > .m-avatar {
+  border-radius: 4px;
   mask: none;
 }
 .m-title > .m-group-face {
-  margin-inline-end: 6px;
+  margin-inline-end: 4px;
 }
 .m-group-face > .m-group-avatar {
   position: absolute;
-  inset-inline-end: -4px;
-  bottom: -4px;
-  width: 15px;
-  height: 15px;
-  box-shadow: 0 0 0 2px var(--m-view);
-  font-size: 10px;
+  inset-inline-start: 8px;
+  top: 8px;
+  width: 16px;
+  height: 16px;
+  border-radius: 3.2px;
+  background: var(--m-view);
+  color: var(--m-text);
+  font-size: 12px;
 }
 .m-row[aria-current="true"] .m-presence {
   color: inherit;

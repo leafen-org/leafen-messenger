@@ -2,6 +2,7 @@
 // whole of each name it calls on someone, a user group or a channel by when a
 // word searched is of that name — the one shown or another of theirs, as a
 // person's full name and a group's own.
+import { foldedTextWithSourceMap, foldSearchText } from "@leafen/shared-web/searchFold";
 import { useEffect, useRef, type ReactNode } from "react";
 
 import { channelNameNow, channelWords } from "../channelNames";
@@ -13,32 +14,48 @@ import { groupNames, handleOf } from "../usergroups";
 // letter or a digit does so with the word it stands in — "s290" is lit in "s290"
 // and "a-s290", not in "zebras290" — or, at its end, before the letters of a
 // script joined to it ("PR" in "PR을", not in "PRO"); a number wherever no digit
-// goes on ("290" in "zebras290"); one of Latin letters with the ending its
+// goes on ("290" in "zebras290"), and a word that begins with one after a letter
+// of such a script too ("7일" in "12월7일"); one of Latin letters with the ending its
 // English forms take ("check" in "checks"); one with a "*" by its start; and a
 // word of another script wherever it stands in a word ("정원" in
 // "해바라기정원에서", "3층" in "3층에서"). What stands before or after its letters
 // is no part of it ("s290-", as one is typed on toward "s290-beds", is "s290").
+// Both are read as search compares them, folded: "5층" is lit in "５층에서",
+// "strasse" in "Straße".
 const LATIN = /^[\p{Script=Latin}\p{N}]+$/u, NUMBER = /^\p{N}+$/u;
 // The scripts written joined, as the server's search has them (PairedScript).
 const JOINED = `${["Hangul", "Han", "Hiragana", "Katakana", "Thai", "Lao", "Khmer", "Myanmar", "Tibetan"].map((script) => `\\p{Script=${script}}`).join("")}ーｰ`;
 const escaped = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-// As it may be written: Hangul in syllables, or in its letters apart, as some computers name files.
-const spelled = (word: string) => {
-  const whole = word.normalize("NFC"), apart = word.normalize("NFD");
-  return whole === apart ? escaped(word) : `(?:${escaped(whole)}|${escaped(apart)}(?![\\u11A8-\\u11FF]))`;
-};
 function wordAt(word: string): string {
   const started = word.endsWith("*") && word.length > 1;
-  const bare = (started ? word.slice(0, -1) : word).replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}\p{M}])[^\p{L}\p{N}\p{M}]+$/gu, "");
+  const bare = foldSearchText(started ? word.slice(0, -1) : word).replace(/^[^\p{L}\p{N}]+(?=[\p{L}\p{N}])|(?<=[\p{L}\p{N}\p{M}])[^\p{L}\p{N}\p{M}]+$/gu, "");
   const letters = [...bare];
-  const begins = !LATIN.test(letters[0] ?? "") ? "" : NUMBER.test(bare) ? "(?<!\\p{N})" : "(?<![\\p{L}\\p{N}])";
+  const begins = !LATIN.test(letters[0] ?? "") ? "" : NUMBER.test(bare) ? "(?<!\\p{N})" : NUMBER.test(letters[0]!) ? `(?<![^\\P{L}${JOINED}]|\\p{N})` : "(?<![\\p{L}\\p{N}])";
   const ends = started ? "[\\p{L}\\p{N}]*"
     : !LATIN.test(letters.at(-1) ?? "") ? ""
     : NUMBER.test(bare) ? "(?!\\p{N})"
     : `${LATIN.test(bare) ? "(?:e?s|e?d|ing|'s)?" : ""}(?![^\\P{L}${JOINED}]|\\p{N})`;
-  return begins + spelled(bare) + ends;
+  return begins + escaped(bare) + ends;
 }
-const anyOf = (words: string[]) => new RegExp(`(${words.map(wordAt).join("|")})`, "giu");
+const anyOf = (words: string[]) => new RegExp(words.map(wordAt).join("|"), "gu");
+
+// Letters search folds to something of another length, or that stand for one letter together.
+const MAPPED = /[^\u0000-\u007f가-힣]/u;
+/** Where a pattern of folded words stands in a text as it is written, each from a place to a place. */
+function standing(text: string, pattern: RegExp): [number, number][] {
+  if (!MAPPED.test(text)) return [...text.toLowerCase().matchAll(pattern)].filter(([found]) => found).map((match) => [match.index, match.index + match[0].length]);
+  const { folded, segments } = foldedTextWithSourceMap(text), found: [number, number][] = [];
+  let at = 0;
+  for (const match of folded.matchAll(pattern)) {
+    const end = match.index + match[0].length;
+    while (at < segments.length && segments[at]!.foldedEnd <= match.index) at += 1;
+    let last = at;
+    while (last < segments.length && segments[last]!.foldedEnd < end) last += 1;
+    if (match[0] && segments[last]) found.push([segments[at]!.sourceStart, segments[last]!.sourceEnd]);
+    at = last;
+  }
+  return found;
+}
 
 /** A name a message calls on someone, a group or a channel by: whose, and as plain words say it ("@name", "#name"). */
 type Called = { id: string; said: string };
@@ -48,7 +65,7 @@ export function calledIn(words: string[], text = "", names: Record<string, strin
   if (words.length === 0) return [];
   const asked = anyOf(words);
   // A name is searched by its words, "design-team" as "design team", and one of another script joined too.
-  const says = (name: string) => [name, name.replace(/[-_.]+/g, " "), ...(/^[\p{Script=Latin}\p{N}\p{P}\s]*$/u.test(name) ? [] : [name.replace(/[-_.\s]+/g, "")])].some((one) => one.search(asked) >= 0);
+  const says = (name: string) => [name, name.replace(/[-_.]+/g, " "), ...(/^[\p{Script=Latin}\p{N}\p{P}\s]*$/u.test(name) ? [] : [name.replace(/[-_.\s]+/g, "")])].some((one) => standing(one, asked).length > 0);
   const called = [...text.matchAll(/<(@|#|!subteam\^)([A-Z0-9]+)(?:\|([^>]*))?>/g)].flatMap(([, sigil, id, label]) => {
     if (sigil === "@") return names[id!] ? [{ id: id!, said: `@${names[id!]}`, known: allNames({ id: id!, name: names[id!]! }) }] : [];
     if (sigil === "#") return [{ id: id!, said: channelWords(id!, label || undefined), known: [channelNameNow(id!) ?? ""] }];
@@ -60,8 +77,20 @@ export function calledIn(words: string[], text = "", names: Record<string, strin
 /** Text with the searched words lit, and the names it calls on whole. */
 export function lit(text: string, words: string[], called: Called[] = []): ReactNode {
   if (words.length === 0) return text;
-  const all = [...called.map((one) => escaped(one.said)).sort((a, b) => b.length - a.length), ...words.map(wordAt)];
-  return text.split(new RegExp(`(${all.join("|")})`, "giu")).map((part, i) => (i % 2 === 1 ? <mark key={i} className="m-search-lit">{part}</mark> : part));
+  return litWhere(text, [...called.map((one) => escaped(foldSearchText(one.said))).sort((a, b) => b.length - a.length), ...words.map(wordAt)]);
+}
+
+/** A name with the searched words lit where one starts a word of it. */
+export const litStarts = (text: string, words: string[]): ReactNode => (words.some(Boolean) ? litWhere(text, words.filter(Boolean).map((word) => `(?<![\\p{L}\\p{N}])${escaped(foldSearchText(word))}`)) : text);
+
+function litWhere(text: string, patterns: string[]): ReactNode {
+  const parts: ReactNode[] = [];
+  let from = 0;
+  for (const [start, end] of standing(text, new RegExp(patterns.join("|"), "gu"))) {
+    parts.push(text.slice(from, start), <mark key={start} className="m-search-lit">{text.slice(start, end)}</mark>);
+    from = end;
+  }
+  return [...parts, text.slice(from)];
 }
 
 /** What is typed over a list of files as lit takes it: files are found by the start of a word, by a number whole. */
@@ -95,7 +124,7 @@ export function useLit(words: string[], called: Called[], drawn = "") {
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const at = node;
       if (named.some((one) => one.contains(at))) continue;
-      for (const match of (at.nodeValue ?? "").matchAll(anyOf(words))) light((range) => (range.setStart(at, match.index), range.setEnd(at, match.index + match[0].length)));
+      for (const [start, end] of standing(at.nodeValue ?? "", anyOf(words))) light((range) => (range.setStart(at, start), range.setEnd(at, end)));
     }
     return () => ranges.forEach((range) => all.delete(range));
   }, [key]);

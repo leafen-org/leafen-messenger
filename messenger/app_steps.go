@@ -153,6 +153,11 @@ func (turn *turn) app(ctx context.Context, step workflowdoc.Step, app, callback 
 	if !ok {
 		return nil, slackapi.Refuse("app_not_installed")
 	}
+	if held := turn.state.Agent; held != nil && !slices.Contains(held.Asked, app) {
+		if _, sends := turn.web.appSends(ctx, turn.me, app); sends {
+			return nil, slackapi.Refuse(outsideNotAsked)
+		}
+	}
 	hosted := one.manifest.Hosted()
 	if one.manifest.Settings.Events.URL == "" && !one.app.Socket && !hosted {
 		return nil, slackapi.Refuse("app_not_listening")

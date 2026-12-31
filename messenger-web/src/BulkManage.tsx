@@ -20,7 +20,7 @@ import { useBackToTree } from "./SidebarTree";
 import type { NotifyPref } from "./useNotifyPrefs";
 import type { Sections } from "./useSections";
 import { writing } from "./useShortcuts";
-import { Catch } from "./Under";
+import { Menu } from "./Under";
 import type { Word, Words } from "./words";
 
 /** A ticked row's conversation: a person shown with no direct message yet
@@ -141,9 +141,8 @@ export function BulkBar(props: {
         ) : (
           <span className="m-menu-holder">
             <button type="button" className="m-outline" aria-expanded={moving} onClick={() => setMoving(!moving)}>{t("moveTo")}</button>
-            {moving && <Catch onClose={() => setMoving(false)} />}
             {moving && (
-              <div className="m-menu m-move-menu m-bulk-move" role="menu">
+              <Menu className="m-move-menu m-bulk-move" onClose={() => setMoving(false)}>{() => <>
                 <MoveLines
                   t={t}
                   starred={false}
@@ -155,7 +154,7 @@ export function BulkBar(props: {
                     onNewSection: () => void ids().then((all) => (props.onClear(), sx.setDialog({ kind: "new", moving: all }))),
                   }}
                 />
-              </div>
+              </>}</Menu>
             )}
           </span>
         )}

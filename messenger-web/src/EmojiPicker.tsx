@@ -1,22 +1,25 @@
 // Picking an emoji: the category row (search first), the one shown underlined;
 // a search field that has the focus, over the reader's frequently used ones,
 // those that say how work goes, and every category, in grids of nine, each
-// one's name staying over it; a category pressed, that one alone; for a
-// reaction, the five easy ones; and the pointed-at emoji with its name below,
+// one's name staying over it; a category pressed, that one alone; and the
+// pointed-at emoji with its name below,
 // beside the skin tone button. The arrow keys move through the grids (↓ from
 // the search field, or the category pressed, to the first, a column kept from
 // one grid to the next, ↑ from the first row back to it) and Enter picks.
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Apart } from "@leafen/shared-web/boxFault";
 import { fieldEnter, imeComposing } from "@leafen/shared-web/fieldKeyBoundary";
 import { aheadKey, backKey } from "@leafen/shared-web/readingSides";
+import { sentencePlaces } from "@leafen/shared-web/sentencePlaces";
 
 import { useMemberMay } from "./accountMay";
-import { CATEGORIES, emojiTitle, EASY, findEmoji, frequentlyUsed, noteUsed, ownEmojis, skinTone, setSkinTone, tonedChar, tonedName, TONES, useEmojiNames, WORK, type Emoji } from "./emoji";
+import { CATEGORIES, emojiTitle, findEmoji, frequentlyUsed, noteUsed, ownEmojis, skinTone, setSkinTone, tonedChar, tonedName, TONES, useEmojiNames, WORK, type Emoji } from "./emoji";
 import { EmojiFace } from "./EmojiFace";
 import * as I from "./icons";
 import { broadcast } from "./liveBus";
 import { useShiftedIn } from "./Submenu";
 import type { Words } from "./words";
+import { HOME } from "./workspaceRules";
 
 const CATEGORY_WORD = {
   people: "catPeople",
@@ -52,8 +55,11 @@ function moved(grids: HTMLElement[][], at: [number, number], key: string): [numb
   return null;
 }
 
-/** says: what one does beside being put there, under its name at the foot; easy: with the easy reactions. */
-export function EmojiPicker(props: { t: Words; style?: CSSProperties; says?: (name: string) => string; easy?: boolean; onPick: (name: string) => void; onClose: () => void }) {
+/** starts: the workflows putting one there starts, by name, said at the foot. Apart from what it is picked for: one that can't be drawn closes alone (shared-web boxFault.tsx). */
+export const EmojiPicker = (its: Shown) => <Apart onClose={its.onClose}><Picker {...its} /></Apart>;
+type Shown = { t: Words; style?: CSSProperties; starts?: (name: string) => string; onPick: (name: string) => void; onClose: () => void };
+
+function Picker(props: Shown) {
   useEmojiNames();
   const { t } = props;
   // Wherever it opens, it stands whole in the window.
@@ -62,7 +68,7 @@ export function EmojiPicker(props: { t: Words; style?: CSSProperties; says?: (na
   // The category pressed, shown alone; none: all of them, to search in.
   const [only, setOnly] = useState<string | null>(null);
   const [pointed, setPointed] = useState<Emoji | null>(null);
-  const may = useMemberMay();
+  const may = useMemberMay(HOME);
   // The reader's skin tone (1 is none), and whether its row of hands is open.
   const [tone, setTone] = useState(skinTone);
   const [tones, setTones] = useState(false);
@@ -115,6 +121,7 @@ export function EmojiPicker(props: { t: Words; style?: CSSProperties; says?: (na
     </div>
   );
   const shown = pointed ?? found[0];
+  const started = shown ? props.starts?.(shown.name) : "";
   const categories = [...CATEGORIES, ...(own.length > 0 ? [{ id: "own", emojis: own }] : [])];
   const show = (category: string | null) => {
     setQuery("");
@@ -180,17 +187,7 @@ export function EmojiPicker(props: { t: Words; style?: CSSProperties; says?: (na
           </>
         )}
       </div>
-      {props.easy && (
-        <div className="m-emoji-easy" role="group" aria-label={t("easyReactions")} data-tips="none">
-          <span>{t("easyReactions")}</span>
-          {EASY.map((emoji) => (
-            <button key={emoji.name} type="button" className="m-emoji" aria-label={emojiTitle(emoji.name)} onMouseEnter={() => setPointed(emoji)} onFocus={() => setPointed(emoji)} onClick={() => pick(emoji)}>
-              {tonedChar(emoji, tone.tone)}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="m-emoji-foot">
+      <div className="m-emoji-foot" data-starts={started || undefined}>
         {!pointed && may("add_emoji") && (
           <button type="button" className="m-plain m-small" onClick={() => (props.onClose(), broadcast({ type: "add_emoji" }))}>{t("addEmoji")}</button>
         )}
@@ -199,14 +196,15 @@ export function EmojiPicker(props: { t: Words; style?: CSSProperties; says?: (na
             <span className="m-emoji-big">{shown.picture ? <EmojiFace name={shown.name} /> : tonedChar(shown, tone.tone)}</span>
             <span className="m-emoji-name">
               <strong>{emojiTitle(shown.name)}</strong>
-              <span>:{emojiTitle(shown.name)}:{props.says?.(shown.name) && ` — ${props.says(shown.name)}`}</span>
+              {/* A long name of a workflow gives way to the words that say it starts. */}
+              <span>{started ? sentencePlaces({ workflow: <span className="m-emoji-starts">{started}</span> }, (at) => t("reactionStarts", at)) : `:${emojiTitle(shown.name)}:`}</span>
             </span>
           </>
         )}
         <div className="m-skin-holder">
           <button type="button" className="m-skin-button" aria-label={t("skinTone")} aria-expanded={tones} onClick={() => setTones(!tones)}>
             <span>{handOf(tone.tone)}</span>
-            {!tone.chosen && t("skinTone")}
+            {!tone.chosen && !started && t("skinTone")}
           </button>
           {tones && (
             <SkinRow t={t}>

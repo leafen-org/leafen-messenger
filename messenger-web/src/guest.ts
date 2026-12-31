@@ -9,8 +9,8 @@ import { useContext } from "react";
 
 import { useSignedInID } from "./kept";
 import { useMyPref } from "./myPrefs";
-import { isWithheld, useNameRules } from "./quick";
 import { PeopleContext } from "./usePeople";
+import { isWithheld, useRules, useSoIn, type Where, type WorkspaceRules } from "./workspaceRules";
 
 export type Guest = "" | "many" | "one";
 
@@ -48,13 +48,21 @@ export function mayAddAndLeave(guest: Guest, channel: { is_private?: boolean }, 
   return !frontline && (guest === "" || (guest === "many" && Boolean(channel.is_private)));
 }
 
-/** What channels the reader makes: "any" as a member, "private" as one whose kind of account makes no
+/** What channels the reader makes in a workspace: "any" as a member, "private" as one whose kind of account makes no
  * public one any more (the account types) and as a guest of many channels where the workspace's owners
  * let them, "" as a guest otherwise and as a frontline member. */
-export function useChannelMaking(): "any" | "private" | "" {
-  const guest = useGuest();
-  const frontline = useFrontline();
-  const { guestPrivate, withheld } = useNameRules();
+function made({ guestPrivate, withheld }: WorkspaceRules, guest: Guest, frontline: boolean): "any" | "private" | "" {
   if (frontline) return "";
   return guest === "" ? (isWithheld(withheld, "create_public_channel") ? "private" : "any") : guest === "many" && guestPrivate ? "private" : "";
+}
+export function useChannelMaking(where: Where): "any" | "private" | "" {
+  const guest = useGuest(), frontline = useFrontline();
+  return made(useRules(where), guest, frontline);
+}
+
+/** Whether the reader makes channels in one of their workspaces, by its ID, or in any, said of none: a channel is offered
+ * to be made where there is one, and which is picked as it is. */
+export function useMakesChannels(): (place?: string) => boolean {
+  const guest = useGuest(), frontline = useFrontline();
+  return useSoIn((rules) => made(rules, guest, frontline) !== "");
 }

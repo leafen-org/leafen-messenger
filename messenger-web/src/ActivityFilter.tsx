@@ -1,6 +1,7 @@
 // What the activity's list is picked by, chosen: from whom, which kinds, and
 // where — in the filter's small window over the list and in the window a view
 // is made in.
+import { foundByName } from "@leafen/shared-web/soNamed";
 import { useState, type ReactNode } from "react";
 
 import { countOf, hasKinds, KINDS, MENTION_KINDS, MENTION_PARTS, withKinds, type ViewFilter } from "./activityViews";
@@ -80,8 +81,7 @@ export function FilterPlace({ t, filter, places, onFilter, line }: Pick<Props, "
     ...places.conversations.map((one) => ({ id: one.id, name: one.name, mark: one.group ? <I.Bubbles size={16} /> : <MarkOf id={one.id} size={15} /> })),
   ];
   const chosen = filter.places.flatMap((id) => all.filter((one) => one.id === id));
-  const wanted = typed.trim().toLowerCase();
-  const shown = [...chosen, ...all.filter((one) => !chosen.includes(one))].filter((one) => !wanted || one.name.toLowerCase().includes(wanted)).slice(0, 50);
+  const shown = foundByName([...chosen, ...all.filter((one) => !chosen.includes(one))], typed, (one) => one.name).slice(0, 50);
   return (
     <div className={line ? "m-activity-places" : "m-select m-activity-places"}>
       <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={t("activityWhere")} onClick={() => (setOpen(!open), setTyped(""))}>

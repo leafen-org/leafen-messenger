@@ -18,18 +18,19 @@ import { richBlocks } from "./richtext";
 import type { MessageEdits } from "./useBoxSend";
 import type { WaitingFile } from "./waitingFiles";
 import type { Words } from "./words";
+import type { Left } from "./wordsLeft";
 
-/** A refused edit's words, files and why, back in the box. */
+/** A refused edit's words, files and why, back in the box; one left unsaved, as it is there again, has no why. */
 export type RefusedEdit = { text: string; blocks?: string; files: WaitingFile[]; also: boolean; why: string };
 
 /** Its words as the box is given them: said without rich text, as they are. */
-const written = ({ text, blocks }: { text: string; blocks?: unknown }) =>
+export const written = ({ text, blocks }: { text: string; blocks?: unknown }) =>
   richBlocks(blocks).length > 0 || !text ? blocks : [{ type: "rich_text", elements: [{ type: "rich_text_section", elements: [{ type: "text", text }] }] }];
-/** Whether the box still holds a message's words as they were. */
-export const wordsAsWere = (message: ShownMessage, blocks?: string) => canonical(blocks ? JSON.parse(blocks) : null) === canonical(written(message) ?? null);
+/** Whether the box still holds a message's or a comment's words as they were. */
+export const wordsAsWere = (message: { text: string; blocks?: unknown }, blocks?: string) => canonical(blocks ? JSON.parse(blocks) : null) === canonical(written(message) ?? null);
 
-/** A message's files as the box holds those there already. */
-const inBox = (files: ShownFile[] = []): WaitingFile[] => files.map(({ id, name, size, title, alt, mimetype, url, clip }) => ({
+/** The files of a message or a comment as its box holds those there already. */
+export const inBox = (files: ShownFile[] = []): WaitingFile[] => files.map(({ id, name, size, title, alt, mimetype, url, clip }) => ({
   id, name, size, title, alt_txt: alt, mimetype, url, picked: true,
   ...(clip && { media: { subtype: `slack_${clip.kind}`, duration_ms: clip.duration, audio_wave_samples: clip.samples } }),
 }));
@@ -44,6 +45,9 @@ export function MessageEditor(props: {
   to?: string;
   onSave: MessageEdits;
   onCancel: () => void;
+  onWords: (what: Left) => void;
+  // It came back by itself, and leaves the caret where it is.
+  again: boolean;
 }) {
   const { t, message, refused } = props;
   const blocks = written(refused ? { text: refused.text, blocks: refused.blocks && JSON.parse(refused.blocks) } : message);
@@ -54,9 +58,9 @@ export function MessageEditor(props: {
   const people = useCallable(everyone);
   return (
     <div className="m-edit" onKeyDown={(event) => leavesBox(event) && (event.preventDefault(), props.onCancel())}>
-      {refused && <FailedLine t={t} why={refused.why} edit onClose={props.onCancel} />}
+      {refused?.why && <FailedLine t={t} why={refused.why} edit onClose={props.onCancel} />}
       <Composer t={t} language={props.language} people={people} names={props.names} draft={blocks} draftFiles={refused?.files ?? inBox(message.files)}
-        placeholder={t("editPlaceholder")} startsAlso={refused?.also} inlineEdit={{ onSave: props.onSave, onCancel: props.onCancel, also }} />
+        placeholder={t("editPlaceholder")} startsAlso={refused?.also} inlineEdit={{ onSave: props.onSave, onCancel: props.onCancel, also, onWords: props.onWords, again: props.again }} />
     </div>
   );
 }

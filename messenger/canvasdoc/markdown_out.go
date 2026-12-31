@@ -25,7 +25,7 @@ func blockText(block Node) string {
 	case Heading:
 		return strings.Repeat("#", max(1, min(level(block), 3))) + " " + lineText(block.Content)
 	case BulletList, OrderedList, TaskList:
-		return listText(block, "\n")
+		return listText(block)
 	case Quote:
 		return prefixed(blocksText(block.Content), "> ", "> ")
 	case Callout:
@@ -52,7 +52,7 @@ func blockText(block Node) string {
 		if address == "" {
 			address = block.Attr("src")
 		}
-		return "![" + escaped(block.Attr("alt")) + "](" + address + ")"
+		return "![" + Escaped(block.Attr("alt")) + "](" + address + ")"
 	case File:
 		return "![](" + block.Attr("file") + ")"
 	case UserCard:
@@ -62,24 +62,41 @@ func blockText(block Node) string {
 	case Bookmark:
 		return "![](" + block.Attr("url") + ")"
 	case Placeholder:
-		return "![" + escaped(block.Attr("title")) + "](canvas_placeholder:" + block.Attr("kind") + ")"
+		return "![" + Escaped(block.Attr("title")) + "](canvas_placeholder:" + block.Attr("kind") + ")"
 	}
 	return wordsText(block.Content)
 }
 
-// numbered is a line that begins as a numbered list's does, by its number and
-// the sign after it.
-var numbered = regexp.MustCompile(`(?m)^( {0,3}\d{1,9})([.)])(\s|$)`)
+// begins is what a line of words may begin with that would make it something
+// else: a heading, a quote, a list's line, a ::: block — or, of nothing but
+// such signs, what makes a table or a heading of the line over it. What comes
+// before the sign that does is kept apart.
+var begins = regexp.MustCompile(`^(?:(\d{1,9})[.)](?:\s|$)|([ \t|:]+)-[ \t|:-]*$|[#>+-]|:::|=+[ \t]*$)`)
 
-// wordsText writes a paragraph's parts, or a list line's: none of its lines
-// begins a list.
-func wordsText(parts []Node) string {
-	return numbered.ReplaceAllString(lineText(parts), `${1}\${2}${3}`)
+// LineOfWords keeps a line of Markdown words, whatever it begins with. The
+// blanks it begins with are none of them, in Markdown: four would make it
+// code.
+func LineOfWords(line string) string {
+	line = strings.TrimLeft(line, " \t")
+	found := begins.FindStringSubmatchIndex(line)
+	if found == nil {
+		return line
+	}
+	sign := max(found[3], found[5], 0)
+	return line[:sign] + `\` + line[sign:]
 }
 
-// listText writes a list, its items parted by between: a line's end, or
-// <br> in a table's cell.
-func listText(list Node, between string) string {
+// wordsText writes a paragraph's parts, or a list line's.
+func wordsText(parts []Node) string {
+	lines := strings.Split(lineText(parts), "\n")
+	for i, line := range lines {
+		lines[i] = LineOfWords(line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// listText writes a list, a line to each of its items.
+func listText(list Node) string {
 	lines := []string{}
 	number := 1
 	if start, err := strconv.Atoi(fmt.Sprint(list.Attrs["start"])); err == nil {
@@ -100,7 +117,7 @@ func listText(list Node, between string) string {
 		for _, part := range item.Content {
 			switch part.Type {
 			case BulletList, OrderedList, TaskList:
-				inside = append(inside, listText(part, between))
+				inside = append(inside, listText(part))
 			default:
 				inside = append(inside, wordsText(part.Content))
 			}
@@ -111,7 +128,7 @@ func listText(list Node, between string) string {
 		}
 		lines = append(lines, prefixed(strings.Join(inside, "\n"), mark, indent))
 	}
-	return strings.ReplaceAll(strings.Join(lines, "\n"), "\n", between)
+	return strings.Join(lines, "\n")
 }
 
 // prefixed puts first before a text's first line and rest before the others.
@@ -130,6 +147,16 @@ func prefixed(words, first, rest string) string {
 // formats in the order Markdown opens them, the outermost first.
 var formats = []struct{ name, open, end string }{{Bold, "**", "**"}, {Italic, "_", "_"}, {Strike, "~~", "~~"}}
 
+// LineBreak is what breaks a line of Markdown within its block: a backslash,
+// a blank before it where the line ends in one, whose break isn't read
+// otherwise.
+func LineBreak(line string) string {
+	if strings.HasSuffix(line, `\`) {
+		return " \\\n"
+	}
+	return "\\\n"
+}
+
 // lineText writes a line's parts. A format's signs stand right against the
 // words they hold, so blanks at its ends go outside of them.
 func lineText(parts []Node) string {
@@ -139,7 +166,7 @@ func lineText(parts []Node) string {
 		case Text:
 			line.WriteString(formatted(part))
 		case Break:
-			line.WriteString("\\\n")
+			line.WriteString(LineBreak(line.String()))
 		case User:
 			line.WriteString("<@" + part.Attr("user") + ">")
 		case Channel:
@@ -149,7 +176,7 @@ func lineText(parts []Node) string {
 		case Date:
 			line.WriteString("![](slack_date:" + part.Attr("date") + ")")
 		case Variable:
-			line.WriteString("![" + escaped(part.Attr("name")) + "](canvas_variable:" + part.Attr("kind") + ")")
+			line.WriteString("![" + Escaped(part.Attr("name")) + "](canvas_variable:" + part.Attr("kind") + ")")
 		case Given:
 			line.WriteString("![](" + part.Attr("file") + ")")
 		}
@@ -160,18 +187,14 @@ func lineText(parts []Node) string {
 func formatted(part Node) string {
 	words := part.Text
 	if _, span := part.Marks[Span]; span {
-		fence := "`"
-		for strings.Contains(words, fence) {
-			fence += "`"
-		}
-		return fence + words + fence
+		return InCode(words)
 	}
 	inner := strings.TrimSpace(words)
 	if inner == "" || len(part.Marks) == 0 {
-		return escaped(words)
+		return Escaped(words)
 	}
 	before, after, _ := strings.Cut(words, inner)
-	inner = escaped(inner)
+	inner = Escaped(inner)
 	if link, ok := part.Marks[Link]; ok {
 		if href, _ := link["href"].(string); href != "" {
 			inner = "[" + inner + "](" + href + ")"
@@ -188,8 +211,22 @@ func formatted(part Node) string {
 // spelled is a sign written by its name or number, as HTML does: "&amp;".
 var spelled = regexp.MustCompile(`^&(?:#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]*);`)
 
-// escaped keeps a text's signs from being read as Markdown.
-func escaped(words string) string {
+// InCode writes words as code within a line.
+func InCode(words string) string {
+	fence := "`"
+	for strings.Contains(words, fence) {
+		fence += "`"
+	}
+	// A blank at each end is none of the code's: one that ends in a backquote,
+	// or in blanks of its own, has them.
+	if strings.Trim(words, " ") != "" && (strings.Trim(words, "`") != words || strings.HasPrefix(words, " ") && strings.HasSuffix(words, " ")) {
+		words = " " + words + " "
+	}
+	return fence + words + fence
+}
+
+// Escaped keeps a text's signs from being read as Markdown.
+func Escaped(words string) string {
 	var line strings.Builder
 	for i, r := range words {
 		if strings.ContainsRune("\\`*_[]~<", r) || (strings.ContainsRune("#>+-", r) && i == 0) || (r == '&' && spelled.MatchString(words[i:])) {

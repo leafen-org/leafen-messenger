@@ -1,5 +1,5 @@
-// The early access card (shared-web/earlyAccess), in the window's corner,
-// stands clear over the boxes messages are written in there — their send
+// A card in the window's corner — whose sign-in this is, a new version
+// (shared-web signedInByLink.ts, newBuildCard.ts) — stands clear over the boxes messages are written in there — their send
 // button is in that corner —, following the tallest of them as they grow, and
 // over whatever else stands under a conversation's messages with buttons of its
 // own: a card to join by, a line over the box; and over the card at the foot of
@@ -86,11 +86,15 @@ function place(): void {
   let over = highest([...stands, ...under.filter((one) => one.pane === onPane)]);
   document.documentElement.toggleAttribute("data-card-on-pane", onPane);
   document.documentElement.style.setProperty("--over-bands", `${Math.round(along)}px`);
-  document.documentElement.style.setProperty("--over-boxes", `${Math.round(highest([...counted, ...under]))}px`);
-  for (const pill of beside === 0 ? pills : []) {
+  const boxed = highest([...counted, ...under]);
+  document.documentElement.style.setProperty("--over-boxes", `${Math.round(boxed)}px`);
+  let piled = 0;
+  for (const pill of pills) {
     const { top, height } = pill.getBoundingClientRect();
-    if (height > 0) over = Math.max(over, window.innerHeight - top);
+    if (height > 0) piled = Math.max(piled, window.innerHeight - top);
   }
+  document.documentElement.style.setProperty("--over-pills", `${Math.round(piled)}px`);
+  if (beside === 0) over = Math.max(over, piled);
   document.documentElement.style.setProperty("--over-composer", `${Math.round(over)}px`);
   document.documentElement.style.setProperty("--beside-composer", `${Math.round(beside)}px`);
 }

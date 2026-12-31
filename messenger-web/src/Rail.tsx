@@ -1,6 +1,7 @@
 // The frame's top bar (history, search, help) and its tab rail (the
 // workspace, Home, DMs, Activity, Files, To-dos, More).
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Boxes } from "@leafen/shared-web/boxFault";
 
 import type { Person } from "./Frame";
 import { ProfileMenu } from "./ProfileMenu";
@@ -21,6 +22,7 @@ import { MoreTabs, TabMenu } from "./RailTabMenus";
 import { IconButton } from "./ui";
 import { SimpleNav, SimpleTop } from "./SimpleLayout";
 import { ThemeDrawn } from "./Themes";
+import { TopAgents } from "./TopAgents";
 import type { Words } from "./words";
 
 export function TopBar({ t, workspace, org, onSearch, searching, onEndSearch, simple }: {
@@ -55,6 +57,7 @@ export function TopBar({ t, workspace, org, onSearch, searching, onEndSearch, si
       {search}
       <div className="m-top-end">
         <ThemeDrawn />
+        <TopAgents t={t} />
         <IconButton label={t("help")} onClick={() => broadcast({ type: "open_shortcuts" })}><I.Help size={18} /></IconButton>
       </div>
     </header>
@@ -207,13 +210,17 @@ export function Rail(props: {
           )}
         </span>
       )}
-      {peek.window}
-      {menu && <TabMenu t={t} at={menu} tab={menu.tab} shown={shown} iconsOnly={iconsOnly} onClose={() => setMenu(null)} />}
+      <Boxes>
+        {peek.window}
+        {menu && <TabMenu t={t} at={menu} tab={menu.tab} shown={shown} iconsOnly={iconsOnly} onClose={() => setMenu(null)} />}
+      </Boxes>
       <div className="m-rail-end">
-        {admin && <RailAdmin t={t} me={me?.id} />}
-        <NewMenu t={t} sidebar={props.sidebar} me={me?.id ?? ""} />
-        <FocusMenu t={t} language={props.language} />
-        {me && <ProfileMenu t={t} language={props.language} me={me} />}
+        <Boxes>
+          {admin && <RailAdmin t={t} me={me?.id} />}
+          <NewMenu t={t} sidebar={props.sidebar} me={me?.id ?? ""} />
+          <FocusMenu t={t} language={props.language} />
+          {me && <ProfileMenu t={t} language={props.language} me={me} />}
+        </Boxes>
       </div>
     </nav>
   );
